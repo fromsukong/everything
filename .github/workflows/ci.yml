@@ -44,6 +44,25 @@ jobs:
       - run: bun run test
       - run: bun run build
 
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            apps/android/gradle/libs.versions.toml
+            apps/android/gradle/wrapper/gradle-wrapper.properties
+            apps/android/**/*.gradle.kts
+      - run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+
   # Optional on-demand Quint verification (PR CI already replays committed ITF traces in `cargo test`).
   spec-check:
     if: github.event_name == 'workflow_dispatch'
