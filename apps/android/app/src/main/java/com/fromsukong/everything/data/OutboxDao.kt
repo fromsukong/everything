@@ -89,10 +89,16 @@ interface OutboxDao {
     @Query("UPDATE outbox SET dead = 1, retry_count = retry_count + 1, last_error = :error WHERE id = :id")
     suspend fun markDead(id: Long, error: String)
 
+    @Query("UPDATE outbox SET not_before_ms = :notBeforeMs, last_error = :error WHERE id = :id")
+    suspend fun deferRow(id: Long, notBeforeMs: Long, error: String)
+
+    @Query("UPDATE outbox SET not_before_ms = 0 WHERE kind IN ('money_notification', 'money_statement')")
+    suspend fun wakeMoneyRows()
+
     @Query("UPDATE outbox SET dead = 0, retry_count = 0, last_error = NULL, not_before_ms = 0 WHERE dead = 1")
     suspend fun retryDead()
 
-    @Query("DELETE FROM outbox WHERE dead = 1")
+    @Query("DELETE FROM outbox WHERE dead = 1 AND kind NOT IN ('money_notification', 'money_statement')")
     suspend fun discardDead()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

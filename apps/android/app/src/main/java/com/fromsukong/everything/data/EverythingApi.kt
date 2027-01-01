@@ -1,5 +1,9 @@
 package com.fromsukong.everything.data
 
+import com.fromsukong.everything.money.MoneyStatementJson
+import com.fromsukong.everything.money.MoneyStatementRequest
+import com.fromsukong.everything.money.MoneySummaryDto
+import com.fromsukong.everything.money.PostMoneyNotificationsRequest
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -127,6 +131,43 @@ class EverythingApi(
             queryParams = mapOf("deviceId" to deviceId, "externalId" to externalId),
         )
 
+    suspend fun postMoneyNotifications(
+        config: ServerConfig,
+        payload: PostMoneyNotificationsRequest,
+        idempotencyKey: String? = null,
+    ): Result<Unit> =
+        executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "notifications"),
+            bearerToken = config.bearerToken,
+            jsonBody = EverythingJson.encodeToString(payload),
+            idempotencyKey = idempotencyKey,
+            includeErrorBody = false,
+        ) { Unit }
+
+    suspend fun postMoneyStatement(
+        config: ServerConfig,
+        payload: MoneyStatementRequest,
+        idempotencyKey: String? = null,
+    ): Result<Unit> =
+        executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "statements"),
+            bearerToken = config.bearerToken,
+            jsonBody = MoneyStatementJson.encodeToString(payload),
+            idempotencyKey = idempotencyKey,
+            includeErrorBody = false,
+        ) { Unit }
+
+    suspend fun fetchMoneySummary(config: ServerConfig): Result<MoneySummaryDto> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "summary"),
+            bearerToken = config.bearerToken,
+        ) { body ->
+            EverythingJson.decodeFromString<MoneySummaryDto>(body)
+        }
+
     suspend fun postWeight(
         config: ServerConfig,
         payload: WeightLogRequest,
@@ -167,7 +208,7 @@ class EverythingApi(
             if (!bearerToken.isNullOrBlank()) {
                 requestBuilder.header("Authorization", "Bearer $bearerToken")
             }
-            executeRequest(requestBuilder.build(), parser)
+            executeRequest(requestBuilder.build(), parser = parser)
         }
     }
 
@@ -177,6 +218,7 @@ class EverythingApi(
         bearerToken: String,
         jsonBody: String,
         idempotencyKey: String?,
+        includeErrorBody: Boolean = true,
         parser: (String) -> T,
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatchingNonCancellation {
@@ -192,7 +234,7 @@ class EverythingApi(
             if (!idempotencyKey.isNullOrBlank()) {
                 requestBuilder.header("Idempotency-Key", idempotencyKey)
             }
-            executeRequest(requestBuilder.build(), parser)
+            executeRequest(requestBuilder.build(), includeErrorBody = includeErrorBody, parser = parser)
         }
     }
 
@@ -230,12 +272,20 @@ class EverythingApi(
         return builder.build()
     }
 
-    private fun <T> executeRequest(request: Request, parser: (String) -> T): T {
+    private fun <T> executeRequest(
+        request: Request,
+        includeErrorBody: Boolean = true,
+        parser: (String) -> T,
+    ): T {
         client.newCall(request).execute().use { response ->
             val rawBody = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                val summary = rawBody.trim().take(200).ifEmpty { response.message }
-                throw HttpStatusException(response.code, summary)
+                val detail = if (includeErrorBody) {
+                    rawBody.trim().take(200).ifEmpty { response.message }
+                } else {
+                    "request failed"
+                }
+                throw HttpStatusException(response.code, detail)
             }
             return parser(rawBody)
         }

@@ -1,0 +1,152 @@
+package com.fromsukong.everything.money
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.fromsukong.everything.data.EverythingDatabase
+import com.fromsukong.everything.sync.SyncWorker
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface StatementImportUiState {
+    data object Loading : StatementImportUiState
+    data class NeedsPassword(val wrongPassword: Boolean = false) : StatementImportUiState
+    data class Saved(val pageCount: Int) : StatementImportUiState
+    data class Error(val message: String) : StatementImportUiState
+}
+
+class StatementImportViewModel(application: Application) : AndroidViewModel(application) {
+    private val app: Application = application
+    private val dao = EverythingDatabase.getInstance(application.applicationContext).outboxDao()
+    private val _uiState = MutableStateFlow<StatementImportUiState>(StatementImportUiState.Loading)
+    val uiState: StateFlow<StatementImportUiState> = _uiState.asStateFlow()
+
+    private var started = false
+    private var passwordAttemptRunning = false
+    private var pending: PendingFile? = null
+
+    private data class PendingFile(
+        val bytes: ByteArray,
+        val filename: String,
+        val sourcePackage: String?,
+    )
+
+    fun start(uri: Uri?, sourcePackage: String?) {
+        if (started) return
+        started = true
+        if (uri == null) {
+            _uiState.value = StatementImportUiState.Error("No PDF to import")
+            return
+        }
+        _uiState.value = StatementImportUiState.Loading
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { loadFile(uri, sourcePackage) }
+            when (loaded) {
+                is LoadOutcome.Failed -> _uiState.value = StatementImportUiState.Error(loaded.message)
+                is LoadOutcome.Loaded -> handleParseResult(
+                    result = loaded.result,
+                    file = PendingFile(loaded.bytes, loaded.filename, sourcePackage),
+                )
+            }
+        }
+    }
+
+    fun submitPassword(password: String) {
+        val file = pending ?: return
+        if (passwordAttemptRunning) return
+        passwordAttemptRunning = true
+        _uiState.value = StatementImportUiState.Loading
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    StatementImport.parse(app, file.bytes, file.filename, file.sourcePackage, password)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    StatementParseResult.Failed(StatementImport.UNREADABLE_MESSAGE)
+                }
+            }
+            passwordAttemptRunning = false
+            handleParseResult(result, file)
+        }
+    }
+
+    private sealed interface LoadOutcome {
+        data class Loaded(
+            val bytes: ByteArray,
+            val filename: String,
+            val result: StatementParseResult,
+        ) : LoadOutcome
+
+        data class Failed(val message: String) : LoadOutcome
+    }
+
+    private fun loadFile(uri: Uri, sourcePackage: String?): LoadOutcome {
+        return try {
+            val bytes = StatementImport.readStatementBytes(app, uri)
+            val filename = StatementImport.sanitizeFilename(StatementImport.queryDisplayName(app, uri))
+            val result = StatementImport.parse(app, bytes, filename, sourcePackage, password = null)
+            LoadOutcome.Loaded(bytes, filename, result)
+        } catch (_: StatementImport.StatementTooLargeException) {
+            LoadOutcome.Failed(StatementImport.TOO_LARGE_MESSAGE)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            LoadOutcome.Failed(StatementImport.READ_ERROR_MESSAGE)
+        }
+    }
+
+    private fun handleParseResult(result: StatementParseResult, file: PendingFile) {
+        when (result) {
+            StatementParseResult.NeedsPassword -> {
+                pending = file
+                _uiState.value = StatementImportUiState.NeedsPassword(wrongPassword = false)
+            }
+
+            StatementParseResult.WrongPassword -> {
+                pending = file
+                _uiState.value = StatementImportUiState.NeedsPassword(wrongPassword = true)
+            }
+
+            is StatementParseResult.Failed -> {
+                pending = null
+                _uiState.value = StatementImportUiState.Error(result.message)
+            }
+
+            is StatementParseResult.Parsed -> {
+                pending = null
+                queueStatement(result.statement)
+            }
+        }
+    }
+
+    private fun queueStatement(statement: ParsedStatement) {
+        viewModelScope.launch {
+            val queued = withContext(Dispatchers.IO) {
+                try {
+                    StatementImport.queue(dao, app.filesDir, statement, System.currentTimeMillis())
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    StatementImport.deleteStoredStatement(app.filesDir, statement.sha256)
+                    false
+                }
+            }
+            if (!queued) {
+                _uiState.value = StatementImportUiState.Error(StatementImport.SAVE_ERROR_MESSAGE)
+                return@launch
+            }
+            withContext(Dispatchers.IO) {
+                runCatching { SyncWorker.enqueueOneTime(app) }
+            }
+            _uiState.value = StatementImportUiState.Saved(statement.pageCount)
+        }
+    }
+}

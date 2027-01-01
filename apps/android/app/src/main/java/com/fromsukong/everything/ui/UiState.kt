@@ -11,6 +11,8 @@ import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.health.HealthPermissionState
+import com.fromsukong.everything.money.BankAppEntry
+import com.fromsukong.everything.money.MoneySummaryDto
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.abs
@@ -86,6 +88,10 @@ data class MainUiState(
     val quickCaptureKind: CaptureKind = CaptureKind.TASK,
     val quickCaptureSpaceId: String? = null,
     val showKeyCalendarsSheet: Boolean = false,
+    val showMoneyBankPicker: Boolean = false,
+    val moneyAccessGranted: Boolean = false,
+    val moneyApps: List<BankAppEntry> = emptyList(),
+    val moneySummary: MoneySummaryDto? = null,
     val showSettingsScreen: Boolean = false,
     val selectedTask: TaskDto? = null,
     val isTestingConnection: Boolean = false,

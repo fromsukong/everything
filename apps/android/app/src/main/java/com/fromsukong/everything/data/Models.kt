@@ -40,6 +40,8 @@ object OutboxKind {
     const val SLEEP_LOG = "sleep_log"
     const val WEIGHT_LOG = "weight_log"
     const val DELETE_HEALTH = "delete_health"
+    const val MONEY_NOTIFICATION = "money_notification"
+    const val MONEY_STATEMENT = "money_statement"
 }
 
 @Serializable

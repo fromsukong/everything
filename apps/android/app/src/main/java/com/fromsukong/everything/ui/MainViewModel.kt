@@ -1,6 +1,7 @@
 package com.fromsukong.everything.ui
 
 import android.app.Application
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fromsukong.everything.calendar.DeviceCalendarReader
@@ -19,6 +20,8 @@ import com.fromsukong.everything.data.normalizeBaseUrl
 import com.fromsukong.everything.domain.parseQuickCaptureDate
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
+import com.fromsukong.everything.money.BankApps
+import com.fromsukong.everything.money.CaptureSelection
 import com.fromsukong.everything.sync.SyncWorker
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
@@ -28,6 +31,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -38,6 +43,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val api = EverythingApi()
     private val healthReader = HealthConnectReader(appContext)
     private val calendarReader = DeviceCalendarReader(appContext)
+    private val captureSelection = CaptureSelection(appContext)
+    private val moneySelectionMutex = Mutex()
     private val undoSeq = AtomicLong(1L)
 
     private val _uiState = MutableStateFlow(initialState())
@@ -47,6 +54,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         observeLocalState()
         refreshHealthStatus()
         refreshCalendars()
+        refreshMoneyStatus()
         if (_uiState.value.config.isConfigured) {
             SyncWorker.schedulePeriodic(appContext)
             syncNow()
@@ -99,6 +107,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(nowInstant = Instant.now()) }
         refreshHealthStatus()
         refreshCalendars()
+        refreshMoneyStatus()
+        if (_uiState.value.activeDestination == AppDestination.MONEY) refreshMoneySummary()
     }
 
     fun refreshHealthStatus() {
@@ -156,6 +166,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (destination == AppDestination.TIME && s.calendarPermissionGranted && !s.hasPromptedKeyCalendars && s.keyCalendarIds.isEmpty()) {
             _uiState.update { it.copy(showKeyCalendarsSheet = true) }
         }
+        if (destination == AppDestination.MONEY) {
+            refreshMoneyStatus()
+            refreshMoneySummary()
+        }
     }
 
     fun setTimeMode(mode: TimeMode) { uiPrefs.setTimeMode(mode.id); _uiState.update { it.copy(timeMode = mode) } }
@@ -165,6 +179,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissKeyCalendarsSheet() { uiPrefs.markKeyCalendarsPrompted(); _uiState.update { it.copy(showKeyCalendarsSheet = false, hasPromptedKeyCalendars = true) } }
     fun saveKeyCalendars(ids: Set<Long>) { uiPrefs.setKeyCalendarIds(ids); _uiState.update { it.copy(keyCalendarIds = ids, hasPromptedKeyCalendars = true, showKeyCalendarsSheet = false) } }
     fun toggleKeyCalendar(id: Long) { val cur = _uiState.value.keyCalendarIds; saveKeyCalendars(if (id in cur) cur - id else cur + id) }
+    fun setMoneyBankPickerVisible(visible: Boolean) {
+        _uiState.update { it.copy(showMoneyBankPicker = visible) }
+        if (visible) refreshMoneyStatus()
+    }
+    fun toggleMoneyBankApp(packageName: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val apps = withContext(Dispatchers.IO) {
+                moneySelectionMutex.withLock {
+                    captureSelection.setEnabled(packageName, enabled)
+                    BankApps.loadEntries(appContext, captureSelection)
+                }
+            }
+            _uiState.update { it.copy(moneyApps = apps) }
+        }
+    }
+    private fun refreshMoneyStatus() {
+        viewModelScope.launch {
+            val granted = withContext(Dispatchers.IO) {
+                NotificationManagerCompat.getEnabledListenerPackages(appContext).contains(appContext.packageName)
+            }
+            val apps = withContext(Dispatchers.IO) {
+                moneySelectionMutex.withLock { BankApps.loadEntries(appContext, captureSelection) }
+            }
+            _uiState.update { it.copy(moneyAccessGranted = granted, moneyApps = apps) }
+        }
+    }
+    private fun refreshMoneySummary() {
+        val config = _uiState.value.config
+        if (!config.isConfigured) return
+        viewModelScope.launch {
+            api.fetchMoneySummary(config).onSuccess { summary ->
+                _uiState.update { it.copy(moneySummary = summary) }
+            }
+        }
+    }
     fun selectSpace(spaceId: String?) { uiPrefs.setSelectedSpaceId(spaceId); _uiState.update { it.copy(selectedSpaceId = spaceId, showSpacesSheet = false) } }
     fun openCapture(initialText: String = "", kind: CaptureKind = CaptureKind.TASK) {
         _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureSpaceId = it.selectedSpaceId, showAppsSheet = false) }
@@ -221,7 +270,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         SyncWorker.schedulePeriodic(appContext)
-        syncNow()
+        viewModelScope.launch {
+            dao.wakeMoneyRows()
+            syncNow()
+        }
         return null
     }
 
@@ -252,6 +304,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         s.optimisticallyCompletedIds
                     },
                 )
+            }
+            if (!outcome.authFailed && !outcome.shouldRetry) {
+                refreshMoneySummary()
             }
         }
     }

@@ -29,6 +29,11 @@ import com.fromsukong.everything.data.WeightLogRequest
 import com.fromsukong.everything.data.runCatchingNonCancellation
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
+import com.fromsukong.everything.money.MoneyNotificationItem
+import com.fromsukong.everything.money.MoneyStatementOutboxPayload
+import com.fromsukong.everything.money.PostMoneyNotificationsRequest
+import com.fromsukong.everything.money.StatementImport
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -66,6 +71,7 @@ class SyncWorker(
         private const val PERIODIC_INTERVAL_MINUTES = 30L
         private const val BACKOFF_DELAY_SECONDS = 30L
         private const val MAX_BATCH_SIZE = 50
+        private const val MONEY_DEFER_MS = 6L * 60L * 60L * 1000L
 
         private val syncMutex = Mutex()
 
@@ -149,7 +155,13 @@ class SyncWorker(
             }
 
             val healthError = ingestHealthConnect(healthReader, configStore, dao, config, nowMs)
-            val flush = flushOutbox(dao, api, config, nowMs)
+            val flush = flushOutbox(
+                dao = dao,
+                api = api,
+                config = config,
+                nowMs = nowMs,
+                filesDir = context.applicationContext.filesDir,
+            )
 
             if (flush.authFailed) {
                 return SyncOutcome(
@@ -312,6 +324,7 @@ class SyncWorker(
             api: EverythingApi,
             config: ServerConfig,
             nowMs: Long,
+            filesDir: File,
         ): FlushResult {
             val pending = dao.listPending(nowMs = nowMs, limit = MAX_BATCH_SIZE)
             var flushed = 0
@@ -320,9 +333,14 @@ class SyncWorker(
             var lastError: String? = null
 
             for (entry in pending) {
-                val result = sendEntry(api, config, entry)
+                val isMoney = entry.kind == OutboxKind.MONEY_NOTIFICATION ||
+                    entry.kind == OutboxKind.MONEY_STATEMENT
+                val result = sendEntry(api, config, entry, filesDir)
                 result.onSuccess {
                     dao.deleteById(entry.id)
+                    if (entry.kind == OutboxKind.MONEY_STATEMENT) {
+                        statementSha(entry)?.let { sha -> StatementImport.deleteStoredStatement(filesDir, sha) }
+                    }
                     flushed += 1
                 }.onFailure { err ->
                     when {
@@ -331,6 +349,14 @@ class SyncWorker(
                             (err.isNotFound || err.isConflict) -> {
                             // Task was deleted or archived on server; drop silently.
                             dao.deleteById(entry.id)
+                        }
+
+                        isMoney && err is HttpStatusException && err.code == 403 -> {
+                            dao.deferRow(entry.id, nowMs + MONEY_DEFER_MS, "Server token lacks write:money")
+                        }
+
+                        isMoney && err is HttpStatusException && err.code == 404 -> {
+                            dao.deferRow(entry.id, nowMs + MONEY_DEFER_MS, "Server has no money API")
                         }
 
                         err is HttpStatusException && err.isAuthError -> {
@@ -344,12 +370,12 @@ class SyncWorker(
                         (err is HttpStatusException && err.isPermanentClientError) ||
                             err is SerializationException ||
                             err is IllegalArgumentException -> {
-                            val message = (err.message ?: err::class.java.simpleName).take(240)
+                            val message = outboxError(entry, err, permanent = true)
                             dao.markDead(entry.id, message)
                         }
 
                         else -> {
-                            val message = (err.message ?: err::class.java.simpleName).take(240)
+                            val message = outboxError(entry, err, permanent = false)
                             dao.recordFailure(entry.id, message)
                             lastError = message
                             shouldRetry = true
@@ -364,10 +390,30 @@ class SyncWorker(
             return FlushResult(flushed, shouldRetry, authFailed, lastError)
         }
 
+        private fun statementSha(entry: OutboxEntity): String? =
+            runCatching {
+                EverythingJson.decodeFromString<MoneyStatementOutboxPayload>(entry.payloadJson).sha256
+            }.getOrNull()
+
+        private fun outboxError(entry: OutboxEntity, err: Throwable, permanent: Boolean): String {
+            val isMoney = entry.kind == OutboxKind.MONEY_NOTIFICATION ||
+                entry.kind == OutboxKind.MONEY_STATEMENT
+            if (!isMoney) {
+                return (err.message ?: err::class.java.simpleName).take(240)
+            }
+            return when (err) {
+                is HttpStatusException ->
+                    if (permanent) "Money request rejected (HTTP ${err.code})" else "Money request failed (HTTP ${err.code})"
+                is SerializationException, is IllegalArgumentException -> "Money payload rejected"
+                else -> if (permanent) "Money request rejected" else "Money sync failed; will retry"
+            }
+        }
+
         private suspend fun sendEntry(
             api: EverythingApi,
             config: ServerConfig,
             entry: OutboxEntity,
+            filesDir: File,
         ): kotlin.Result<Unit> = runCatchingNonCancellation {
             when (entry.kind) {
                 OutboxKind.CREATE_TASK -> {
@@ -404,6 +450,32 @@ class SyncWorker(
                     if (payload.deleteWeight) {
                         api.deleteWeight(config, config.deviceId, payload.externalId).getOrThrow()
                     }
+                }
+
+                OutboxKind.MONEY_NOTIFICATION -> {
+                    val item = EverythingJson.decodeFromString<MoneyNotificationItem>(entry.payloadJson)
+                    api.postMoneyNotifications(
+                        config = config,
+                        payload = PostMoneyNotificationsRequest(
+                            deviceId = config.deviceId,
+                            items = listOf(item),
+                        ),
+                        idempotencyKey = entry.idempotencyKey,
+                    ).getOrThrow()
+                }
+
+                OutboxKind.MONEY_STATEMENT -> {
+                    val ref = EverythingJson.decodeFromString<MoneyStatementOutboxPayload>(entry.payloadJson)
+                    if (!StatementImport.isValidSha256(ref.sha256)) {
+                        throw IllegalArgumentException("Invalid statement reference")
+                    }
+                    val stored = StatementImport.readStoredRequest(filesDir, ref.sha256)
+                        ?: throw IllegalArgumentException("Statement file missing")
+                    api.postMoneyStatement(
+                        config = config,
+                        payload = stored.copy(deviceId = config.deviceId),
+                        idempotencyKey = entry.idempotencyKey,
+                    ).getOrThrow()
                 }
 
                 else -> throw IllegalArgumentException("Unknown outbox kind: ${entry.kind}")

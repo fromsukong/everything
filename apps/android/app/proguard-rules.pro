@@ -22,3 +22,8 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# PdfBox-Android references optional desktop AWT/ImageIO/XML and logging classes.
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
+-dontwarn javax.xml.**
+-dontwarn org.apache.commons.logging.**

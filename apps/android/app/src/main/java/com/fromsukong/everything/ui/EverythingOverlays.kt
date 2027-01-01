@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.fromsukong.everything.ui.components.AppsSheetContent
 import com.fromsukong.everything.ui.components.KeyCalendarsSheetContent
+import com.fromsukong.everything.ui.components.MoneyBankAppsSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
 import com.fromsukong.everything.ui.components.SheetOverlayFrame
 import com.fromsukong.everything.ui.components.SpacesSheetContent
@@ -70,6 +71,19 @@ internal fun EverythingOverlays(
                     actions.onSelectTask(null)
                     actions.onCompleteTask(it)
                 },
+            )
+        }
+    }
+
+    if (state.showMoneyBankPicker) {
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissMoneyBankPicker,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            MoneyBankAppsSheetContent(
+                apps = state.moneyApps,
+                onToggle = actions.onToggleMoneyBankApp,
+                onDone = actions.onDismissMoneyBankPicker,
             )
         }
     }

@@ -3,6 +3,7 @@ package com.fromsukong.everything
 import android.Manifest
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -20,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fromsukong.everything.health.HealthConnectReader
+import com.fromsukong.everything.money.StatementImportActivity
 import com.fromsukong.everything.ui.CaptureKind
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
@@ -49,6 +51,18 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestPermission(),
                 ) { granted ->
                     viewModel.onCalendarPermissionResult(granted)
+                }
+                val statementPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument(),
+                ) { uri ->
+                    if (uri != null) {
+                        val importIntent = Intent(this@MainActivity, StatementImportActivity::class.java)
+                            .setAction(Intent.ACTION_SEND)
+                            .setType("application/pdf")
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        runCatching { startActivity(importIntent) }
+                    }
                 }
 
                 val actions = remember {
@@ -92,6 +106,13 @@ class MainActivity : ComponentActivity() {
                             val settingsIntent = HealthConnectReader(this@MainActivity).settingsIntent()
                             runCatching { startActivity(settingsIntent) }
                         },
+                        onOpenNotificationAccessSettings = {
+                            runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                        },
+                        onOpenMoneyBankPicker = { viewModel.setMoneyBankPickerVisible(true) },
+                        onDismissMoneyBankPicker = { viewModel.setMoneyBankPickerVisible(false) },
+                        onToggleMoneyBankApp = viewModel::toggleMoneyBankApp,
+                        onImportStatement = { statementPickerLauncher.launch(arrayOf("application/pdf")) },
                         onClearTransientMessage = viewModel::clearTransientMessage,
                     )
                 }

@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.androidx.health.connect.client)
 
     implementation(libs.okhttp)
+    implementation(libs.pdfbox.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
 

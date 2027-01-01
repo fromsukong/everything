@@ -63,6 +63,11 @@ data class EverythingAppActions(
     val onRetryFailedSync: () -> Unit = {},
     val onDiscardFailedSync: () -> Unit = {},
     val onClearTransientMessage: () -> Unit = {},
+    val onOpenNotificationAccessSettings: () -> Unit = {},
+    val onOpenMoneyBankPicker: () -> Unit = {},
+    val onDismissMoneyBankPicker: () -> Unit = {},
+    val onToggleMoneyBankApp: (String, Boolean) -> Unit = { _, _ -> },
+    val onImportStatement: () -> Unit = {},
 )
 
 @Composable
@@ -97,6 +102,7 @@ fun EverythingApp(
         state.showSpacesSheet ||
         state.showQuickCaptureSheet ||
         state.showKeyCalendarsSheet ||
+        state.showMoneyBankPicker ||
         state.selectedTask != null ||
         state.showSettingsScreen
 
@@ -105,6 +111,7 @@ fun EverythingApp(
             when {
                 state.showQuickCaptureSheet -> actions.onDismissCapture()
                 state.showKeyCalendarsSheet -> actions.onDismissKeyCalendars()
+                state.showMoneyBankPicker -> actions.onDismissMoneyBankPicker()
                 state.selectedTask != null -> actions.onSelectTask(null)
                 state.showSpacesSheet -> actions.onDismissSpaces()
                 state.showAppsSheet -> actions.onDismissApps()
@@ -219,7 +226,13 @@ private fun ActiveDestinationContent(
             onRequestHealthPermissions = actions.onRequestHealthPermissions,
             onOpenHealthSettings = actions.onOpenHealthSettings,
         )
-        AppDestination.MONEY -> MoneyScreen(state = state, onOpenSpaces = actions.onOpenSpaces)
+        AppDestination.MONEY -> MoneyScreen(
+            state = state,
+            onOpenSpaces = actions.onOpenSpaces,
+            onOpenNotificationAccessSettings = actions.onOpenNotificationAccessSettings,
+            onChooseApps = actions.onOpenMoneyBankPicker,
+            onImportStatement = actions.onImportStatement,
+        )
         AppDestination.PARA -> ParaScreen(state = state, onOpenSpaces = actions.onOpenSpaces)
     }
 }
