@@ -1,5 +1,4 @@
 pub use crate::health::{BodyMetric, HealthSummary, SleepNight};
-pub use crate::span::{ActivitySpan, SpanAggregator};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -150,77 +149,6 @@ pub struct PlanBlock {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum IngestKind {
-    LinuxActivity,
-    AiUsage,
-    HealthSleep,
-    PhoneUsage,
-    BankNotification,
-    BankSlip,
-    GitCommit,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IngestEvent {
-    pub idempotency_key: String,
-    pub device_id: String,
-    pub kind: IngestKind,
-    pub occurred_at: String,
-    pub payload: serde_json::Value,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IngestBatchRequest {
-    pub events: Vec<IngestEvent>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct IngestBatchResponse {
-    pub accepted: Vec<String>,
-    pub duplicates: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct WebhookEnvelope {
-    pub provider: String,
-    pub delivery_id: String,
-    pub received_at: String,
-    pub body_sha256: String,
-    pub body: serde_json::Value,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct DaemonStatus {
-    pub online: bool,
-    pub last_synced_at: Option<String>,
-    pub pending_outbox: u64,
-    pub active_block: Option<String>,
-    pub active_block_minutes: Option<u64>,
-    pub sleep_last_night_minutes: Option<u64>,
-    pub due_tasks_count: u64,
-}
-
-impl DaemonStatus {
-    pub fn idle() -> Self {
-        Self {
-            online: false,
-            last_synced_at: None,
-            pending_outbox: 0,
-            active_block: None,
-            active_block_minutes: None,
-            sleep_last_night_minutes: None,
-            due_tasks_count: 0,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TokenScope {
     #[serde(rename = "read:para")]
@@ -243,8 +171,6 @@ pub enum TokenScope {
     ReadFinance,
     #[serde(rename = "ingest:device")]
     IngestDevice,
-    #[serde(rename = "ingest:webhook")]
-    IngestWebhook,
     #[serde(rename = "read:email")]
     ReadEmail,
     #[serde(rename = "write:email_labels")]

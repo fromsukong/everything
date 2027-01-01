@@ -145,31 +145,5 @@ pub fn visible_tools(token: &VerifiedToken) -> Vec<Value> {
             }),
         ));
     }
-    if token.has_scope(TokenScope::IngestDevice) {
-        tools.push(tool_def(
-            "ingest_batch",
-            "Ingest idempotent batched device telemetry.",
-            json!({
-                "type": "object", "required": ["events"],
-                "properties": {
-                    "events": {
-                        "type": "array", "minItems": 1, "maxItems": 500,
-                        "items": {
-                            "type": "object",
-                            "required": ["idempotencyKey", "deviceId", "kind", "occurredAt", "payload"],
-                            "properties": {
-                                "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 200 },
-                                "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
-                                "kind": { "type": "string" },
-                                "occurredAt": { "type": "string" },
-                                "payload": { "type": "object" }
-                            }
-                        }
-                    }
-                },
-                "additionalProperties": false
-            }),
-        ));
-    }
     tools
 }

@@ -2,10 +2,10 @@ use crate::error::AppError;
 use crate::features::mcp::dispatch::run_extra_tool;
 use crate::features::mcp::tools::visible_tools;
 use crate::features::tasks::service::CreateTaskInput;
-use crate::features::{calendar, ingest, para, tasks};
+use crate::features::{calendar, para, tasks};
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
-use everything_domain::{CalendarView, IngestBatchRequest, TokenScope};
+use everything_domain::{CalendarView, TokenScope};
 use serde_json::{Value, json};
 
 #[derive(Debug)]
@@ -113,21 +113,6 @@ async fn run_tool(
                 due_date: opt_str(&args, "dueDate"),
             };
             tasks::service::create_task(state, input)
-                .await
-                .map(|v| json!(v))
-                .map_err(map_app)
-        }
-        "ingest_batch" => {
-            token
-                .require_scope(TokenScope::IngestDevice, "ingest:device")
-                .map_err(map_app)?;
-            let req: IngestBatchRequest = serde_json::from_value(args).map_err(|_| {
-                (
-                    -32602,
-                    "Invalid params: invalid ingest batch payload".to_string(),
-                )
-            })?;
-            ingest::service::ingest_batch(state, token, &req)
                 .await
                 .map(|v| json!(v))
                 .map_err(map_app)

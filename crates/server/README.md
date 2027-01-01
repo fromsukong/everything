@@ -16,8 +16,7 @@ Primary server hosted on **`<oracle-vps>`** (`aarch64`, **Tailscale-only**). Bin
 - `GET /health`
 - `GET /v1/para`, `POST /v1/para/{id}/archive`
 - `GET /v1/calendar/layers`, `GET /v1/calendar/events?view=macro|micro&limit=200`
-- `GET /v1/tasks`, `POST /v1/tasks`, `POST /v1/tasks/{id}/complete` (`expectedRev` → `409` on conflict)
-- `POST /v1/ingest/events` (atomic SQLite tx: `INSERT OR IGNORE` + `telemetry_daily_rollup`)
+- `GET /v1/tasks`, `POST /v1/tasks`, `POST /v1/tasks/{id}/complete`
 - `POST /mcp` (thin JSON-RPC adapter over the same feature services; external agent hosts such as `MausBot` integrate here)
 
 ## Operational Conventions
@@ -25,7 +24,6 @@ Primary server hosted on **`<oracle-vps>`** (`aarch64`, **Tailscale-only**). Bin
 - **Day bucketing & sleep:** Use **`Asia/Bangkok` (`+07:00`)** local day boundaries and a canonical **`sleep_night`** key so overnight sleep never splits across midnight UTC.
 - **Google OAuth:** Set OAuth consent screen to **"In production"** (prevents 7-day refresh-token expiry). Poll Calendar via 2-min `syncToken` inside Tailscale; Drive root ID is supplied via `PARA_DRIVE_ROOT_ID` (`drive.readonly`, metadata only).
 - **Tailscale:** Node key expiry disabled (`tag:everything`), access restricted by `ops/tailscale-acl.example.json`.
-- **DMZ isolation:** External inbound webhooks (if ever needed) terminate at `crates/webhook-gateway` (`127.0.0.1:8789`, separate `webhook-gw` user, `ingest:webhook` scope) rather than exposing `crates/server`.
 - **Backups:** Nightly `VACUUM INTO` + `zstd` + `age` (public recipient only) via `ops/systemd/everything-backup.{service,timer}`, uploaded with a separate `drive.file` token to **`0 PARA/2 Area/Everything/backups`**. See `ops/backup-runbook.md`.
 
 ## Planned Modules (v1 Cutline & Deferred)

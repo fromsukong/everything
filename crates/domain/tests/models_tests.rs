@@ -1,7 +1,8 @@
 use everything_domain::{
-    BodyMetric, CalendarSource, ExternalTaskUpsert, HealthSummary, SleepNight, Task, TaskStatus,
-    TokenScope, WebhookEnvelope, local_day_bkk, sleep_night_bkk,
+    BodyMetric, CalendarSource, DriveNodeMetadata, ExternalTaskUpsert, HealthSummary, SleepNight,
+    Task, TaskStatus, TokenScope, is_allowed_drive_node, local_day_bkk, sleep_night_bkk,
 };
+use std::collections::HashMap;
 
 #[test]
 fn bkk_day_helpers_convert_utc_to_utc_plus_7() -> Result<(), String> {
@@ -14,31 +15,96 @@ fn bkk_day_helpers_convert_utc_to_utc_plus_7() -> Result<(), String> {
 }
 
 #[test]
-fn calendar_source_token_scope_and_webhook_envelope_serde() -> Result<(), serde_json::Error> {
+fn calendar_source_and_token_scope_serde() -> Result<(), serde_json::Error> {
     let encoded = serde_json::to_string(&CalendarSource::ActualLinux)?;
     assert_eq!(encoded, "\"actual_linux\"");
     let decoded: CalendarSource = serde_json::from_str("\"actual_health\"")?;
     assert_eq!(decoded, CalendarSource::ActualHealth);
 
-    let scope = serde_json::to_string(&TokenScope::IngestWebhook)?;
-    assert_eq!(scope, "\"ingest:webhook\"");
+    let scope = serde_json::to_string(&TokenScope::IngestDevice)?;
+    assert_eq!(scope, "\"ingest:device\"");
 
     let write_health = serde_json::to_string(&TokenScope::WriteHealth)?;
     assert_eq!(write_health, "\"write:health\"");
     let decoded_scope: TokenScope = serde_json::from_str("\"write:health\"")?;
     assert_eq!(decoded_scope, TokenScope::WriteHealth);
-
-    let env = WebhookEnvelope {
-        provider: "github".to_string(),
-        delivery_id: "del-1".to_string(),
-        received_at: "2026-04-12T00:00:00Z".to_string(),
-        body_sha256: "abc".to_string(),
-        body: serde_json::json!({"ok": true}),
-    };
-    let json = serde_json::to_string(&env)?;
-    let roundtrip: WebhookEnvelope = serde_json::from_str(&json)?;
-    assert_eq!(roundtrip, env);
     Ok(())
+}
+
+#[test]
+fn drive_guard_enforces_strict_boundary_rules() {
+    const TEST_DRIVE_ROOT: &str = "root-para-test-id";
+    let folder = |id: &str, name: &str, parents: &[&str]| DriveNodeMetadata {
+        id: id.to_string(),
+        name: name.to_string(),
+        mime_type: "application/vnd.google-apps.folder".to_string(),
+        parents: parents.iter().map(|p| (*p).to_string()).collect(),
+        trashed: false,
+        drive_id: None,
+        shortcut_target_id: None,
+    };
+    let file = |id: &str, name: &str, parents: &[&str]| DriveNodeMetadata {
+        id: id.to_string(),
+        name: name.to_string(),
+        mime_type: "text/plain".to_string(),
+        parents: parents.iter().map(|p| (*p).to_string()).collect(),
+        trashed: false,
+        drive_id: None,
+        shortcut_target_id: None,
+    };
+
+    let mut lookup = HashMap::new();
+    lookup.insert(
+        TEST_DRIVE_ROOT.to_string(),
+        folder(TEST_DRIVE_ROOT, "0 PARA", &["my-drive"]),
+    );
+    lookup.insert(
+        "p1".to_string(),
+        folder("p1", "1 Project", &[TEST_DRIVE_ROOT]),
+    );
+    lookup.insert(
+        "pw".to_string(),
+        folder("pw", "\u{200B}Ｐａｓｓｗｏｒｄ\u{FEFF}", &[TEST_DRIVE_ROOT]),
+    );
+    lookup.insert("old".to_string(), folder("old", "Old Para", &["my-drive"]));
+
+    assert!(is_allowed_drive_node(
+        &file("f1", "plan.md", &["p1"]),
+        &lookup,
+        TEST_DRIVE_ROOT
+    ));
+    assert!(!is_allowed_drive_node(
+        &file("f2", "old.md", &["old"]),
+        &lookup,
+        TEST_DRIVE_ROOT
+    ));
+    assert!(!is_allowed_drive_node(
+        &file("s1", "sample-release.jks", &[TEST_DRIVE_ROOT]),
+        &lookup,
+        TEST_DRIVE_ROOT
+    ));
+    assert!(!is_allowed_drive_node(
+        &file("s2", "x.txt", &["pw"]),
+        &lookup,
+        TEST_DRIVE_ROOT
+    ));
+    assert!(!is_allowed_drive_node(
+        &file("mp", "mix.md", &[TEST_DRIVE_ROOT, "pw"]),
+        &lookup,
+        TEST_DRIVE_ROOT
+    ));
+    assert!(!is_allowed_drive_node(
+        &file("mm", "mix2.md", &[TEST_DRIVE_ROOT, "missing"]),
+        &lookup,
+        TEST_DRIVE_ROOT
+    ));
+
+    let mut shortcut = file("sc", "link.md", &["p1"]);
+    shortcut.shortcut_target_id = Some("ext-id".to_string());
+    assert!(!is_allowed_drive_node(&shortcut, &lookup, TEST_DRIVE_ROOT));
+    let mut mime_sc = file("sc2", "link2.md", &["p1"]);
+    mime_sc.mime_type = "application/vnd.google-apps.shortcut".to_string();
+    assert!(!is_allowed_drive_node(&mime_sc, &lookup, TEST_DRIVE_ROOT));
 }
 
 #[test]

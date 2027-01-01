@@ -22,13 +22,13 @@ jobs:
       - name: Install the toolchain pinned in rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - name: Build release binaries (arm64)
-        run: cargo build --locked --release -p everything-server -p everything-webhook-gateway
-      - name: Stage binaries and checksums
+      - name: Build release binary (arm64)
+        run: cargo build --locked --release -p everything-server
+      - name: Stage binary and checksums
         run: |
           mkdir -p dist
-          cp target/release/everything-server target/release/webhook-gateway dist/
-          (cd dist && sha256sum everything-server webhook-gateway > SHA256SUMS.txt)
+          cp target/release/everything-server dist/
+          (cd dist && sha256sum everything-server > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:

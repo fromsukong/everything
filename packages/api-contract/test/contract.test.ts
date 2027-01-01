@@ -23,13 +23,13 @@ describe('api-contract', () => {
 
   test('CalendarSourceSchema, scopes, and MCP tool names validate cleanly', () => {
     expect(CalendarSourceSchema.parse('actual_health')).toBe('actual_health');
-    expect(TokenScopeSchema.parse('ingest:webhook')).toBe('ingest:webhook');
+    expect(TokenScopeSchema.parse('ingest:device')).toBe('ingest:device');
     expect(TokenScopeSchema.parse('write:health')).toBe('write:health');
     expect(MCP_TOOL_NAMES).toContain('para_list');
     expect(MCP_TOOL_NAMES).toContain('task_update');
     expect(MCP_TOOL_NAMES).toContain('health_sleep_log');
     expect(MCP_TOOL_NAMES).toContain('health_weight_log');
-    expect(MCP_TOOL_NAMES).toContain('ingest_batch');
+    expect(MCP_TOOL_NAMES).not.toContain('ingest_batch');
   });
 
   test('ParaItemSchema accepts a valid project entry', () => {

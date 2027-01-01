@@ -1,6 +1,6 @@
 # `apps/desktop` — Tauri 2 Linux Shell
 
-Wraps **`apps/web/build`** (Svelte 5 SPA) in a lean native Linux WebKitGTK window (`~40–70 MB` idle RAM) and communicates with `everythingd` over `$XDG_DATA_HOME/everything/daemon.sock` (typically `~/.local/share/everything/daemon.sock`).
+Wraps **`apps/web/build`** (Svelte 5 SPA) in a lean native Linux WebKitGTK window (`~40–70 MB` idle RAM) talking directly to `everything-server`.
 
 Included in the root `Cargo.toml` workspace `members` (single `Cargo.lock`, single `target/`), but excluded from **`default-members`** so plain `cargo test` and `cargo clippy` stay fast without WebKitGTK dev headers.
 
