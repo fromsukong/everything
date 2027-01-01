@@ -9,6 +9,12 @@ FAIL=0
 MODE="${1:-all}"
 RANGE="${2:-}"
 
+# An unreadable range must fail, not scan nothing and pass.
+if [[ -n "$RANGE" ]] && ! git rev-list --max-count=1 "$RANGE" -- >/dev/null 2>&1; then
+  echo "FAIL [range]: cannot read commit range: $RANGE"
+  exit 1
+fi
+
 SELF_EXCLUDES=(':!scripts/check-privacy.sh' ':!.github/workflows/ci.yml')
 
 # 1. Commit author/committer email check (must use GitHub noreply unless overridden).

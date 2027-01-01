@@ -1,0 +1,4 @@
+[toolchain]
+# Pinned so CI and local builds agree; bump on purpose.
+channel = "1.97.0"
+components = ["clippy", "rustfmt"]
