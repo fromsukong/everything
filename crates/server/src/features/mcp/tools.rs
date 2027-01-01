@@ -62,10 +62,14 @@ pub fn visible_tools(token: &VerifiedToken) -> Vec<Value> {
     if token.has_scope(TokenScope::ReadTasks) {
         tools.push(tool_def(
             "task_list",
-            "List non-archived tasks ordered by priority and due date.",
+            "List open tasks (inbox, todo, doing) by default; pass comma-separated status or 'all' to include done/archived.",
             json!({
                 "type": "object",
-                "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 200 } },
+                "properties": {
+                    "status": { "type": "string" },
+                    "paraItemId": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+                },
                 "additionalProperties": false
             }),
         ));
@@ -78,10 +82,11 @@ pub fn visible_tools(token: &VerifiedToken) -> Vec<Value> {
     if token.has_scope(TokenScope::WriteTasks) {
         tools.push(tool_def(
             "task_create",
-            "Create a new task in the inbox.",
+            "Create a new task in the inbox (idempotent on optional client UUID id).",
             json!({
                 "type": "object", "required": ["title"],
                 "properties": {
+                    "id": { "type": "string", "format": "uuid" },
                     "title": { "type": "string", "minLength": 1, "maxLength": 300 },
                     "notes": { "type": "string" },
                     "priority": { "type": "integer", "minimum": 1, "maximum": 4 },

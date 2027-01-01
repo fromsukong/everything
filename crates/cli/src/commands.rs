@@ -272,19 +272,11 @@ pub(crate) fn cmd_tasks(
     let Ok(client) = connect(json_mode) else {
         return ExitCode::FAILURE;
     };
-    let tasks = if statuses.len() == 1 {
-        client.list_tasks(Some(statuses[0].as_str()), para_item_id, limit)
-    } else if statuses.is_empty() {
+    let tasks = if statuses.is_empty() {
         client.list_tasks(None, para_item_id, limit)
     } else {
-        let normalized: Vec<String> = statuses.iter().map(|s| s.to_ascii_lowercase()).collect();
-        client.list_tasks(None, para_item_id, 200).map(|items| {
-            items
-                .into_iter()
-                .filter(|t| normalized.iter().any(|s| s == status_label(t.status)))
-                .take(usize::try_from(limit).unwrap_or(usize::MAX))
-                .collect()
-        })
+        let joined = statuses.join(",");
+        client.list_tasks(Some(joined.as_str()), para_item_id, limit)
     };
     match tasks {
         Ok(tasks) => {
@@ -327,14 +319,10 @@ fn resolve_task_rev(
     if let Some(rev) = explicit_rev {
         return Ok(rev);
     }
-    let tasks = client
-        .list_tasks(None, None, 200)
-        .map_err(|err| format!("failed to look up task rev: {err}"))?;
-    tasks
-        .into_iter()
-        .find(|t| t.id == id)
+    client
+        .get_task(id)
         .map(|t| t.rev)
-        .ok_or_else(|| format!("task `{id}` not found in recent 200 tasks; pass --rev <n>"))
+        .map_err(|err| format!("failed to look up task `{id}`: {err}"))
 }
 
 pub(crate) fn cmd_complete(json_mode: bool, id: &str, rev: Option<i64>) -> ExitCode {

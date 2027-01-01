@@ -93,7 +93,9 @@ async fn run_tool(
                 .require_scope(TokenScope::ReadTasks, "read:tasks")
                 .map_err(map_app)?;
             let limit = args.get("limit").and_then(Value::as_i64).unwrap_or(100);
-            tasks::service::list_tasks(state, limit)
+            let status = opt_str(&args, "status");
+            let para_item_id = opt_str(&args, "paraItemId");
+            tasks::service::list_tasks_filtered(state, status.as_deref(), para_item_id, limit)
                 .await
                 .map(|v| json!(v))
                 .map_err(map_app)
@@ -112,9 +114,13 @@ async fn run_tool(
                 para_item_id: opt_str(&args, "paraItemId"),
                 due_date: opt_str(&args, "dueDate"),
             };
-            tasks::service::create_task(state, input)
+            let opts = tasks::service::CreateTaskOptions {
+                id: opt_str(&args, "id"),
+                ..Default::default()
+            };
+            tasks::service::create_task_with_options(state, input, opts)
                 .await
-                .map(|v| json!(v))
+                .map(|(v, _)| json!(v))
                 .map_err(map_app)
         }
         _ => run_extra_tool(state, token, name, args).await,

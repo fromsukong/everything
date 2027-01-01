@@ -1,6 +1,5 @@
 use crate::error::AppError;
 use crate::features::tasks::patch_repo::{self, PatchOutcome, TaskPatch};
-use crate::features::tasks::service::{validate_http_url, validate_non_empty, validate_title};
 use crate::features::tasks::sync_repo;
 use crate::state::AppState;
 use chrono::Utc;
@@ -132,6 +131,49 @@ pub async fn sync_external(
         updated,
         tasks,
     })
+}
+
+pub(super) fn validate_title(raw: &str) -> Result<String, AppError> {
+    let title = raw.trim().to_string();
+    let len = title.chars().count();
+    if len == 0 || len > 300 {
+        return Err(AppError::BadRequest(
+            "title must be 1..=300 characters".to_string(),
+        ));
+    }
+    Ok(title)
+}
+
+pub(super) fn validate_non_empty(
+    raw: Option<String>,
+    field: &str,
+) -> Result<Option<String>, AppError> {
+    match raw {
+        Some(value) => {
+            let trimmed = value.trim().to_string();
+            if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+                return Err(AppError::BadRequest(format!(
+                    "{field} cannot be empty or contain control characters"
+                )));
+            }
+            Ok(Some(trimmed))
+        }
+        None => Ok(None),
+    }
+}
+
+pub(super) fn validate_http_url(raw: &str) -> Result<String, AppError> {
+    let trimmed = raw.trim();
+    let valid_scheme = trimmed.starts_with("https://") || trimmed.starts_with("http://");
+    if !valid_scheme
+        || trimmed.len() > 1000
+        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(AppError::BadRequest(
+            "externalUrl must be an http:// or https:// URL".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
 }
 
 fn validate_short_id(raw: &str, field: &str, max_len: usize) -> Result<String, AppError> {

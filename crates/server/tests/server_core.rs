@@ -14,7 +14,7 @@ use tokio::net::{TcpListener, TcpStream};
 #[tokio::test]
 async fn tasks_default_inbox_ordering_and_404_vs_409() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState::new(db::open_in_memory()?);
-    let err_missing = task_service::complete_task(&state, "no-such-task", 0).await;
+    let err_missing = task_service::complete_task(&state, "no-such-task").await;
     assert!(matches!(err_missing, Err(AppError::NotFound(_))));
 
     let bad_title = task_service::create_task(
@@ -77,12 +77,9 @@ async fn tasks_default_inbox_ordering_and_404_vs_409() -> Result<(), Box<dyn std
     assert_eq!(listed[0].id, with_due.id);
     assert_eq!(listed[1].id, no_due.id);
 
-    assert_eq!(
-        task_service::complete_task(&state, &with_due.id, 0).await?,
-        1
-    );
-    let stale = task_service::complete_task(&state, &with_due.id, 0).await;
-    assert!(matches!(stale, Err(AppError::Conflict(_))));
+    assert_eq!(task_service::complete_task(&state, &with_due.id).await?, 1);
+    // Completing an already-done task is idempotent and leaves rev unchanged.
+    assert_eq!(task_service::complete_task(&state, &with_due.id).await?, 1);
     Ok(())
 }
 

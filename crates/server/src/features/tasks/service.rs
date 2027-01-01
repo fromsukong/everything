@@ -1,8 +1,11 @@
 use crate::error::AppError;
+use crate::features::tasks::filter::{self, StatusFilter};
+use crate::features::tasks::patch_repo::{self, CompleteOutcome};
 use crate::features::tasks::repo::{self, RevOutcome};
 pub use crate::features::tasks::sync_service::{
     PatchTaskInput, SyncExternalResult, patch_task, sync_external,
 };
+use crate::features::tasks::sync_service::{validate_http_url, validate_non_empty, validate_title};
 use crate::state::AppState;
 use chrono::Utc;
 use everything_domain::{Task, TaskStatus};
@@ -20,53 +23,15 @@ pub struct CreateTaskInput {
 
 #[derive(Debug, Default)]
 pub struct CreateTaskOptions {
+    pub id: Option<String>,
     pub status: Option<TaskStatus>,
     pub external_source: Option<String>,
     pub external_id: Option<String>,
     pub external_url: Option<String>,
 }
 
-pub(super) fn validate_title(raw: &str) -> Result<String, AppError> {
-    let title = raw.trim().to_string();
-    let len = title.chars().count();
-    if len == 0 || len > 300 {
-        return Err(AppError::BadRequest(
-            "title must be 1..=300 characters".to_string(),
-        ));
-    }
-    Ok(title)
-}
-
-pub(super) fn validate_non_empty(
-    raw: Option<String>,
-    field: &str,
-) -> Result<Option<String>, AppError> {
-    match raw {
-        Some(value) => {
-            let trimmed = value.trim().to_string();
-            if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
-                return Err(AppError::BadRequest(format!(
-                    "{field} cannot be empty or contain control characters"
-                )));
-            }
-            Ok(Some(trimmed))
-        }
-        None => Ok(None),
-    }
-}
-
-pub(super) fn validate_http_url(raw: &str) -> Result<String, AppError> {
-    let trimmed = raw.trim();
-    let valid_scheme = trimmed.starts_with("https://") || trimmed.starts_with("http://");
-    if !valid_scheme
-        || trimmed.len() > 1000
-        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
-    {
-        return Err(AppError::BadRequest(
-            "externalUrl must be an http:// or https:// URL".to_string(),
-        ));
-    }
-    Ok(trimmed.to_string())
+pub fn parse_status_filter(raw: Option<&str>) -> Result<StatusFilter, AppError> {
+    filter::parse_status_filter(raw)
 }
 
 pub async fn list_tasks(state: &AppState, limit: i64) -> Result<Vec<Task>, AppError> {
@@ -75,17 +40,29 @@ pub async fn list_tasks(state: &AppState, limit: i64) -> Result<Vec<Task>, AppEr
 
 pub async fn list_tasks_filtered(
     state: &AppState,
-    status: Option<TaskStatus>,
+    status: Option<&str>,
     para_item_id: Option<String>,
     limit: i64,
 ) -> Result<Vec<Task>, AppError> {
+    let parsed_filter = parse_status_filter(status)?;
     let clamped = limit.clamp(1, 200);
     let para_filter = para_item_id
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
     state
-        .read(move |conn| repo::list(conn, status, para_filter.as_deref(), clamped))
+        .read(move |conn| repo::list(conn, parsed_filter, para_filter.as_deref(), clamped))
         .await
+}
+
+pub async fn get_task(state: &AppState, id: &str) -> Result<Task, AppError> {
+    let id = id.to_string();
+    let task = state
+        .read({
+            let id = id.clone();
+            move |conn| repo::get_by_id(conn, &id)
+        })
+        .await?;
+    task.ok_or_else(|| AppError::NotFound(format!("task not found: {id}")))
 }
 
 pub async fn open_summary(state: &AppState) -> Result<(Vec<Task>, i64, i64), AppError> {
@@ -93,76 +70,79 @@ pub async fn open_summary(state: &AppState) -> Result<(Vec<Task>, i64, i64), App
 }
 
 pub async fn create_task(state: &AppState, input: CreateTaskInput) -> Result<Task, AppError> {
-    create_task_with_options(state, input, CreateTaskOptions::default()).await
+    let (task, _) = create_task_with_options(state, input, CreateTaskOptions::default()).await?;
+    Ok(task)
 }
 
 pub async fn create_task_with_options(
     state: &AppState,
     input: CreateTaskInput,
     opts: CreateTaskOptions,
-) -> Result<Task, AppError> {
+) -> Result<(Task, bool), AppError> {
     let title = validate_title(&input.title)?;
     if !(1..=4).contains(&input.priority) {
         return Err(AppError::BadRequest(
             "priority must be between 1 and 4".to_string(),
         ));
     }
-    if let Some(estimate) = input.estimate_minutes
-        && estimate <= 0
-    {
+    if input.estimate_minutes.is_some_and(|e| e <= 0) {
         return Err(AppError::BadRequest(
             "estimateMinutes must be positive".to_string(),
         ));
     }
-    let due_date = validate_non_empty(input.due_date, "dueDate")?;
-    let para_item_id = validate_non_empty(input.para_item_id, "paraItemId")?;
-    let external_source = validate_non_empty(opts.external_source, "externalSource")?;
-    let external_id = validate_non_empty(opts.external_id, "externalId")?;
-    let external_url = match opts.external_url {
-        Some(url) => Some(validate_http_url(&url)?),
-        None => None,
+    let client_supplied_id = opts.id.is_some();
+    let id = match opts.id {
+        Some(raw) => Uuid::parse_str(raw.trim())
+            .map_err(|_| AppError::BadRequest("id must be a valid UUID".to_string()))?
+            .to_string(),
+        None => Uuid::new_v4().to_string(),
     };
     let status = opts.status.unwrap_or(TaskStatus::Inbox);
     let now_iso = Utc::now().to_rfc3339();
-    let completed_at = (status == TaskStatus::Done).then(|| now_iso.clone());
     let task = Task {
-        id: Uuid::new_v4().to_string(),
+        id,
         title,
         notes: input.notes,
         status,
         priority: input.priority,
         estimate_minutes: input.estimate_minutes,
-        para_item_id,
-        due_date,
+        para_item_id: validate_non_empty(input.para_item_id, "paraItemId")?,
+        due_date: validate_non_empty(input.due_date, "dueDate")?,
         rev: 0,
         created_at: Some(now_iso.clone()),
-        completed_at,
-        external_source,
-        external_id,
-        external_url,
+        completed_at: (status == TaskStatus::Done).then(|| now_iso.clone()),
+        external_source: validate_non_empty(opts.external_source, "externalSource")?,
+        external_id: validate_non_empty(opts.external_id, "externalId")?,
+        external_url: opts
+            .external_url
+            .map(|u| validate_http_url(&u))
+            .transpose()?,
         updated_at: now_iso,
     };
-    let created = task.clone();
     state
-        .write(move |conn| repo::insert(conn, &created))
-        .await?;
-    Ok(task)
+        .write(move |conn| repo::insert_or_get(conn, &task, client_supplied_id))
+        .await
 }
 
-pub async fn complete_task(state: &AppState, id: &str, expected_rev: i64) -> Result<i64, AppError> {
-    transition_status(state, id, expected_rev, TaskStatus::Done).await
+pub async fn complete_task(state: &AppState, id: &str) -> Result<i64, AppError> {
+    let id = id.to_string();
+    let now_iso = Utc::now().to_rfc3339();
+    let outcome = state
+        .write({
+            let id = id.clone();
+            move |conn| patch_repo::complete_idempotent(conn, &id, &now_iso)
+        })
+        .await?;
+    match outcome {
+        CompleteOutcome::Rev(rev) => Ok(rev),
+        CompleteOutcome::NotFound => Err(AppError::NotFound(format!("task not found: {id}"))),
+        CompleteOutcome::Archived => Err(AppError::Conflict(format!(
+            "cannot complete archived task: {id}"
+        ))),
+    }
 }
 
 pub async fn reopen_task(state: &AppState, id: &str, expected_rev: i64) -> Result<i64, AppError> {
-    transition_status(state, id, expected_rev, TaskStatus::Todo).await
-}
-
-async fn transition_status(
-    state: &AppState,
-    id: &str,
-    expected_rev: i64,
-    next_status: TaskStatus,
-) -> Result<i64, AppError> {
     if expected_rev < 0 {
         return Err(AppError::BadRequest(
             "expectedRev must be non-negative".to_string(),
@@ -173,7 +153,9 @@ async fn transition_status(
     let outcome = state
         .write({
             let id = id.clone();
-            move |conn| repo::set_status_with_rev(conn, &id, expected_rev, next_status, &now_iso)
+            move |conn| {
+                repo::set_status_with_rev(conn, &id, expected_rev, TaskStatus::Todo, &now_iso)
+            }
         })
         .await?;
     match outcome {
