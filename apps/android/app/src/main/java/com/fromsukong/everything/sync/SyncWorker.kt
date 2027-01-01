@@ -225,7 +225,7 @@ class SyncWorker(
             api: EverythingApi,
             config: ServerConfig,
             entry: OutboxEntity,
-        ): Result<Unit> = when (entry.kind) {
+        ): kotlin.Result<Unit> = when (entry.kind) {
             OutboxKind.CREATE_TASK -> runCatching {
                 EverythingJson.decodeFromString<CreateTaskRequest>(entry.payloadJson)
             }.mapCatching { payload ->
@@ -255,7 +255,7 @@ class SyncWorker(
                 api.postWeight(config, payload, entry.idempotencyKey).getOrThrow()
             }
 
-            else -> Result.failure(IllegalArgumentException("Unknown outbox kind: ${entry.kind}"))
+            else -> kotlin.Result.failure(IllegalArgumentException("Unknown outbox kind: ${entry.kind}"))
         }
     }
 }

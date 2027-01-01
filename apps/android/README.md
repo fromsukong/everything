@@ -41,25 +41,57 @@ All `/v1/*` requests send `Authorization: Bearer <token>` and `camelCase` JSON; 
 ### Requirements
 
 - Android SDK (`ANDROID_HOME`): `platforms/android-36`, `build-tools/36.0.0+`
-- JDK 17+ (or Android Studio bundled JBR)
-- Gradle 8.11.1+ (or Android Studio to generate and commit `gradlew` / `gradle/wrapper/`)
+- JDK 17+ (tested locally with OpenJDK 25 via Android Studio JBR; CI pins Temurin JDK 21)
+- Gradle wrapper is committed (`./gradlew`, Gradle `9.9.2` with `distributionSha256Sum`)
 
-### Android Studio (recommended)
+### Toolchain Versions
+
+Defined in `gradle/libs.versions.toml`: AGP `9.5.3` (built-in Kotlin, no `org.jetbrains.kotlin.android` plugin), Kotlin plugins `2.2.21`, KSP `2.3.16`, Compose BOM `2026.06.01`, Room `2.8.5`, WorkManager `2.12.0`, Health Connect `1.1.0`, OkHttp `5.4.0`, `kotlinx-serialization-json` `1.9.0`, `kotlinx-coroutines` `1.11.0`, `compileSdk = 36`, `targetSdk = 35`, `minSdk = 26`.
+
+### Android Studio
 
 1. Open `apps/android` as a project in Android Studio.
-2. Let Gradle sync using `gradle/libs.versions.toml` (AGP `8.10.0`, Kotlin `2.1.20`, `compileSdk = 36`, `targetSdk = 35`, `minSdk = 26`).
-3. Run unit tests: `app` → `src/test` → `ModelsTest` (or via Gradle below).
+2. Let Gradle sync using the bundled wrapper (`9.9.2`) and `gradle/libs.versions.toml`.
+3. Run unit tests: `app` → `src/test` → `ModelsTest` (or via `./gradlew` below).
 4. Deploy to an Android 14+ device or emulator with Health Connect available.
 
-### Command Line (with Gradle installed)
+### Command Line
 
 ```bash
 cd apps/android
-gradle testDebugUnitTest
-gradle assembleDebug
+# Set JAVA_HOME (JDK 17–25) and ANDROID_HOME if not already in your environment:
+# export JAVA_HOME=/home/<user>/.local/share/android-studio/jbr
+# export ANDROID_HOME="$HOME/Android/Sdk"
+
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-Once Gradle wrapper is initialized (`gradle wrapper --gradle-version 8.11.1`), commit `gradlew`, `gradlew.bat`, and `gradle/wrapper/*` and use `./gradlew` instead.
+Debug APK output: `apps/android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### Install & Connect Locally (Debug Build)
+
+1. Start `everything-server` using the root README quickstart (or a throwaway DB under `/tmp`):
+
+   ```bash
+   export EVERYTHING_DB_PATH=/tmp/everything-dev.db
+   cargo run -p everything-server -- seed
+   cargo run -p everything-server -- issue-token android-dev read:tasks,write:tasks,read:health,ingest:device
+   cargo run -p everything-server
+   ```
+
+2. Install the debug APK and forward port `8788` over `adb`:
+
+   ```bash
+   adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
+   adb reverse tcp:8788 tcp:8788
+   ```
+
+3. Launch **everything** on the device/emulator, open the gear icon (**Server Settings**), enter:
+   - **Tailscale Server URL:** `http://127.0.0.1:8788`
+   - **Scoped Bearer Token:** the `ev_...` token printed by `issue-token`
+   Tap **Test /health**, then **Save**.
+
+Cleartext HTTP is disabled in `src/main/res/xml/network_security_config.xml` (`release` builds deny all cleartext). Only debug builds overlay `src/debug/res/xml/network_security_config.xml` to permit cleartext strictly for `127.0.0.1` and `localhost`.
 
 ## Health Connect Setup
 
@@ -67,7 +99,8 @@ Once Gradle wrapper is initialized (`gradle wrapper --gradle-version 8.11.1`), c
 - The manifest declares `android.permission.health.READ_SLEEP` and `android.permission.health.READ_WEIGHT`, plus:
   - `androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE` (Android 13 and below)
   - `ViewPermissionUsageActivity` alias with `android.intent.action.VIEW_PERMISSION_USAGE` + `HEALTH_PERMISSIONS` (Android 14+)
-- On first launch, tap **Allow** on the Health Connect card and grant read access for Sleep and Weight.
+- On first launch, tap **Allow** on the Health Connect card and grant read access for both Sleep and Weight (sync currently requires both permissions).
+- Sleep sessions are sent as UTC RFC3339 `startIso` / `endIso`; `everything-server` assigns `sleepDate` to the `Asia/Bangkok` (`+07:00`) wake-up date (`endIso`).
 
 ## Tailscale Connection & Security
 
@@ -75,8 +108,9 @@ Once Gradle wrapper is initialized (`gradle wrapper --gradle-version 8.11.1`), c
 2. Expose `everything-server` (`127.0.0.1:8788`) via `tailscale serve` so it is reachable at `https://<node>.<tailnet>.ts.net` (valid HTTPS certificate, zero public ports).
 3. Mint a least-privilege device token scoped only for Android (`read:tasks`, `write:tasks`, `read:health`, `ingest:device`).
 4. Open the gear icon in the app, enter `https://<node>.<tailnet>.ts.net` and the token, tap **Test /health**, then **Save**.
-5. Cleartext HTTP is disabled at the Android manifest level (`android:usesCleartextTraffic="false"`). Local HTTP testing (`localhost` / `127.0.0.1` / `100.64.0.0/10`) requires a debug-only `network_security_config.xml`.
+5. Cleartext HTTP is disabled in release builds (`android:usesCleartextTraffic="false"` and `src/main/res/xml/network_security_config.xml`); only debug builds allow cleartext to `127.0.0.1` and `localhost` for `adb reverse`.
 6. Token storage currently uses `MODE_PRIVATE` `SharedPreferences` with `android:allowBackup="false"` and backup exclusions in `data_extraction_rules.xml`; harden with Android Keystore AES-GCM wrapping before distributing outside personal devices.
+7. Known server-side caveat: `POST /v1/tasks` currently ignores the `Idempotency-Key` header (so if an HTTP request commits on the server and times out before the client receives `201`, a retry can create a duplicate task). Offline queueing while the server is unreachable still delivers once after the server returns.
 
 ## Wind-Down & Deferred Features
 
