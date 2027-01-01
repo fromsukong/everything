@@ -50,6 +50,16 @@ class EverythingApi(
             EverythingJson.decodeFromString<TasksListResponse>(body)
         }
 
+    suspend fun listPara(config: ServerConfig, limit: Int = 200): Result<ParaListResponse> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "para"),
+            bearerToken = config.bearerToken,
+            queryParams = mapOf("limit" to limit.coerceIn(1, 250).toString()),
+        ) { body ->
+            EverythingJson.decodeFromString<ParaListResponse>(body)
+        }
+
     suspend fun fetchHealthSummary(config: ServerConfig): Result<HealthSummaryDto> =
         executeGet(
             baseUrl = config.baseUrl,

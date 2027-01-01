@@ -1,0 +1,219 @@
+package com.fromsukong.everything.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.data.TaskDto
+import com.fromsukong.everything.ui.components.BottomNavBar
+import com.fromsukong.everything.ui.screens.BodyScreen
+import com.fromsukong.everything.ui.screens.FirstRunScreen
+import com.fromsukong.everything.ui.screens.MoneyScreen
+import com.fromsukong.everything.ui.screens.ParaScreen
+import com.fromsukong.everything.ui.screens.SettingsScreen
+import com.fromsukong.everything.ui.screens.TasksScreen
+import com.fromsukong.everything.ui.screens.TimeScreen
+import com.fromsukong.everything.ui.screens.TodayScreen
+
+data class EverythingAppActions(
+    val onNavigate: (AppDestination) -> Unit = {},
+    val onOpenApps: () -> Unit = {},
+    val onDismissApps: () -> Unit = {},
+    val onPinToSlot: (Int, AppDestination) -> Unit = { _, _ -> },
+    val onOpenSpaces: () -> Unit = {},
+    val onDismissSpaces: () -> Unit = {},
+    val onSelectSpace: (String?) -> Unit = {},
+    val onTimeModeChange: (TimeMode) -> Unit = {},
+    val onOpenCapture: () -> Unit = {},
+    val onDismissCapture: () -> Unit = {},
+    val onCaptureKindChange: (CaptureKind) -> Unit = {},
+    val onCaptureSpaceChange: (String?) -> Unit = {},
+    val onSubmitTask: (String, String?) -> Boolean = { _, _ -> false },
+    val onSubmitWeight: (String) -> Boolean = { false },
+    val onCompleteTask: (TaskDto) -> Unit = {},
+    val onUndoComplete: (Long) -> Unit = {},
+    val onCommitUndo: (Long) -> Unit = {},
+    val onSelectTask: (TaskDto?) -> Unit = {},
+    val onRequestCalendarPermission: () -> Unit = {},
+    val onOpenKeyCalendars: () -> Unit = {},
+    val onDismissKeyCalendars: () -> Unit = {},
+    val onSaveKeyCalendars: (Set<Long>) -> Unit = {},
+    val onToggleKeyCalendar: (Long) -> Unit = {},
+    val onOpenSettings: () -> Unit = {},
+    val onCloseSettings: () -> Unit = {},
+    val onTestConnection: (String) -> Unit = {},
+    val onSaveServer: (String, String, String) -> String? = { _, _, _ -> null },
+    val onClearCredentials: () -> Unit = {},
+    val onRequestHealthPermissions: () -> Unit = {},
+    val onOpenHealthSettings: () -> Unit = {},
+    val onClearTransientMessage: () -> Unit = {},
+)
+
+@Composable
+fun EverythingApp(
+    state: MainUiState,
+    actions: EverythingAppActions,
+) {
+    val colors = EverythingThemeTokens.colors
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.pendingUndo?.token) {
+        val pending = state.pendingUndo ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = "Completed · ${pending.task.title}",
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            actions.onUndoComplete(pending.token)
+        } else {
+            actions.onCommitUndo(pending.token)
+        }
+    }
+
+    LaunchedEffect(state.transientMessage) {
+        val msg = state.transientMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message = msg, duration = SnackbarDuration.Short)
+        actions.onClearTransientMessage()
+    }
+
+    val anyOverlayOpen = state.showAppsSheet ||
+        state.showSpacesSheet ||
+        state.showQuickCaptureSheet ||
+        state.showKeyCalendarsSheet ||
+        state.selectedTask != null ||
+        state.showSettingsScreen
+
+    if (anyOverlayOpen) {
+        BackHandler {
+            when {
+                state.showQuickCaptureSheet -> actions.onDismissCapture()
+                state.showKeyCalendarsSheet -> actions.onDismissKeyCalendars()
+                state.selectedTask != null -> actions.onSelectTask(null)
+                state.showSpacesSheet -> actions.onDismissSpaces()
+                state.showAppsSheet -> actions.onDismissApps()
+                state.showSettingsScreen -> actions.onCloseSettings()
+            }
+        }
+    }
+
+    if (!state.config.isConfigured && !state.showSettingsScreen) {
+        FirstRunScreen(
+            initialConfig = state.config,
+            isTestingConnection = state.isTestingConnection,
+            connectionTestStatus = state.connectionTestStatus,
+            onTestConnection = actions.onTestConnection,
+            onSave = actions.onSaveServer,
+        )
+        return
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg),
+    ) {
+        if (state.showSettingsScreen) {
+            SettingsScreen(
+                state = state,
+                onClose = actions.onCloseSettings,
+                onTestConnection = actions.onTestConnection,
+                onSaveServer = actions.onSaveServer,
+                onClearCredentials = actions.onClearCredentials,
+                onToggleKeyCalendar = actions.onToggleKeyCalendar,
+                onRequestCalendarPermission = actions.onRequestCalendarPermission,
+                onRequestHealthPermissions = actions.onRequestHealthPermissions,
+                onOpenHealthSettings = actions.onOpenHealthSettings,
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    ActiveDestinationContent(state = state, actions = actions)
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = colors.ink,
+                            contentColor = colors.bg,
+                            actionColor = colors.accent,
+                        )
+                    }
+                }
+                BottomNavBar(
+                    activeDestination = state.activeDestination,
+                    pinnedSlot1 = state.pinnedSlot1,
+                    pinnedSlot2 = state.pinnedSlot2,
+                    appsSheetOpen = state.showAppsSheet,
+                    onNavigate = actions.onNavigate,
+                    onOpenCapture = actions.onOpenCapture,
+                    onOpenApps = actions.onOpenApps,
+                )
+            }
+        }
+        EverythingOverlays(state = state, actions = actions)
+    }
+}
+
+@Composable
+private fun ActiveDestinationContent(
+    state: MainUiState,
+    actions: EverythingAppActions,
+) {
+    when (state.activeDestination) {
+        AppDestination.TODAY -> TodayScreen(
+            state = state,
+            onOpenSpaces = actions.onOpenSpaces,
+            onTimeModeChange = actions.onTimeModeChange,
+            onOpenTime = { actions.onNavigate(AppDestination.TIME) },
+            onOpenTasks = { actions.onNavigate(AppDestination.TASKS) },
+            onOpenBody = { actions.onNavigate(AppDestination.BODY) },
+            onOpenMoney = { actions.onNavigate(AppDestination.MONEY) },
+            onRequestCalendarPermission = actions.onRequestCalendarPermission,
+            onOpenKeyCalendars = actions.onOpenKeyCalendars,
+            onCompleteTask = actions.onCompleteTask,
+            onSelectTask = { actions.onSelectTask(it) },
+            onRequestHealthPermissions = actions.onRequestHealthPermissions,
+            onOpenHealthSettings = actions.onOpenHealthSettings,
+        )
+        AppDestination.TASKS -> TasksScreen(
+            state = state,
+            onOpenSpaces = actions.onOpenSpaces,
+            onCompleteTask = actions.onCompleteTask,
+            onSelectTask = { actions.onSelectTask(it) },
+        )
+        AppDestination.TIME -> TimeScreen(
+            state = state,
+            onOpenSpaces = actions.onOpenSpaces,
+            onTimeModeChange = actions.onTimeModeChange,
+            onRequestCalendarPermission = actions.onRequestCalendarPermission,
+            onOpenKeyCalendars = actions.onOpenKeyCalendars,
+        )
+        AppDestination.BODY -> BodyScreen(
+            state = state,
+            onOpenSpaces = actions.onOpenSpaces,
+            onLogWeight = actions.onSubmitWeight,
+            onRequestHealthPermissions = actions.onRequestHealthPermissions,
+            onOpenHealthSettings = actions.onOpenHealthSettings,
+        )
+        AppDestination.MONEY -> MoneyScreen(state = state, onOpenSpaces = actions.onOpenSpaces)
+        AppDestination.PARA -> ParaScreen(state = state, onOpenSpaces = actions.onOpenSpaces)
+    }
+}

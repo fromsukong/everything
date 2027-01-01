@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 val EverythingJson: Json = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
+    coerceInputValues = true
 }
 
 val BangkokZone: ZoneId = ZoneId.of("Asia/Bangkok")
@@ -28,6 +29,31 @@ object OutboxKind {
 @Serializable
 data class HealthResponse(
     val ok: Boolean = false,
+)
+
+@Serializable
+data class ParaItemDto(
+    val id: String,
+    val slug: String = "",
+    val title: String,
+    val type: String = "project",
+    val status: String = "active",
+    val parentId: String? = null,
+    val role: String? = null,
+    val driveFolderId: String? = null,
+    val githubRepos: List<String> = emptyList(),
+    val obsidianPath: String? = null,
+    val reviewCadenceDays: Int = 14,
+    val lastActivityAt: String? = null,
+    val originalType: String? = null,
+    val lastReviewedAt: String? = null,
+    val createdAt: String? = null,
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class ParaListResponse(
+    val items: List<ParaItemDto> = emptyList(),
 )
 
 @Serializable
@@ -65,6 +91,7 @@ data class SleepNightDto(
     val startIso: String? = null,
     val endIso: String? = null,
     val durationMinutes: Int = 0,
+    val napMinutes: Int = 0,
     val deepMinutes: Int? = null,
     val remMinutes: Int? = null,
     val source: String? = null,
@@ -95,6 +122,8 @@ data class TodayResponse(
     val topTasks: List<TaskDto> = emptyList(),
     val inboxCount: Int = 0,
     val openTaskCount: Int = 0,
+    val paraItems: List<ParaItemDto> = emptyList(),
+    val staleParaCount: Int = 0,
     val health: HealthSummaryDto? = null,
 )
 
@@ -108,6 +137,8 @@ data class CreateTaskRequest(
     val title: String,
     val priority: Int = 3,
     val status: String = "inbox",
+    val paraItemId: String? = null,
+    val dueDate: String? = null,
 )
 
 @Serializable

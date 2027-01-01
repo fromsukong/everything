@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">everything</string>
+    <string name="shortcut_add_task_short">Add task</string>
+    <string name="shortcut_add_task_long">Add a task</string>
     <string name="health_rationale_title">Health Connect Access</string>
     <string name="health_rationale_body">everything reads your sleep sessions and weight entries from Health Connect solely to sync them to your private Tailscale server. Data is never sent to third parties, and you can revoke access at any time in Health Connect settings.</string>
 </resources>
