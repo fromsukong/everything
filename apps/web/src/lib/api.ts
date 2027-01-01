@@ -223,9 +223,9 @@ export function createApiClient(config: ServerConfig) {
 
     async listTasks(opts: ListTasksOptions = {}): Promise<Task[]> {
       const params = new URLSearchParams();
-      if (opts.status && opts.status !== 'all') {
-        params.set('status', opts.status);
-      }
+      // The server lists only open tasks unless done is asked for.
+      const wanted = opts.status && opts.status !== 'all' ? opts.status : 'inbox,todo,doing,done';
+      params.set('status', wanted);
       if (opts.paraItemId && opts.paraItemId.trim().length > 0) {
         params.set('paraItemId', opts.paraItemId.trim());
       }
