@@ -147,51 +147,6 @@ export const PlanBlockCreateSchema = z.object({
 });
 export type PlanBlockCreate = z.infer<typeof PlanBlockCreateSchema>;
 
-export const IngestKindSchema = z.enum([
-  'linux_activity',
-  'ai_usage',
-  'health_sleep',
-  'phone_usage',
-  'bank_notification',
-  'bank_slip',
-  'git_commit',
-]);
-export type IngestKind = z.infer<typeof IngestKindSchema>;
-
-export const IngestEventSchema = z.object({
-  idempotencyKey: z.string().min(8).max(200),
-  deviceId: z.string().min(1).max(100),
-  kind: IngestKindSchema,
-  occurredAt: z.string().min(1),
-  payload: z.record(z.string(), z.unknown()),
-});
-export type IngestEvent = z.infer<typeof IngestEventSchema>;
-
-export const MAX_INGEST_BATCH_SIZE = 500;
-export const MAX_INGEST_PAYLOAD_BYTES = 1_048_576; // 1 MiB guard against accidental blobs in SQLite
-
-export const IngestBatchRequestSchema = z.object({
-  events: z.array(IngestEventSchema).min(1).max(MAX_INGEST_BATCH_SIZE),
-});
-export type IngestBatchRequest = z.infer<typeof IngestBatchRequestSchema>;
-
-export const IngestBatchResponseSchema = z.object({
-  accepted: z.array(z.string()),
-  duplicates: z.array(z.string()),
-});
-export type IngestBatchResponse = z.infer<typeof IngestBatchResponseSchema>;
-
-export const DaemonStatusSchema = z.object({
-  online: z.boolean(),
-  lastSyncedAt: z.string().nullable(),
-  pendingOutbox: z.number().int().nonnegative(),
-  activeBlock: z.string().nullable(),
-  activeBlockMinutes: z.number().int().nonnegative().nullable(),
-  sleepLastNightMinutes: z.number().int().nonnegative().nullable(),
-  dueTasksCount: z.number().int().nonnegative(),
-});
-export type DaemonStatus = z.infer<typeof DaemonStatusSchema>;
-
 export const SleepNightSchema = z.object({
   id: z.string().min(1),
   deviceId: z.string().min(1),
@@ -270,7 +225,6 @@ export const TokenScopeSchema = z.enum([
   'write:health',
   'read:finance',
   'ingest:device',
-  'ingest:webhook',
   'read:email',
   'write:email_labels',
   'admin',
@@ -278,10 +232,7 @@ export const TokenScopeSchema = z.enum([
 export type TokenScope = z.infer<typeof TokenScopeSchema>;
 
 /**
- * v1 MCP tool handlers exposed by `crates/server/src/features/mcp/service.rs`:
- * `today_summary`, `para_list`, `calendar_list`, `task_list`, `task_create`,
- * `task_update`, `health_sleep_log`, `health_weight_log`, `ingest_batch`.
- * Remaining names are reserved for planned v1+ MCP handlers.
+ * MCP tool handlers exposed by `crates/server/src/features/mcp/`.
  */
 export const MCP_TOOL_NAMES = [
   'today_summary',
@@ -296,6 +247,5 @@ export const MCP_TOOL_NAMES = [
   'plan_block_upsert',
   'health_sleep_log',
   'health_weight_log',
-  'ingest_batch',
   'sync_google_now',
 ] as const;

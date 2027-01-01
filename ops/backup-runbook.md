@@ -46,7 +46,7 @@ age -d -i /path/to/offline-age-key.txt /path/to/everything-YYYYMMDDTHHMMSSZ.db.z
 
 # 2. Verify SQLite integrity and row counts
 sqlite3 "$WORK/restore.db" "PRAGMA integrity_check;"
-sqlite3 "$WORK/restore.db" "SELECT 'para_items', count(*) FROM para_items UNION ALL SELECT 'tasks', count(*) FROM tasks UNION ALL SELECT 'ingest_events', count(*) FROM ingest_events;"
+sqlite3 "$WORK/restore.db" "SELECT 'para_items', count(*) FROM para_items UNION ALL SELECT 'tasks', count(*) FROM tasks UNION ALL SELECT 'sleep_nights', count(*) FROM sleep_nights;"
 ```
 
 To restore onto `<oracle-vps>`:

@@ -1,4 +1,4 @@
-use crate::features::{calendar, health, ingest, mcp, para, tasks, today, webhooks};
+use crate::features::{calendar, health, mcp, para, tasks, today};
 use crate::middleware::auth::require_auth;
 use crate::state::AppState;
 use axum::Router;
@@ -20,8 +20,6 @@ pub fn build_router(state: AppState) -> Router {
         .merge(tasks::routes::router())
         .merge(health::routes::v1_router())
         .merge(today::routes::router())
-        .merge(ingest::routes::router())
-        .merge(webhooks::routes::router())
         .route_layer(auth.clone());
 
     let mcp_router = mcp::routes::router().route_layer(auth);

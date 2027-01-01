@@ -3,10 +3,8 @@ resolver = "2"
 members = [
     "crates/domain",
     "crates/client",
-    "crates/daemon",
     "crates/cli",
     "crates/server",
-    "crates/webhook-gateway",
     "apps/desktop/src-tauri",
 ]
 # Plain `cargo test` / `cargo clippy` skips Tauri (GTK/WebKitGTK) for fast runs.
@@ -14,10 +12,8 @@ members = [
 default-members = [
     "crates/domain",
     "crates/client",
-    "crates/daemon",
     "crates/cli",
     "crates/server",
-    "crates/webhook-gateway",
 ]
 
 [workspace.package]
@@ -40,11 +36,9 @@ unimplemented = "deny"
 
 [workspace.dependencies]
 axum = "0.8"
-base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 hex = "0.4"
-hmac = "0.12"
 rusqlite = { version = "0.35", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

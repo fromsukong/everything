@@ -1,6 +1,6 @@
 # ADR 0004 — Formal Specs via Quint MBT Trace Conformance in `cargo test`
 
-- **Status:** Accepted (2027-01-01) — updated for Rust conformance replay per ADR 0005
+- **Status:** Retired — `specs/`, `domain/ingest.rs`, and `crates/server/tests/ingest_conformance.rs` were removed with the unused telemetry ingest pipeline. Kept for historical context.
 
 ## Context
 The owner wants practical formal verification without slowing down delivery or letting TLA+/Quint specs drift away from production code.

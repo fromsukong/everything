@@ -20,15 +20,15 @@
     {
       "src": "tag:owner-device",
       "accept": ["tag:everything:443"],
-      "deny": ["tag:everything:8788", "tag:everything:8789"]
+      "deny": ["tag:everything:8788"]
     },
     {
       "src": "tag:shared-node",
-      "deny": ["tag:everything:443", "tag:everything:8788", "tag:everything:8789"]
+      "deny": ["tag:everything:443", "tag:everything:8788"]
     },
     {
       "src": "tag:container",
-      "deny": ["tag:everything:443", "tag:everything:8788", "tag:everything:8789"]
+      "deny": ["tag:everything:443", "tag:everything:8788"]
     }
   ]
 }
