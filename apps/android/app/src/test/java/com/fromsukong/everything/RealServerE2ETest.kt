@@ -15,6 +15,11 @@ import com.fromsukong.everything.data.SleepLogRequest
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectGateway
 import com.fromsukong.everything.health.HealthConnectReader
+import com.fromsukong.everything.money.CaptureRules
+import com.fromsukong.everything.money.MoneyNotificationItem
+import com.fromsukong.everything.money.NotificationSnapshot
+import com.fromsukong.everything.money.ParsedStatement
+import com.fromsukong.everything.money.StatementImport
 import com.fromsukong.everything.sync.SyncWorker
 import com.fromsukong.everything.ui.enqueueCreateTask
 import androidx.health.connect.client.records.Record
@@ -90,6 +95,69 @@ class RealServerE2ETest {
     @After
     fun tearDown() {
         if (::db.isInitialized) db.close()
+    }
+
+    @Test
+    fun moneyCaptureEndToEndAgainstRealServer() = runTest {
+        val dao = db.outboxDao()
+        configStore.save(testUrl, testToken, deviceId)
+        val before = api.fetchMoneySummary(configStore.load()).getOrThrow()
+
+        val captured = requireNotNull(
+            CaptureRules.capture(
+                NotificationSnapshot(
+                    packageName = "com.example.bank",
+                    key = "0|com.example.bank|1|${UUID.randomUUID()}|1000",
+                    flags = 0,
+                    notificationWhen = System.currentTimeMillis(),
+                    postTime = System.currentTimeMillis(),
+                    title = "Synthetic title",
+                    bigText = null,
+                    textLines = null,
+                    text = "Synthetic notification body",
+                ),
+                ownPackage = context.packageName,
+            ),
+        )
+        val notificationRow = OutboxEntity(
+            idempotencyKey = "money:${captured.externalId}",
+            kind = OutboxKind.MONEY_NOTIFICATION,
+            payloadJson = EverythingJson.encodeToString(
+                MoneyNotificationItem(
+                    externalId = captured.externalId,
+                    packageName = captured.packageName,
+                    postedAt = captured.postedAt,
+                    title = captured.title,
+                    text = captured.text,
+                ),
+            ),
+            createdAtMs = System.currentTimeMillis(),
+        )
+        val statement = ParsedStatement(
+            sha256 = CaptureRules.sha256Hex(UUID.randomUUID().toString().toByteArray()),
+            filename = "synthetic.pdf",
+            sourcePackage = null,
+            pageCount = 1,
+            text = "Synthetic statement body",
+        )
+        dao.insertIgnore(notificationRow)
+        StatementImport.queue(dao, context.filesDir, statement, System.currentTimeMillis())
+
+        val first = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth)
+        assertEquals(2, first.flushedCount)
+        assertTrue(dao.listAll().isEmpty())
+        assertTrue(!StatementImport.statementFile(context.filesDir, statement.sha256).exists())
+        val after = api.fetchMoneySummary(configStore.load()).getOrThrow()
+        assertEquals(before.notificationCount + 1, after.notificationCount)
+        assertEquals(before.statementCount + 1, after.statementCount)
+
+        // Sending both again changes nothing on the server.
+        dao.insertIgnore(notificationRow)
+        StatementImport.queue(dao, context.filesDir, statement, System.currentTimeMillis())
+        assertEquals(2, SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth).flushedCount)
+        val replayed = api.fetchMoneySummary(configStore.load()).getOrThrow()
+        assertEquals(after.notificationCount, replayed.notificationCount)
+        assertEquals(after.statementCount, replayed.statementCount)
     }
 
     @Test

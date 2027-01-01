@@ -1,6 +1,7 @@
 package com.fromsukong.everything.money
 
 import android.app.Application
+import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -42,6 +43,11 @@ class StatementImportViewModel(application: Application) : AndroidViewModel(appl
         started = true
         if (uri == null) {
             _uiState.value = StatementImportUiState.Error("No PDF to import")
+            return
+        }
+        // The activity is exported: accept only a content grant, never a path into our own files.
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+            _uiState.value = StatementImportUiState.Error(StatementImport.READ_ERROR_MESSAGE)
             return
         }
         _uiState.value = StatementImportUiState.Loading

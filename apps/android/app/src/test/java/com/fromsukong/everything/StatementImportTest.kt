@@ -180,6 +180,12 @@ class StatementImportTest {
             assertEquals("Synthetic statement body", stored.text)
             assertEquals(stored, StatementImport.readStoredRequest(context.filesDir, sha))
 
+            db.outboxDao().markDead(row.id, "Money request rejected (HTTP 400)")
+            StatementImport.queue(db.outboxDao(), context.filesDir, statement, nowMs = 5678L)
+            val revived = db.outboxDao().listAll().single()
+            assertFalse(revived.dead)
+            assertEquals(null, revived.lastError)
+
             StatementImport.deleteStoredStatement(context.filesDir, sha)
             assertFalse(target.exists())
         } finally {

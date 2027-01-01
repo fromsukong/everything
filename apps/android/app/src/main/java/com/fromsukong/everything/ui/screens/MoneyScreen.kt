@@ -44,8 +44,10 @@ fun MoneyScreen(
     val watchingCount = state.moneyApps.count { it.enabled }
     val headline = when {
         !state.moneyAccessGranted -> "Notification access is off"
-        watchingCount > 0 -> "Watching $watchingCount apps"
-        else -> "No bank apps found"
+        watchingCount == 1 -> "Watching 1 app"
+        watchingCount > 1 -> "Watching $watchingCount apps"
+        state.moneyApps.none { it.suggested } -> "No bank apps found"
+        else -> "Not watching any app"
     }
 
     Column(

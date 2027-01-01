@@ -176,7 +176,8 @@ object StatementImport {
             temp.delete()
             throw IOException(SAVE_ERROR_MESSAGE)
         }
-        dao.insertIgnore(
+        // Upsert, so sharing the same statement again retries one that had failed.
+        dao.upsertByIdempotencyKey(
             OutboxEntity(
                 idempotencyKey = "stmt:${statement.sha256}",
                 kind = OutboxKind.MONEY_STATEMENT,
