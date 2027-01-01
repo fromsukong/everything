@@ -4,14 +4,15 @@ set -euo pipefail
 # Runs privacy, secret, and noreply-email checks on every commit range being pushed.
 # Enable once per clone with: git config core.hooksPath .githooks
 
-ZERO_SHA="0000000000000000000000000000000000000000"
+# An absent ref is all zeros: 40 in SHA-1 repos, 64 in SHA-256 repos like this one.
+ZERO_SHA_RE='^0+$'
 CHECKED=0
 
 while read -r _local_ref local_sha _remote_ref remote_sha; do
-  if [[ "$local_sha" == "$ZERO_SHA" ]]; then
+  if [[ "$local_sha" =~ $ZERO_SHA_RE ]]; then
     continue
   fi
-  if [[ "$remote_sha" == "$ZERO_SHA" ]]; then
+  if [[ "$remote_sha" =~ $ZERO_SHA_RE ]]; then
     if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
       RANGE="origin/main..$local_sha"
     else
