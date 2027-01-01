@@ -235,6 +235,8 @@ export const TokenScopeSchema = z.enum([
   'write:tasks',
   'read:health',
   'write:health',
+  'read:money',
+  'write:money',
   'read:finance',
   'ingest:device',
   'read:email',
@@ -242,6 +244,92 @@ export const TokenScopeSchema = z.enum([
   'admin',
 ]);
 export type TokenScope = z.infer<typeof TokenScopeSchema>;
+
+export const MoneyNotificationItemInputSchema = z.object({
+  externalId: z.string().min(1).max(200),
+  package: z.string().min(1).max(200),
+  postedAt: z.string().min(1).max(64),
+  title: z.string().max(500),
+  text: z.string().max(4000),
+});
+export type MoneyNotificationItemInput = z.infer<typeof MoneyNotificationItemInputSchema>;
+
+export const MoneyNotificationsPostSchema = z.object({
+  deviceId: z.string().min(1).max(128),
+  items: z.array(MoneyNotificationItemInputSchema).min(1).max(100),
+});
+export type MoneyNotificationsPost = z.infer<typeof MoneyNotificationsPostSchema>;
+
+export const MoneyNotificationsPostResponseSchema = z.object({
+  accepted: z.number().int().nonnegative(),
+  duplicates: z.number().int().nonnegative(),
+});
+export type MoneyNotificationsPostResponse = z.infer<typeof MoneyNotificationsPostResponseSchema>;
+
+export const MoneyNotificationSchema = z.object({
+  id: z.string().min(1),
+  deviceId: z.string().min(1),
+  externalId: z.string().min(1),
+  package: z.string().min(1),
+  postedAt: z.string().min(1),
+  title: z.string(),
+  text: z.string(),
+  receivedAt: z.string().min(1),
+});
+export type MoneyNotification = z.infer<typeof MoneyNotificationSchema>;
+
+export const MoneyNotificationsListResponseSchema = z.object({
+  notifications: z.array(MoneyNotificationSchema),
+});
+export type MoneyNotificationsListResponse = z.infer<typeof MoneyNotificationsListResponseSchema>;
+
+export const MoneyStatementPostSchema = z.object({
+  deviceId: z.string().min(1).max(128),
+  sha256: z.string().regex(/^[0-9a-fA-F]{64}$/),
+  filename: z.string().min(1).max(255),
+  sourcePackage: z.string().min(1).max(200).nullable().optional(),
+  pageCount: z.number().int().min(1).max(10000),
+  text: z.string().max(800000),
+});
+export type MoneyStatementPost = z.infer<typeof MoneyStatementPostSchema>;
+
+export const MoneyStatementMetaSchema = z.object({
+  id: z.string().min(1),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  filename: z.string().min(1),
+  sourcePackage: z.string().nullable(),
+  pageCount: z.number().int().positive(),
+  receivedAt: z.string().min(1),
+});
+export type MoneyStatementMeta = z.infer<typeof MoneyStatementMetaSchema>;
+
+export const MoneyStatementDetailSchema = MoneyStatementMetaSchema.extend({
+  text: z.string(),
+});
+export type MoneyStatementDetail = z.infer<typeof MoneyStatementDetailSchema>;
+
+export const MoneyStatementMetaResponseSchema = z.object({
+  statement: MoneyStatementMetaSchema,
+});
+export type MoneyStatementMetaResponse = z.infer<typeof MoneyStatementMetaResponseSchema>;
+
+export const MoneyStatementsListResponseSchema = z.object({
+  statements: z.array(MoneyStatementMetaSchema),
+});
+export type MoneyStatementsListResponse = z.infer<typeof MoneyStatementsListResponseSchema>;
+
+export const MoneyStatementDetailResponseSchema = z.object({
+  statement: MoneyStatementDetailSchema,
+});
+export type MoneyStatementDetailResponse = z.infer<typeof MoneyStatementDetailResponseSchema>;
+
+export const MoneySummarySchema = z.object({
+  notificationCount: z.number().int().nonnegative(),
+  statementCount: z.number().int().nonnegative(),
+  lastNotificationAt: z.string().nullable(),
+  lastStatementAt: z.string().nullable(),
+});
+export type MoneySummary = z.infer<typeof MoneySummarySchema>;
 
 /**
  * MCP tool handlers exposed by `crates/server/src/features/mcp/`.

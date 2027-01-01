@@ -1,6 +1,7 @@
 use crate::db;
 use crate::error::AppError;
 use crate::middleware::auth::{issue_token, parse_scopes_csv};
+pub use crate::middleware::token_grant::grant_scopes;
 use chrono::Utc;
 use rusqlite::{Connection, params};
 use serde::Serialize;
@@ -171,6 +172,17 @@ pub fn run_cli(
                 "{}",
                 serde_json::to_string_pretty(&json!({ "tokens": tokens }))?
             );
+            Ok(())
+        }
+        "grant-scope" => {
+            let [target, scopes_raw] = args else {
+                return Err("usage: everything-server grant-scope <name-or-id> <scopes>".into());
+            };
+            let scopes = parse_scopes_csv(scopes_raw).map_err(|e| e.public_message())?;
+            let mut conn = db::open_sqlite(db_path)?;
+            let info = grant_scopes(&mut conn, target, &scopes).map_err(|e| e.public_message())?;
+            db::checkpoint_wal(&conn)?;
+            println!("{}", serde_json::to_string(&info)?);
             Ok(())
         }
         "revoke-token" => {

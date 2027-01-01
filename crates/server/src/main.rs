@@ -7,7 +7,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db_path = resolve_db_path()?;
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
-        Some(cmd @ ("issue-token" | "list-tokens" | "revoke-token")) => {
+        Some(cmd @ ("issue-token" | "list-tokens" | "revoke-token" | "grant-scope")) => {
             return tokens::run_cli(&db_path, cmd, &args[2..]);
         }
         Some("seed") => return db::seed::run_seed_cli(&db_path),

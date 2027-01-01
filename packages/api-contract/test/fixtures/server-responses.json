@@ -27,17 +27,17 @@
       "deviceId": "pixel",
       "durationMinutes": 495,
       "endIso": "2026-12-30T00:00:00.000Z",
-      "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+      "id": "82b57964-a779-444d-8984-3dba31cdda9e",
       "napMinutes": 30,
       "remMinutes": 100,
       "sleepDate": "2026-12-30",
       "source": "health_connect",
       "startIso": "2026-12-29T16:00:00.000Z",
-      "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+      "updatedAt": "2027-01-01T16:48:03.832606901+00:00"
     },
     "latestWeight": {
       "deviceId": "scale",
-      "id": "27fda121-6aed-4a66-969a-0d17de813975",
+      "id": "bdf35d51-1774-443f-aec0-3e9b31e815c0",
       "measuredAt": "2026-12-30T01:00:00.000Z",
       "metric": "weight_kg",
       "source": "manual",
@@ -50,20 +50,20 @@
         "deviceId": "pixel",
         "durationMinutes": 495,
         "endIso": "2026-12-30T00:00:00.000Z",
-        "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+        "id": "82b57964-a779-444d-8984-3dba31cdda9e",
         "napMinutes": 30,
         "remMinutes": 100,
         "sleepDate": "2026-12-30",
         "source": "health_connect",
         "startIso": "2026-12-29T16:00:00.000Z",
-        "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+        "updatedAt": "2027-01-01T16:48:03.832606901+00:00"
       }
     ],
     "targetSleepMinutes": 480,
     "weightHistory": [
       {
         "deviceId": "scale",
-        "id": "27fda121-6aed-4a66-969a-0d17de813975",
+        "id": "bdf35d51-1774-443f-aec0-3e9b31e815c0",
         "measuredAt": "2026-12-30T01:00:00.000Z",
         "metric": "weight_kg",
         "source": "manual",
@@ -420,10 +420,67 @@
       ]
     }
   },
+  "moneyNotificationsList": {
+    "notifications": [
+      {
+        "deviceId": "pixel",
+        "externalId": "notif-sample-1",
+        "id": "18fc0b42-e2ed-432a-a341-a7afdf08e913",
+        "package": "com.example.bank",
+        "postedAt": "2026-12-30T03:00:00.000Z",
+        "receivedAt": "2027-01-01T16:48:03.842Z",
+        "text": "Received 100.00 THB from Example Account",
+        "title": "Sample transfer"
+      }
+    ]
+  },
+  "moneyNotificationsPost": {
+    "accepted": 1,
+    "duplicates": 0
+  },
+  "moneyStatementDetail": {
+    "statement": {
+      "filename": "sample-statement-2026-12.pdf",
+      "id": "b558dbe4-15d6-40c2-8d3a-089456f15a58",
+      "pageCount": 2,
+      "receivedAt": "2027-01-01T16:48:03.844Z",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "sourcePackage": "com.example.bank",
+      "text": "SAMPLE BANK STATEMENT\n2026-12-30 DEPOSIT 100.00 THB"
+    }
+  },
+  "moneyStatementPost": {
+    "statement": {
+      "filename": "sample-statement-2026-12.pdf",
+      "id": "b558dbe4-15d6-40c2-8d3a-089456f15a58",
+      "pageCount": 2,
+      "receivedAt": "2027-01-01T16:48:03.844Z",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "sourcePackage": "com.example.bank"
+    }
+  },
+  "moneyStatementsList": {
+    "statements": [
+      {
+        "filename": "sample-statement-2026-12.pdf",
+        "id": "b558dbe4-15d6-40c2-8d3a-089456f15a58",
+        "pageCount": 2,
+        "receivedAt": "2027-01-01T16:48:03.844Z",
+        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "sourcePackage": "com.example.bank"
+      }
+    ]
+  },
+  "moneySummary": {
+    "lastNotificationAt": "2026-12-30T03:00:00.000Z",
+    "lastStatementAt": "2027-01-01T16:48:03.844Z",
+    "notificationCount": 1,
+    "statementCount": 1
+  },
   "paraList": {
     "items": [
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [],
         "id": "arch-old",
@@ -436,10 +493,10 @@
         "status": "archived",
         "title": "Archive",
         "type": "archive",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       },
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [],
         "id": "area-health",
@@ -452,10 +509,10 @@
         "status": "active",
         "title": "Health",
         "type": "area",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       },
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [],
         "id": "area-personal",
@@ -468,10 +525,10 @@
         "status": "active",
         "title": "Personal",
         "type": "area",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       },
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [
           "fromsukong/everything"
@@ -486,10 +543,10 @@
         "status": "active",
         "title": "Everything",
         "type": "project",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       },
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [],
         "id": "res-reference",
@@ -502,13 +559,13 @@
         "status": "active",
         "title": "Reference",
         "type": "resource",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       }
     ]
   },
   "paraOne": {
     "item": {
-      "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+      "createdAt": "2027-01-01T16:48:03.815015239+00:00",
       "driveFolderId": null,
       "githubRepos": [
         "fromsukong/everything"
@@ -523,7 +580,7 @@
       "status": "active",
       "title": "Everything",
       "type": "project",
-      "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
     }
   },
   "sleepList": {
@@ -533,13 +590,13 @@
         "deviceId": "pixel",
         "durationMinutes": 495,
         "endIso": "2026-12-30T00:00:00.000Z",
-        "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+        "id": "82b57964-a779-444d-8984-3dba31cdda9e",
         "napMinutes": 30,
         "remMinutes": 100,
         "sleepDate": "2026-12-30",
         "source": "health_connect",
         "startIso": "2026-12-29T16:00:00.000Z",
-        "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+        "updatedAt": "2027-01-01T16:48:03.832606901+00:00"
       }
     ]
   },
@@ -549,125 +606,125 @@
       "deviceId": "pixel",
       "durationMinutes": 465,
       "endIso": "2026-12-30T00:00:00.000Z",
-      "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+      "id": "82b57964-a779-444d-8984-3dba31cdda9e",
       "napMinutes": 0,
       "remMinutes": 100,
       "sleepDate": "2026-12-30",
       "source": "health_connect",
       "startIso": "2026-12-29T16:00:00.000Z",
-      "updatedAt": "2027-01-01T16:26:03.691233737+00:00"
+      "updatedAt": "2027-01-01T16:48:03.831348553+00:00"
     }
   },
   "syncExternal": {
     "accepted": 1,
     "tasks": [
       {
-        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "createdAt": "2027-01-01T16:48:03.826977195+00:00",
         "dueDate": null,
         "estimateMinutes": null,
         "externalId": "fromsukong/everything#1",
         "externalSource": "github",
         "externalUrl": "https://github.com/fromsukong/everything/issues/1",
-        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "id": "afc91448-b008-4c92-a7a6-af93aee0b918",
         "notes": "Issue body",
         "paraItemId": "proj-everything",
         "priority": 2,
         "rev": 0,
         "status": "todo",
         "title": "Sample linked issue",
-        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+        "updatedAt": "2027-01-01T16:48:03.826977195+00:00"
       }
     ],
     "updated": 0
   },
   "taskCompleted": {
-    "id": "4fab1d84-0702-4ffd-b7be-876916e50bad",
+    "id": "acf706cd-e80c-46a5-8b33-ba2838d249dd",
     "rev": 1,
     "status": "done"
   },
   "taskCreated": {
     "task": {
-      "createdAt": "2027-01-01T16:26:03.684338372+00:00",
+      "createdAt": "2027-01-01T16:48:03.823254951+00:00",
       "dueDate": null,
       "estimateMinutes": null,
-      "id": "4fab1d84-0702-4ffd-b7be-876916e50bad",
+      "id": "acf706cd-e80c-46a5-8b33-ba2838d249dd",
       "notes": null,
       "paraItemId": null,
       "priority": 3,
       "rev": 0,
       "status": "inbox",
       "title": "Default inbox task",
-      "updatedAt": "2027-01-01T16:26:03.684338372+00:00"
+      "updatedAt": "2027-01-01T16:48:03.823254951+00:00"
     }
   },
   "taskListAll": {
     "tasks": [
       {
-        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "createdAt": "2027-01-01T16:48:03.826977195+00:00",
         "dueDate": null,
         "estimateMinutes": null,
         "externalId": "fromsukong/everything#1",
         "externalSource": "github",
         "externalUrl": "https://github.com/fromsukong/everything/issues/1",
-        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "id": "afc91448-b008-4c92-a7a6-af93aee0b918",
         "notes": "Issue body",
         "paraItemId": "proj-everything",
         "priority": 2,
         "rev": 0,
         "status": "todo",
         "title": "Sample linked issue",
-        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+        "updatedAt": "2027-01-01T16:48:03.826977195+00:00"
       },
       {
-        "completedAt": "2027-01-01T16:26:03.685365259+00:00",
-        "createdAt": "2027-01-01T16:26:03.684338372+00:00",
+        "completedAt": "2027-01-01T16:48:03.824533274+00:00",
+        "createdAt": "2027-01-01T16:48:03.823254951+00:00",
         "dueDate": null,
         "estimateMinutes": null,
-        "id": "4fab1d84-0702-4ffd-b7be-876916e50bad",
+        "id": "acf706cd-e80c-46a5-8b33-ba2838d249dd",
         "notes": null,
         "paraItemId": null,
         "priority": 3,
         "rev": 1,
         "status": "done",
         "title": "Default inbox task",
-        "updatedAt": "2027-01-01T16:26:03.685365259+00:00"
+        "updatedAt": "2027-01-01T16:48:03.824533274+00:00"
       }
     ]
   },
   "taskListDefault": {
     "tasks": [
       {
-        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "createdAt": "2027-01-01T16:48:03.826977195+00:00",
         "dueDate": null,
         "estimateMinutes": null,
         "externalId": "fromsukong/everything#1",
         "externalSource": "github",
         "externalUrl": "https://github.com/fromsukong/everything/issues/1",
-        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "id": "afc91448-b008-4c92-a7a6-af93aee0b918",
         "notes": "Issue body",
         "paraItemId": "proj-everything",
         "priority": 2,
         "rev": 0,
         "status": "todo",
         "title": "Sample linked issue",
-        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+        "updatedAt": "2027-01-01T16:48:03.826977195+00:00"
       }
     ]
   },
   "taskOne": {
     "task": {
-      "completedAt": "2027-01-01T16:26:03.685365259+00:00",
-      "createdAt": "2027-01-01T16:26:03.684338372+00:00",
+      "completedAt": "2027-01-01T16:48:03.824533274+00:00",
+      "createdAt": "2027-01-01T16:48:03.823254951+00:00",
       "dueDate": null,
       "estimateMinutes": null,
-      "id": "4fab1d84-0702-4ffd-b7be-876916e50bad",
+      "id": "acf706cd-e80c-46a5-8b33-ba2838d249dd",
       "notes": null,
       "paraItemId": null,
       "priority": 3,
       "rev": 1,
       "status": "done",
       "title": "Default inbox task",
-      "updatedAt": "2027-01-01T16:26:03.685365259+00:00"
+      "updatedAt": "2027-01-01T16:48:03.824533274+00:00"
     }
   },
   "todayFull": {
@@ -677,17 +734,17 @@
         "deviceId": "pixel",
         "durationMinutes": 495,
         "endIso": "2026-12-30T00:00:00.000Z",
-        "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+        "id": "82b57964-a779-444d-8984-3dba31cdda9e",
         "napMinutes": 30,
         "remMinutes": 100,
         "sleepDate": "2026-12-30",
         "source": "health_connect",
         "startIso": "2026-12-29T16:00:00.000Z",
-        "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+        "updatedAt": "2027-01-01T16:48:03.832606901+00:00"
       },
       "latestWeight": {
         "deviceId": "scale",
-        "id": "27fda121-6aed-4a66-969a-0d17de813975",
+        "id": "bdf35d51-1774-443f-aec0-3e9b31e815c0",
         "measuredAt": "2026-12-30T01:00:00.000Z",
         "metric": "weight_kg",
         "source": "manual",
@@ -700,20 +757,20 @@
           "deviceId": "pixel",
           "durationMinutes": 495,
           "endIso": "2026-12-30T00:00:00.000Z",
-          "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+          "id": "82b57964-a779-444d-8984-3dba31cdda9e",
           "napMinutes": 30,
           "remMinutes": 100,
           "sleepDate": "2026-12-30",
           "source": "health_connect",
           "startIso": "2026-12-29T16:00:00.000Z",
-          "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+          "updatedAt": "2027-01-01T16:48:03.832606901+00:00"
         }
       ],
       "targetSleepMinutes": 480,
       "weightHistory": [
         {
           "deviceId": "scale",
-          "id": "27fda121-6aed-4a66-969a-0d17de813975",
+          "id": "bdf35d51-1774-443f-aec0-3e9b31e815c0",
           "measuredAt": "2026-12-30T01:00:00.000Z",
           "metric": "weight_kg",
           "source": "manual",
@@ -726,7 +783,7 @@
     "openTaskCount": 1,
     "paraItems": [
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [],
         "id": "arch-old",
@@ -739,10 +796,10 @@
         "status": "archived",
         "title": "Archive",
         "type": "archive",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       },
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [],
         "id": "area-health",
@@ -755,10 +812,10 @@
         "status": "active",
         "title": "Health",
         "type": "area",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       },
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [],
         "id": "area-personal",
@@ -771,10 +828,10 @@
         "status": "active",
         "title": "Personal",
         "type": "area",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       },
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [
           "fromsukong/everything"
@@ -789,10 +846,10 @@
         "status": "active",
         "title": "Everything",
         "type": "project",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       },
       {
-        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "createdAt": "2027-01-01T16:48:03.815015239+00:00",
         "driveFolderId": null,
         "githubRepos": [],
         "id": "res-reference",
@@ -805,27 +862,27 @@
         "status": "active",
         "title": "Reference",
         "type": "resource",
-        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+        "updatedAt": "2027-01-01T16:48:03.815015239+00:00"
       }
     ],
     "staleParaCount": 0,
     "todayDateBkk": "2027-01-01",
     "topTasks": [
       {
-        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "createdAt": "2027-01-01T16:48:03.826977195+00:00",
         "dueDate": null,
         "estimateMinutes": null,
         "externalId": "fromsukong/everything#1",
         "externalSource": "github",
         "externalUrl": "https://github.com/fromsukong/everything/issues/1",
-        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "id": "afc91448-b008-4c92-a7a6-af93aee0b918",
         "notes": "Issue body",
         "paraItemId": "proj-everything",
         "priority": 2,
         "rev": 0,
         "status": "todo",
         "title": "Sample linked issue",
-        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+        "updatedAt": "2027-01-01T16:48:03.826977195+00:00"
       }
     ]
   },
@@ -838,20 +895,20 @@
     "todayDateBkk": "2027-01-01",
     "topTasks": [
       {
-        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "createdAt": "2027-01-01T16:48:03.826977195+00:00",
         "dueDate": null,
         "estimateMinutes": null,
         "externalId": "fromsukong/everything#1",
         "externalSource": "github",
         "externalUrl": "https://github.com/fromsukong/everything/issues/1",
-        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "id": "afc91448-b008-4c92-a7a6-af93aee0b918",
         "notes": "Issue body",
         "paraItemId": "proj-everything",
         "priority": 2,
         "rev": 0,
         "status": "todo",
         "title": "Sample linked issue",
-        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+        "updatedAt": "2027-01-01T16:48:03.826977195+00:00"
       }
     ]
   },
@@ -859,7 +916,7 @@
     "weightHistory": [
       {
         "deviceId": "scale",
-        "id": "27fda121-6aed-4a66-969a-0d17de813975",
+        "id": "bdf35d51-1774-443f-aec0-3e9b31e815c0",
         "measuredAt": "2026-12-30T01:00:00.000Z",
         "metric": "weight_kg",
         "source": "manual",
@@ -871,7 +928,7 @@
   "weightPost": {
     "metric": {
       "deviceId": "scale",
-      "id": "27fda121-6aed-4a66-969a-0d17de813975",
+      "id": "bdf35d51-1774-443f-aec0-3e9b31e815c0",
       "measuredAt": "2026-12-30T01:00:00.000Z",
       "metric": "weight_kg",
       "source": "manual",

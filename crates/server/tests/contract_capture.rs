@@ -190,6 +190,65 @@ async fn capture_all() -> Result<Value, Box<dyn std::error::Error>> {
     let (_, today_full) = http_json(&base, "GET", "/v1/today", Some(&tok_admin), None).await?;
     let (_, today_no_health) =
         http_json(&base, "GET", "/v1/today", Some(&tok_tasks_only), None).await?;
+    let (st_mn_post, money_notifications_post) = http_json(
+        &base,
+        "POST",
+        "/v1/money/notifications",
+        Some(&tok_admin),
+        Some(&json!({
+            "deviceId": "pixel",
+            "items": [{
+                "externalId": "notif-sample-1",
+                "package": "com.example.bank",
+                "postedAt": "2026-12-30T03:00:00Z",
+                "title": "Sample transfer",
+                "text": "Received 100.00 THB from Example Account"
+            }]
+        })),
+    )
+    .await?;
+    assert_eq!(st_mn_post, 200);
+    let (_, money_notifications_list) = http_json(
+        &base,
+        "GET",
+        "/v1/money/notifications?limit=10",
+        Some(&tok_admin),
+        None,
+    )
+    .await?;
+    let (st_ms_post, money_statement_post) = http_json(
+        &base,
+        "POST",
+        "/v1/money/statements",
+        Some(&tok_admin),
+        Some(&json!({
+            "deviceId": "pixel",
+            "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "filename": "sample-statement-2026-12.pdf",
+            "sourcePackage": "com.example.bank",
+            "pageCount": 2,
+            "text": "SAMPLE BANK STATEMENT\n2026-12-30 DEPOSIT 100.00 THB"
+        })),
+    )
+    .await?;
+    assert_eq!(st_ms_post, 201);
+    let stmt_id = money_statement_post["statement"]["id"]
+        .as_str()
+        .ok_or("missing statement id")?
+        .to_string();
+    let (_, money_statements_list) =
+        http_json(&base, "GET", "/v1/money/statements", Some(&tok_admin), None).await?;
+    let (_, money_statement_detail) = http_json(
+        &base,
+        "GET",
+        &format!("/v1/money/statements/{stmt_id}"),
+        Some(&tok_admin),
+        None,
+    )
+    .await?;
+    let (_, money_summary) =
+        http_json(&base, "GET", "/v1/money/summary", Some(&tok_admin), None).await?;
+
     let (_, mcp_tools) = http_json(
         &base,
         "POST",
@@ -218,6 +277,12 @@ async fn capture_all() -> Result<Value, Box<dyn std::error::Error>> {
         "healthSummary": health_summary,
         "todayFull": today_full,
         "todayNoHealth": today_no_health,
+        "moneyNotificationsPost": money_notifications_post,
+        "moneyNotificationsList": money_notifications_list,
+        "moneyStatementPost": money_statement_post,
+        "moneyStatementsList": money_statements_list,
+        "moneyStatementDetail": money_statement_detail,
+        "moneySummary": money_summary,
         "mcpTools": mcp_tools,
     }))
 }

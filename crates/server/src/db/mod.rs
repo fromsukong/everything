@@ -1,6 +1,7 @@
 pub mod migrations;
 pub mod schema_v3;
 pub mod schema_v4;
+pub mod schema_v5;
 pub mod seed;
 
 use rusqlite::{Connection, OpenFlags};
