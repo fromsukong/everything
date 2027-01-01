@@ -2,28 +2,24 @@ use crate::error::AppError;
 use crate::features::health::repo;
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
-use chrono::{DateTime, SecondsFormat, Utc};
-use everything_domain::{BodyMetric, HealthSummary, SleepNight, TokenScope, sleep_night_bkk};
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use everything_domain::{HealthSummary, SleepNight, SleepSession, TokenScope};
 use uuid::Uuid;
 
+pub use super::weight_service::{LogWeightInput, delete_weight, list_weight, log_weight};
+
 const TARGET_SLEEP_MINUTES: i64 = 480;
+const MAX_FUTURE_SKEW_MINUTES: i64 = 10;
 
 #[derive(Debug)]
 pub struct LogSleepInput {
     pub device_id: Option<String>,
+    pub external_id: Option<String>,
     pub start_iso: String,
     pub end_iso: String,
+    pub awake_minutes: Option<i64>,
     pub deep_minutes: Option<i64>,
     pub rem_minutes: Option<i64>,
-    pub source: Option<String>,
-}
-
-#[derive(Debug)]
-pub struct LogWeightInput {
-    pub device_id: Option<String>,
-    pub value_num: f64,
-    pub unit: Option<String>,
-    pub measured_at: Option<String>,
     pub source: Option<String>,
 }
 
@@ -35,14 +31,8 @@ pub fn require_health_write(token: &VerifiedToken) -> Result<(), AppError> {
     }
 }
 
-fn validate_label(
-    raw: Option<String>,
-    default: &str,
-    field: &str,
-    max_len: usize,
-) -> Result<String, AppError> {
-    let val = raw.unwrap_or_else(|| default.to_string());
-    let trimmed = val.trim();
+pub(super) fn validate_label(raw: &str, field: &str, max_len: usize) -> Result<String, AppError> {
+    let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > max_len || trimmed.chars().any(char::is_control) {
         return Err(AppError::BadRequest(format!(
             "{field} must be 1..={max_len} non-control characters"
@@ -51,10 +41,32 @@ fn validate_label(
     Ok(trimmed.to_string())
 }
 
-fn parse_utc(raw: &str, field: &str) -> Result<DateTime<Utc>, AppError> {
-    DateTime::parse_from_rfc3339(raw.trim())
-        .map(|dt| dt.with_timezone(&Utc))
-        .map_err(|_| AppError::BadRequest(format!("{field} must be valid RFC3339")))
+pub(super) fn validate_opt_label(
+    raw: Option<String>,
+    default: &str,
+    field: &str,
+    max_len: usize,
+) -> Result<String, AppError> {
+    match raw {
+        Some(val) => validate_label(&val, field, max_len),
+        None => Ok(default.to_string()),
+    }
+}
+
+pub(super) fn parse_utc_not_future(
+    raw: &str,
+    field: &str,
+    now: DateTime<Utc>,
+) -> Result<DateTime<Utc>, AppError> {
+    let dt = DateTime::parse_from_rfc3339(raw.trim())
+        .map(|d| d.with_timezone(&Utc))
+        .map_err(|_| AppError::BadRequest(format!("{field} must be valid RFC3339")))?;
+    if dt > now + Duration::minutes(MAX_FUTURE_SKEW_MINUTES) {
+        return Err(AppError::BadRequest(format!(
+            "{field} must not be more than {MAX_FUTURE_SKEW_MINUTES} minutes in the future"
+        )));
+    }
+    Ok(dt)
 }
 
 pub async fn get_summary(state: &AppState) -> Result<HealthSummary, AppError> {
@@ -87,78 +99,62 @@ pub async fn log_sleep(
     input: LogSleepInput,
 ) -> Result<(SleepNight, bool), AppError> {
     require_health_write(token)?;
-    let device_id = validate_label(input.device_id, "manual", "deviceId", 128)?;
+    let now = Utc::now();
+    let device_id = validate_opt_label(input.device_id, "manual", "deviceId", 128)?;
     token.require_bound_device(&device_id)?;
-    let source = validate_label(input.source, "manual", "source", 64)?;
-    let start = parse_utc(&input.start_iso, "startIso")?;
-    let end = parse_utc(&input.end_iso, "endIso")?;
+    let source = validate_opt_label(input.source, "manual", "source", 64)?;
+    let start = parse_utc_not_future(&input.start_iso, "startIso", now)?;
+    let end = parse_utc_not_future(&input.end_iso, "endIso", now)?;
     if end <= start {
         return Err(AppError::BadRequest(
             "endIso must be later than startIso".to_string(),
         ));
     }
-    if input.deep_minutes.is_some_and(|m| m < 0) || input.rem_minutes.is_some_and(|m| m < 0) {
+    let awake_minutes = input.awake_minutes.unwrap_or(0);
+    if awake_minutes < 0
+        || input.deep_minutes.is_some_and(|m| m < 0)
+        || input.rem_minutes.is_some_and(|m| m < 0)
+    {
         return Err(AppError::BadRequest(
-            "sleep stage minutes must be non-negative".to_string(),
+            "sleep minutes must be non-negative".to_string(),
         ));
     }
     let start_iso = start.to_rfc3339_opts(SecondsFormat::Millis, true);
     let end_iso = end.to_rfc3339_opts(SecondsFormat::Millis, true);
-    let sleep_date = sleep_night_bkk(&end_iso).map_err(AppError::BadRequest)?;
-    let duration_minutes = end.signed_duration_since(start).num_minutes();
-    let night = SleepNight {
+    let external_id = match input.external_id {
+        Some(raw) => validate_label(&raw, "externalId", 200)?,
+        None => format!("manual:{start_iso}"),
+    };
+    let session = SleepSession {
         id: Uuid::new_v4().to_string(),
         device_id,
-        sleep_date,
+        external_id,
         start_iso,
         end_iso,
-        duration_minutes,
+        awake_minutes,
         deep_minutes: input.deep_minutes,
         rem_minutes: input.rem_minutes,
         source,
-        updated_at: Utc::now().to_rfc3339(),
+        updated_at: now.to_rfc3339(),
+        deleted_at: None,
     };
     state
-        .write(move |conn| repo::upsert_sleep(conn, &night))
+        .write(move |conn| repo::upsert_sleep_session(conn, &session))
         .await
 }
 
-pub async fn list_weight(state: &AppState, limit: i64) -> Result<Vec<BodyMetric>, AppError> {
-    let clamped = limit.clamp(1, 365);
-    state
-        .read(move |conn| repo::list_weight(conn, clamped))
-        .await
-}
-
-pub async fn log_weight(
+pub async fn delete_sleep(
     state: &AppState,
     token: &VerifiedToken,
-    input: LogWeightInput,
-) -> Result<(BodyMetric, bool), AppError> {
+    device_id: &str,
+    external_id: &str,
+) -> Result<(), AppError> {
     require_health_write(token)?;
-    let device_id = validate_label(input.device_id, "manual", "deviceId", 128)?;
+    let device_id = validate_label(device_id, "deviceId", 128)?;
     token.require_bound_device(&device_id)?;
-    let source = validate_label(input.source, "manual", "source", 64)?;
-    let unit = validate_label(input.unit, "kg", "unit", 16)?;
-    if !input.value_num.is_finite() || input.value_num <= 0.0 || input.value_num > 500.0 {
-        return Err(AppError::BadRequest(
-            "valueNum must be finite and within (0, 500]".to_string(),
-        ));
-    }
-    let measured_dt = match input.measured_at {
-        Some(raw) => parse_utc(&raw, "measuredAt")?,
-        None => Utc::now(),
-    };
-    let metric = BodyMetric {
-        id: Uuid::new_v4().to_string(),
-        device_id,
-        metric: "weight_kg".to_string(),
-        value_num: input.value_num,
-        unit,
-        measured_at: measured_dt.to_rfc3339_opts(SecondsFormat::Millis, true),
-        source,
-    };
+    let external_id = validate_label(external_id, "externalId", 200)?;
+    let now_iso = Utc::now().to_rfc3339();
     state
-        .write(move |conn| repo::upsert_weight(conn, &metric))
+        .write(move |conn| repo::soft_delete_sleep(conn, &device_id, &external_id, &now_iso))
         .await
 }
