@@ -66,21 +66,23 @@ pub async fn upsert_item(
             "reviewCadenceDays must be between 1 and 3650".to_string(),
         ));
     }
-    let id = match input.id {
+    let explicit_id = match input.id {
         Some(raw) => {
             let trimmed = raw.trim().to_string();
             if trimmed.is_empty() || trimmed.len() > 128 {
                 return Err(AppError::BadRequest("invalid para item id".to_string()));
             }
-            trimmed
+            Some(trimmed)
         }
-        None => Uuid::new_v4().to_string(),
+        None => None,
     };
+    let generated_id = Uuid::new_v4().to_string();
     let now_iso = Utc::now().to_rfc3339();
     state
         .write(move |conn| {
             let row = UpsertParaRow {
-                id: &id,
+                id: explicit_id.as_deref().unwrap_or(&generated_id),
+                match_by_slug: explicit_id.is_none(),
                 slug: &slug,
                 title: &title,
                 r#type: input.r#type,

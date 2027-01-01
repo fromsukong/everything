@@ -99,23 +99,74 @@ pub fn validate_base_url(raw: &str) -> Result<String, ConfigError> {
             "URL must not contain whitespace or control characters".to_string(),
         ));
     }
-    let rest = trimmed
-        .strip_prefix("https://")
-        .or_else(|| trimmed.strip_prefix("http://"))
-        .ok_or_else(|| {
-            ConfigError::InvalidUrl("URL must start with http:// or https://".to_string())
-        })?;
-    let host = rest
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("")
-        .trim_matches(['[', ']']);
-    if host.is_empty() {
+    let (is_http, rest) = if let Some(r) = trimmed.strip_prefix("https://") {
+        (false, r)
+    } else if let Some(r) = trimmed.strip_prefix("http://") {
+        (true, r)
+    } else {
         return Err(ConfigError::InvalidUrl(
-            "URL host must not be empty".to_string(),
+            "URL must start with http:// or https://".to_string(),
+        ));
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return Err(ConfigError::InvalidUrl(
+            "URL host must not be empty or contain userinfo".to_string(),
+        ));
+    }
+    let host = parse_authority_host(authority)?;
+    if is_http && !is_loopback_http_host(host) {
+        return Err(ConfigError::InvalidUrl(
+            "http:// is only allowed for 127.0.0.1, ::1, or localhost; use https://".to_string(),
         ));
     }
     Ok(trimmed.to_string())
+}
+
+fn parse_authority_host(authority: &str) -> Result<&str, ConfigError> {
+    if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((host, after_close)) = after_open.split_once(']') else {
+            return Err(ConfigError::InvalidUrl(
+                "unterminated IPv6 literal in URL".to_string(),
+            ));
+        };
+        if host.is_empty() {
+            return Err(ConfigError::InvalidUrl(
+                "URL host must not be empty".to_string(),
+            ));
+        }
+        if !after_close.is_empty() {
+            let port_str = after_close.strip_prefix(':').ok_or_else(|| {
+                ConfigError::InvalidUrl("invalid port syntax after IPv6 host".to_string())
+            })?;
+            validate_port(port_str)?;
+        }
+        return Ok(host);
+    }
+    if let Some((host, port_str)) = authority.split_once(':') {
+        if host.is_empty() || port_str.contains(':') {
+            return Err(ConfigError::InvalidUrl("invalid URL host".to_string()));
+        }
+        validate_port(port_str)?;
+        return Ok(host);
+    }
+    Ok(authority)
+}
+
+fn validate_port(port_str: &str) -> Result<(), ConfigError> {
+    let port: u16 = port_str
+        .parse()
+        .map_err(|_| ConfigError::InvalidUrl("invalid port in URL".to_string()))?;
+    if port == 0 {
+        return Err(ConfigError::InvalidUrl(
+            "port must be 1..=65535".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn is_loopback_http_host(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "::1"
 }
 
 pub fn validate_token(raw: &str) -> Result<String, ConfigError> {
@@ -453,11 +504,29 @@ mod tests {
             validate_base_url("http://127.0.0.1:8788/")?,
             "http://127.0.0.1:8788"
         );
+        assert_eq!(
+            validate_base_url("http://localhost:8788/")?,
+            "http://localhost:8788"
+        );
+        assert_eq!(validate_base_url("http://LOCALHOST/")?, "http://LOCALHOST");
+        assert_eq!(
+            validate_base_url("http://[::1]:8788/")?,
+            "http://[::1]:8788"
+        );
         assert!(validate_base_url("").is_err());
         assert!(validate_base_url("ftp://example.invalid").is_err());
         assert!(validate_base_url("https://").is_err());
         assert!(validate_base_url("https://example.invalid/has space").is_err());
         assert!(validate_base_url("https://example.invalid/\nline").is_err());
+        assert!(validate_base_url("http://example.invalid").is_err());
+        assert!(validate_base_url("http://192.0.2.1:8788").is_err());
+        assert!(validate_base_url("http://127.0.0.2:8788").is_err());
+        assert!(validate_base_url("http://localhost.evil.invalid").is_err());
+        assert!(validate_base_url("http://127.0.0.1.evil.invalid").is_err());
+        assert!(validate_base_url("http://localhost@evil.invalid").is_err());
+        assert!(validate_base_url("http://[::ffff:127.0.0.1]:8788").is_err());
+        assert!(validate_base_url("http://127.0.0.1:0").is_err());
+        assert!(validate_base_url("http://[::1").is_err());
         Ok(())
     }
 

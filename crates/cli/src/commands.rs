@@ -441,12 +441,16 @@ pub(crate) fn cmd_para_add(
     let Ok(client) = connect(json_mode) else {
         return ExitCode::FAILURE;
     };
-    let body = json!({
+    let mut body = json!({
         "slug": slug,
         "title": title,
         "type": kind,
-        "githubRepos": repos,
     });
+    if !repos.is_empty()
+        && let Some(obj) = body.as_object_mut()
+    {
+        obj.insert("githubRepos".to_string(), json!(repos));
+    }
     match client.upsert_para(&body) {
         Ok(item) => {
             if json_mode {
