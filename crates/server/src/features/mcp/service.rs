@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::features::mcp::dispatch::run_extra_tool;
 use crate::features::mcp::tools::visible_tools;
 use crate::features::tasks::service::CreateTaskInput;
 use crate::features::{calendar, ingest, para, tasks};
@@ -131,7 +132,7 @@ async fn run_tool(
                 .map(|v| json!(v))
                 .map_err(map_app)
         }
-        _ => Err((0, format!("unknown tool: {name}"))),
+        _ => run_extra_tool(state, token, name, args).await,
     }
 }
 

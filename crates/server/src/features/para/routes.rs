@@ -35,6 +35,7 @@ struct UpsertBody {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/para", get(list).post(upsert))
+        .route("/para/{id}", get(get_one))
         .route("/para/{id}/archive", post(archive))
         .route("/para/{id}/review", post(review))
 }
@@ -47,6 +48,16 @@ async fn list(
     token.require_scope(TokenScope::ReadPara, "read:para")?;
     let items = service::list_items(&state, query.limit.unwrap_or(100)).await?;
     Ok(Json(json!({ "items": items })))
+}
+
+async fn get_one(
+    State(state): State<AppState>,
+    Extension(token): Extension<VerifiedToken>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    token.require_scope(TokenScope::ReadPara, "read:para")?;
+    let item = service::get_item(&state, &id).await?;
+    Ok(Json(json!({ "item": item })))
 }
 
 async fn upsert(
@@ -62,13 +73,13 @@ async fn upsert(
             slug: body.slug,
             title: body.title,
             r#type: body.r#type,
-            status: body.status.unwrap_or(ParaStatus::Active),
+            status: body.status,
             parent_id: body.parent_id,
             role: body.role,
             drive_folder_id: body.drive_folder_id,
-            github_repos: body.github_repos.unwrap_or_default(),
+            github_repos: body.github_repos,
             obsidian_path: body.obsidian_path,
-            review_cadence_days: body.review_cadence_days.unwrap_or(14),
+            review_cadence_days: body.review_cadence_days,
             last_activity_at: body.last_activity_at,
         },
     )

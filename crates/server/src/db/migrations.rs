@@ -206,6 +206,9 @@ pub fn apply(conn: &Connection) -> Result<(), rusqlite::Error> {
     if current < 2 {
         apply_step(conn, SCHEMA_V2, 2)?;
     }
+    if current < 3 {
+        apply_step(conn, super::schema_v3::SCHEMA_V3, 3)?;
+    }
     Ok(())
 }
 

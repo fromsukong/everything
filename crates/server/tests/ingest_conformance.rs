@@ -694,7 +694,7 @@ async fn http_auth_para_calendar_webhooks_and_mcp() -> Result<(), Box<dyn std::e
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    assert_eq!(tool_names, vec!["task_list"]);
+    assert_eq!(tool_names, vec!["task_list", "today_summary"]);
 
     let (st, bad_view) = http_json(
         &base, "POST", "/mcp", Some(&tok_admin),
@@ -724,7 +724,7 @@ fn file_pool_sets_user_version_permissions_and_read_only_reader()
     let (writer, reader) = db::open_pool(&db_path)?;
 
     let user_version: i64 = writer.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(user_version, 2);
+    assert_eq!(user_version, 3);
 
     #[cfg(unix)]
     {

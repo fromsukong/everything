@@ -1,4 +1,6 @@
 pub mod migrations;
+pub mod schema_v3;
+pub mod seed;
 
 use rusqlite::{Connection, OpenFlags};
 use std::fs;

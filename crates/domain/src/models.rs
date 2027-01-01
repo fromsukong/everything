@@ -1,3 +1,4 @@
+pub use crate::health::{BodyMetric, HealthSummary, SleepNight};
 pub use crate::span::{ActivitySpan, SpanAggregator};
 use serde::{Deserialize, Serialize};
 
@@ -111,7 +112,29 @@ pub struct Task {
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_url: Option<String>,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalTaskUpsert {
+    pub external_source: String,
+    pub external_id: String,
+    pub external_url: String,
+    pub title: String,
+    #[serde(default)]
+    pub notes: Option<String>,
+    pub status: TaskStatus,
+    #[serde(default)]
+    pub priority: Option<i64>,
+    #[serde(default)]
+    pub para_item_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -214,6 +237,8 @@ pub enum TokenScope {
     WriteTasks,
     #[serde(rename = "read:health")]
     ReadHealth,
+    #[serde(rename = "write:health")]
+    WriteHealth,
     #[serde(rename = "read:finance")]
     ReadFinance,
     #[serde(rename = "ingest:device")]

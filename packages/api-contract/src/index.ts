@@ -91,6 +91,9 @@ export const TaskSchema = z.object({
   rev: z.number().int().nonnegative(),
   createdAt: z.string().optional(),
   completedAt: z.string().optional(),
+  externalSource: z.string().nullable().optional(),
+  externalId: z.string().nullable().optional(),
+  externalUrl: z.string().nullable().optional(),
   updatedAt: z.string(),
 });
 export type Task = z.infer<typeof TaskSchema>;
@@ -104,8 +107,23 @@ export const TaskCreateSchema = z.object({
   estimateMinutes: z.number().int().positive().max(1440).nullable().optional(),
   paraItemId: z.string().min(1).nullable().optional(),
   dueDate: z.string().max(40).nullable().optional(),
+  externalSource: z.string().min(1).max(100).nullable().optional(),
+  externalId: z.string().min(1).max(200).nullable().optional(),
+  externalUrl: z.string().url().max(2000).nullable().optional(),
 });
 export type TaskCreate = z.infer<typeof TaskCreateSchema>;
+
+export const ExternalTaskUpsertSchema = z.object({
+  externalSource: z.string().min(1).max(100),
+  externalId: z.string().min(1).max(200),
+  externalUrl: z.string().url().max(2000),
+  title: z.string().min(1).max(300),
+  notes: z.string().max(4000).nullable().optional(),
+  status: TaskStatusSchema.default('todo'),
+  priority: z.number().int().min(1).max(4).nullable().optional(),
+  paraItemId: z.string().min(1).nullable().optional(),
+});
+export type ExternalTaskUpsert = z.infer<typeof ExternalTaskUpsertSchema>;
 
 export const TaskPatchSchema = z.object({
   expectedRev: z.number().int().nonnegative(),
@@ -174,6 +192,73 @@ export const DaemonStatusSchema = z.object({
 });
 export type DaemonStatus = z.infer<typeof DaemonStatusSchema>;
 
+export const SleepNightSchema = z.object({
+  id: z.string().min(1),
+  deviceId: z.string().min(1),
+  sleepDate: z.string().min(1),
+  startIso: z.string().min(1),
+  endIso: z.string().min(1),
+  durationMinutes: z.number().int().nonnegative(),
+  deepMinutes: z.number().int().nonnegative().nullable(),
+  remMinutes: z.number().int().nonnegative().nullable(),
+  source: z.string().min(1),
+  updatedAt: z.string(),
+});
+export type SleepNight = z.infer<typeof SleepNightSchema>;
+
+export const SleepLogInputSchema = z.object({
+  idempotencyKey: z.string().min(8).max(200).optional(),
+  deviceId: z.string().min(1).max(100).default('manual'),
+  sleepDate: z.string().min(1).max(20).optional(),
+  startIso: z.string().min(1).max(64),
+  endIso: z.string().min(1).max(64),
+  durationMinutes: z.number().int().nonnegative().max(1440).optional(),
+  deepMinutes: z.number().int().nonnegative().max(1440).nullable().optional(),
+  remMinutes: z.number().int().nonnegative().max(1440).nullable().optional(),
+  source: z.string().min(1).max(100).default('manual'),
+});
+export type SleepLogInput = z.infer<typeof SleepLogInputSchema>;
+
+export const BodyMetricSchema = z.object({
+  id: z.string().min(1),
+  deviceId: z.string().min(1),
+  metric: z.string().min(1),
+  valueNum: z.number().finite(),
+  unit: z.string().min(1),
+  measuredAt: z.string().min(1),
+  source: z.string().min(1),
+});
+export type BodyMetric = z.infer<typeof BodyMetricSchema>;
+
+export const WeightLogInputSchema = z.object({
+  idempotencyKey: z.string().min(8).max(200).optional(),
+  deviceId: z.string().min(1).max(100).default('manual'),
+  weightKg: z.number().finite().positive().max(500),
+  measuredAt: z.string().min(1).max(64),
+  source: z.string().min(1).max(100).default('manual'),
+});
+export type WeightLogInput = z.infer<typeof WeightLogInputSchema>;
+
+export const HealthSummarySchema = z.object({
+  targetSleepMinutes: z.number().int().positive(),
+  latestSleep: SleepNightSchema.nullable(),
+  sleepNights: z.array(SleepNightSchema),
+  latestWeight: BodyMetricSchema.nullable(),
+  weightHistory: z.array(BodyMetricSchema),
+});
+export type HealthSummary = z.infer<typeof HealthSummarySchema>;
+
+export const TodaySummarySchema = z.object({
+  todayDateBkk: z.string().min(1),
+  topTasks: z.array(TaskSchema),
+  inboxCount: z.number().int().nonnegative(),
+  openTaskCount: z.number().int().nonnegative(),
+  paraItems: z.array(ParaItemSchema),
+  staleParaCount: z.number().int().nonnegative(),
+  health: HealthSummarySchema,
+});
+export type TodaySummary = z.infer<typeof TodaySummarySchema>;
+
 export const TokenScopeSchema = z.enum([
   'read:para',
   'write:para',
@@ -182,6 +267,7 @@ export const TokenScopeSchema = z.enum([
   'read:tasks',
   'write:tasks',
   'read:health',
+  'write:health',
   'read:finance',
   'ingest:device',
   'ingest:webhook',
@@ -192,8 +278,9 @@ export const TokenScopeSchema = z.enum([
 export type TokenScope = z.infer<typeof TokenScopeSchema>;
 
 /**
- * Implemented in `crates/server/src/features/mcp/service.rs`:
- * `para_list`, `calendar_list`, `task_list`, `task_create`, `ingest_batch`.
+ * v1 MCP tool handlers exposed by `crates/server/src/features/mcp/service.rs`:
+ * `today_summary`, `para_list`, `calendar_list`, `task_list`, `task_create`,
+ * `task_update`, `health_sleep_log`, `health_weight_log`, `ingest_batch`.
  * Remaining names are reserved for planned v1+ MCP handlers.
  */
 export const MCP_TOOL_NAMES = [
@@ -204,8 +291,11 @@ export const MCP_TOOL_NAMES = [
   'calendar_list',
   'task_list',
   'task_create',
+  'task_update',
   'task_upsert',
   'plan_block_upsert',
+  'health_sleep_log',
+  'health_weight_log',
   'ingest_batch',
   'sync_google_now',
 ] as const;

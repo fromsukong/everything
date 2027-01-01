@@ -1,4 +1,4 @@
-use crate::features::{calendar, health, ingest, mcp, para, tasks, webhooks};
+use crate::features::{calendar, health, ingest, mcp, para, tasks, today, webhooks};
 use crate::middleware::auth::require_auth;
 use crate::state::AppState;
 use axum::Router;
@@ -18,6 +18,8 @@ pub fn build_router(state: AppState) -> Router {
         .merge(para::routes::router())
         .merge(calendar::routes::router())
         .merge(tasks::routes::router())
+        .merge(health::routes::v1_router())
+        .merge(today::routes::router())
         .merge(ingest::routes::router())
         .merge(webhooks::routes::router())
         .route_layer(auth.clone());
@@ -43,6 +45,6 @@ fn build_cors(origins: &[String]) -> CorsLayer {
     }
     CorsLayer::new()
         .allow_origin(AllowOrigin::list(parsed))
-        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::OPTIONS])
         .allow_headers([AUTHORIZATION, CONTENT_TYPE])
 }

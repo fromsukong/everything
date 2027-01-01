@@ -1,0 +1,229 @@
+package com.fromsukong.everything.data
+
+import java.net.URI
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+val EverythingJson: Json = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
+
+val BangkokZone: ZoneId = ZoneId.of("Asia/Bangkok")
+
+private val AsOfTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
+object OutboxKind {
+    const val CREATE_TASK = "create_task"
+    const val COMPLETE_TASK = "complete_task"
+    const val SLEEP_LOG = "sleep_log"
+    const val WEIGHT_LOG = "weight_log"
+}
+
+@Serializable
+data class HealthResponse(
+    val ok: Boolean = false,
+)
+
+@Serializable
+data class TaskDto(
+    val id: String,
+    val title: String,
+    val notes: String? = null,
+    val status: String = "inbox",
+    val priority: Int = 3,
+    val estimateMinutes: Int? = null,
+    val paraItemId: String? = null,
+    val dueDate: String? = null,
+    val externalSource: String? = null,
+    val externalId: String? = null,
+    val externalUrl: String? = null,
+    val rev: Long = 0L,
+    val createdAt: String? = null,
+    val completedAt: String? = null,
+    val updatedAt: String = "",
+)
+
+fun TaskDto.issueBadgeLabel(): String? {
+    val extId = externalId?.trim().orEmpty()
+    val hashIdx = extId.lastIndexOf('#')
+    if (hashIdx >= 0 && hashIdx + 1 < extId.length) {
+        return "#${extId.substring(hashIdx + 1)}"
+    }
+    return null
+}
+
+@Serializable
+data class SleepNightDto(
+    val id: String? = null,
+    val sleepDate: String = "",
+    val startIso: String? = null,
+    val endIso: String? = null,
+    val durationMinutes: Int = 0,
+    val deepMinutes: Int? = null,
+    val remMinutes: Int? = null,
+    val source: String? = null,
+)
+
+@Serializable
+data class WeightEntryDto(
+    val id: String? = null,
+    val valueNum: Double,
+    val unit: String = "kg",
+    val measuredAt: String = "",
+    val localDay: String? = null,
+    val source: String? = null,
+)
+
+@Serializable
+data class HealthSummaryDto(
+    val targetSleepMinutes: Int = 480,
+    val latestSleep: SleepNightDto? = null,
+    val sleepNights: List<SleepNightDto> = emptyList(),
+    val latestWeight: WeightEntryDto? = null,
+    val weightHistory: List<WeightEntryDto> = emptyList(),
+)
+
+@Serializable
+data class TodayResponse(
+    val todayDateBkk: String = "",
+    val topTasks: List<TaskDto> = emptyList(),
+    val inboxCount: Int = 0,
+    val openTaskCount: Int = 0,
+    val health: HealthSummaryDto? = null,
+)
+
+@Serializable
+data class TasksListResponse(
+    val tasks: List<TaskDto> = emptyList(),
+)
+
+@Serializable
+data class CreateTaskRequest(
+    val title: String,
+    val priority: Int = 3,
+    val status: String = "inbox",
+)
+
+@Serializable
+data class CreateTaskResponse(
+    val task: TaskDto,
+)
+
+@Serializable
+data class CompleteTaskRequest(
+    val expectedRev: Long,
+)
+
+@Serializable
+data class CompleteTaskOutboxPayload(
+    val taskId: String,
+    val expectedRev: Long,
+)
+
+@Serializable
+data class CompleteTaskResponse(
+    val id: String,
+    val status: String,
+    val rev: Long,
+)
+
+@Serializable
+data class SleepLogRequest(
+    val deviceId: String,
+    val startIso: String,
+    val endIso: String,
+    val deepMinutes: Int? = null,
+    val remMinutes: Int? = null,
+    val source: String = "health_connect",
+)
+
+@Serializable
+data class WeightLogRequest(
+    val deviceId: String,
+    val valueNum: Double,
+    val unit: String = "kg",
+    val measuredAt: String,
+    val source: String = "health_connect",
+)
+
+fun normalizeBaseUrl(rawUrl: String): String = rawUrl.trim().trimEnd('/')
+
+/**
+ * Allows `https://` for any host and restricts plain `http://` strictly to loopback
+ * addresses and the Tailscale CGNAT range (100.64.0.0/10) for local development.
+ */
+fun isAllowedServerUrl(rawUrl: String): Boolean {
+    val trimmed = normalizeBaseUrl(rawUrl)
+    if (trimmed.isEmpty()) return false
+    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+    val host = uri.host?.lowercase(Locale.US)?.trim('[', ']') ?: return false
+    if (host.isEmpty()) return false
+    return when (scheme) {
+        "https" -> true
+        "http" -> isLoopbackOrTailscaleHost(host)
+        else -> false
+    }
+}
+
+private fun isLoopbackOrTailscaleHost(host: String): Boolean {
+    if (host == "localhost" || host == "127.0.0.1" || host == "::1") return true
+    val parts = host.split('.')
+    if (parts.size != 4) return false
+    val octets = parts.map { it.toIntOrNull() ?: return false }
+    if (octets.any { it !in 0..255 }) return false
+    return octets[0] == 100 && octets[1] in 64..127
+}
+
+fun formatDurationMinutes(minutes: Int): String {
+    val safe = minutes.coerceAtLeast(0)
+    val hours = safe / 60
+    val mins = safe % 60
+    return when {
+        hours > 0 && mins > 0 -> "${hours}h ${mins}m"
+        hours > 0 -> "${hours}h"
+        else -> "${mins}m"
+    }
+}
+
+fun sleepDurationMinutes(startIso: String, endIso: String): Int {
+    val start = runCatching { Instant.parse(startIso.trim()) }.getOrNull() ?: return 0
+    val end = runCatching { Instant.parse(endIso.trim()) }.getOrNull() ?: return 0
+    val mins = Duration.between(start, end).toMinutes()
+    return mins.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
+
+fun sleepProgressFraction(minutes: Int, targetMinutes: Int): Float {
+    val safeTarget = if (targetMinutes > 0) targetMinutes else 480
+    return (minutes.coerceAtLeast(0).toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
+}
+
+fun weightDeltaKg(latest: WeightEntryDto?, history: List<WeightEntryDto>): Double? {
+    val current = latest ?: history.firstOrNull() ?: return null
+    val previous = history.firstOrNull { entry ->
+        if (current.id != null && entry.id != null) {
+            entry.id != current.id
+        } else if (current.measuredAt.isNotEmpty() && entry.measuredAt.isNotEmpty()) {
+            entry.measuredAt != current.measuredAt
+        } else {
+            entry !== current
+        }
+    } ?: return null
+    return current.valueNum - previous.valueNum
+}
+
+fun formatWeightKg(value: Double): String = String.format(Locale.US, "%.1f kg", value)
+
+fun formatWeightDeltaKg(delta: Double): String {
+    val sign = if (delta >= 0.0) "+" else ""
+    return String.format(Locale.US, "%s%.1f kg", sign, delta)
+}
+
+fun formatAsOfTimeBkk(epochMs: Long): String =
+    Instant.ofEpochMilli(epochMs).atZone(BangkokZone).format(AsOfTimeFormatter)
