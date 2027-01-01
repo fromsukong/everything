@@ -37,7 +37,7 @@ export type ParaItem = z.infer<typeof ParaItemSchema>;
 
 export const ParaUpsertSchema = z.object({
   id: z.string().min(1).optional(),
-  slug: z.string().min(1).max(100),
+  slug: z.string().min(1).max(120),
   title: z.string().min(1).max(200),
   type: ParaTypeSchema,
   status: ParaStatusSchema.default('active'),
@@ -46,7 +46,7 @@ export const ParaUpsertSchema = z.object({
   driveFolderId: z.string().min(1).nullable().optional(),
   githubRepos: z.array(z.string().min(1)).default([]),
   obsidianPath: z.string().max(300).nullable().optional(),
-  reviewCadenceDays: z.number().int().positive().max(365).default(14),
+  reviewCadenceDays: z.number().int().positive().max(3650).default(14),
 });
 export type ParaUpsert = z.infer<typeof ParaUpsertSchema>;
 
@@ -99,26 +99,26 @@ export const TaskSchema = z.object({
 export type Task = z.infer<typeof TaskSchema>;
 
 export const TaskCreateSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: z.string().uuid().optional(),
   title: z.string().min(1).max(300),
-  notes: z.string().max(4000).nullable().optional(),
-  status: TaskStatusSchema.default('todo'),
+  notes: z.string().max(8000).nullable().optional(),
+  status: TaskStatusSchema.default('inbox'),
   priority: z.number().int().min(1).max(4).default(3),
   estimateMinutes: z.number().int().positive().max(1440).nullable().optional(),
   paraItemId: z.string().min(1).nullable().optional(),
   dueDate: z.string().max(40).nullable().optional(),
-  externalSource: z.string().min(1).max(100).nullable().optional(),
+  externalSource: z.string().min(1).max(64).nullable().optional(),
   externalId: z.string().min(1).max(200).nullable().optional(),
-  externalUrl: z.string().url().max(2000).nullable().optional(),
+  externalUrl: z.string().url().max(1000).nullable().optional(),
 });
 export type TaskCreate = z.infer<typeof TaskCreateSchema>;
 
 export const ExternalTaskUpsertSchema = z.object({
-  externalSource: z.string().min(1).max(100),
+  externalSource: z.string().min(1).max(64),
   externalId: z.string().min(1).max(200),
-  externalUrl: z.string().url().max(2000),
+  externalUrl: z.string().url().max(1000),
   title: z.string().min(1).max(300),
-  notes: z.string().max(4000).nullable().optional(),
+  notes: z.string().max(8000).nullable().optional(),
   status: TaskStatusSchema.default('todo'),
   priority: z.number().int().min(1).max(4).nullable().optional(),
   paraItemId: z.string().min(1).nullable().optional(),
@@ -128,7 +128,7 @@ export type ExternalTaskUpsert = z.infer<typeof ExternalTaskUpsertSchema>;
 export const TaskPatchSchema = z.object({
   expectedRev: z.number().int().nonnegative(),
   title: z.string().min(1).max(300).optional(),
-  notes: z.string().max(4000).nullable().optional(),
+  notes: z.string().max(8000).nullable().optional(),
   status: TaskStatusSchema.optional(),
   priority: z.number().int().min(1).max(4).optional(),
   estimateMinutes: z.number().int().positive().max(1440).nullable().optional(),
@@ -154,6 +154,7 @@ export const SleepNightSchema = z.object({
   startIso: z.string().min(1),
   endIso: z.string().min(1),
   durationMinutes: z.number().int().nonnegative(),
+  napMinutes: z.number().int().nonnegative(),
   deepMinutes: z.number().int().nonnegative().nullable(),
   remMinutes: z.number().int().nonnegative().nullable(),
   source: z.string().min(1),
@@ -162,15 +163,14 @@ export const SleepNightSchema = z.object({
 export type SleepNight = z.infer<typeof SleepNightSchema>;
 
 export const SleepLogInputSchema = z.object({
-  idempotencyKey: z.string().min(8).max(200).optional(),
-  deviceId: z.string().min(1).max(100).default('manual'),
-  sleepDate: z.string().min(1).max(20).optional(),
+  deviceId: z.string().min(1).max(128).default('manual'),
+  externalId: z.string().min(1).max(200).optional(),
   startIso: z.string().min(1).max(64),
   endIso: z.string().min(1).max(64),
-  durationMinutes: z.number().int().nonnegative().max(1440).optional(),
+  awakeMinutes: z.number().int().nonnegative().max(1440).optional(),
   deepMinutes: z.number().int().nonnegative().max(1440).nullable().optional(),
   remMinutes: z.number().int().nonnegative().max(1440).nullable().optional(),
-  source: z.string().min(1).max(100).default('manual'),
+  source: z.string().min(1).max(64).default('manual'),
 });
 export type SleepLogInput = z.infer<typeof SleepLogInputSchema>;
 
@@ -186,11 +186,12 @@ export const BodyMetricSchema = z.object({
 export type BodyMetric = z.infer<typeof BodyMetricSchema>;
 
 export const WeightLogInputSchema = z.object({
-  idempotencyKey: z.string().min(8).max(200).optional(),
-  deviceId: z.string().min(1).max(100).default('manual'),
-  weightKg: z.number().finite().positive().max(500),
-  measuredAt: z.string().min(1).max(64),
-  source: z.string().min(1).max(100).default('manual'),
+  deviceId: z.string().min(1).max(128).default('manual'),
+  externalId: z.string().min(1).max(200).optional(),
+  weightKg: z.number().finite().min(20).max(400),
+  unit: z.literal('kg').default('kg'),
+  measuredAt: z.string().min(1).max(64).optional(),
+  source: z.string().min(1).max(64).default('manual'),
 });
 export type WeightLogInput = z.infer<typeof WeightLogInputSchema>;
 
@@ -210,7 +211,18 @@ export const TodaySummarySchema = z.object({
   openTaskCount: z.number().int().nonnegative(),
   paraItems: z.array(ParaItemSchema),
   staleParaCount: z.number().int().nonnegative(),
-  health: HealthSummarySchema,
+  // Server returns `null` when the token lacks `read:health`.
+  // Transform keeps `TodaySummary['health']` non-null until `apps/web` adds optional chaining in TodayView.svelte.
+  health: HealthSummarySchema.nullable().transform(
+    (value): HealthSummary =>
+      value ?? {
+        targetSleepMinutes: 480,
+        latestSleep: null,
+        sleepNights: [],
+        latestWeight: null,
+        weightHistory: [],
+      },
+  ),
 });
 export type TodaySummary = z.infer<typeof TodaySummarySchema>;
 
@@ -235,17 +247,13 @@ export type TokenScope = z.infer<typeof TokenScopeSchema>;
  * MCP tool handlers exposed by `crates/server/src/features/mcp/`.
  */
 export const MCP_TOOL_NAMES = [
-  'today_summary',
   'para_list',
   'para_upsert',
-  'para_stale_review',
   'calendar_list',
   'task_list',
+  'today_summary',
   'task_create',
   'task_update',
-  'task_upsert',
-  'plan_block_upsert',
   'health_sleep_log',
   'health_weight_log',
-  'sync_google_now',
 ] as const;
