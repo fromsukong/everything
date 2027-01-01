@@ -1,0 +1,16 @@
+[package]
+name = "everything-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "everythingd"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+everything-client = { path = "../client" }
+serde_json.workspace = true

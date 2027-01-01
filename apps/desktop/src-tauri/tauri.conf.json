@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "everything",
+  "version": "0.1.0",
+  "identifier": "com.fromsukong.everything",
+  "build": {
+    "beforeDevCommand": "bun run --cwd ../../web dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "bun run --cwd ../../web build",
+    "frontendDist": "../../web/build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "everything",
+        "width": 1160,
+        "height": 760,
+        "minWidth": 820,
+        "minHeight": 560
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://*.ts.net; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+    }
+  }
+}

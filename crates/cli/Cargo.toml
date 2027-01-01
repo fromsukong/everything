@@ -1,0 +1,17 @@
+[package]
+name = "everything-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ev"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+everything-client = { path = "../client" }
+serde_json.workspace = true

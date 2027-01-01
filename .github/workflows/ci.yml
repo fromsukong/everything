@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-and-arch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Privacy and secret scan
+        run: bash scripts/check-privacy.sh all
+      - run: cargo fmt --check
+      - run: bash scripts/check-arch.sh
+      # Uses `default-members` — skips Tauri so headless CI stays fast.
+      # Committed Quint MBT traces replay inside `cargo test` (`ingest_conformance.rs`).
+      - run: cargo test
+      - run: cargo clippy --all-targets -- -D warnings
+
+  web-and-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run build
+
+  # Optional on-demand Quint verification (PR CI already replays committed ITF traces in `cargo test`).
+  spec-check:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bunx --yes @informalsystems/quint typecheck specs/ingest_queue.qnt
+      - run: bunx --yes @informalsystems/quint run specs/ingest_queue.qnt --invariants noDuplicates logMatchesSet --max-samples=10000 --max-steps=20 --verbosity=1

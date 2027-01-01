@@ -1,0 +1,24 @@
+{
+  "name": "everything",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "workspaces": [
+    "packages/*",
+    "apps/web"
+  ],
+  "scripts": {
+    "typecheck": "bun run --filter '@everything/api-contract' typecheck && bun run --filter '@everything/web' typecheck",
+    "test": "bun test packages/api-contract",
+    "build": "bun run --filter '@everything/web' build",
+    "dev:web": "bun run --filter '@everything/web' dev",
+    "arch:check": "bash scripts/check-arch.sh",
+    "privacy:check": "bash scripts/check-privacy.sh",
+    "spec:check": "PATH=\"$HOME/.bun/bin:$PATH\" quint typecheck specs/ingest_queue.qnt && PATH=\"$HOME/.bun/bin:$PATH\" quint run specs/ingest_queue.qnt --invariants noDuplicates logMatchesSet --max-samples=10000 --max-steps=20 --verbosity=1",
+    "spec:gen": "PATH=\"$HOME/.bun/bin:$PATH\" quint run specs/ingest_queue.qnt --invariants noDuplicates logMatchesSet --n-traces=10 --max-steps=20 --seed=42 --max-samples=10000 --mbt --out-itf=specs/traces/ingest_queue_{seq}.itf.json --verbosity=1",
+    "check": "bun run arch:check && bun run privacy:check && bun run typecheck && bun run test && bun run build && cargo test && cargo clippy --all-targets -- -D warnings"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}

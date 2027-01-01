@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Everything encrypted SQLite backup nightly
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Bangkok
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,58 @@
+[Unit]
+Description=Everything personal life OS API server (Tailscale-only loopback)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=everything
+Group=everything
+
+# Bind loopback only and expose exclusively via `tailscale serve`.
+# Never bind 0.0.0.0 or a public/bridge interface (protects from co-located Docker containers).
+ExecStart=/usr/local/bin/everything-server
+Environment=EVERYTHING_BIND=127.0.0.1:8788
+Environment=EVERYTHING_DB_PATH=/var/lib/everything/everything.db
+
+# Provision encrypted secrets with `systemd-creds encrypt`, never plaintext .env files.
+# Export runtime vars (e.g. PARA_DRIVE_ROOT_ID, EVERYTHING_ALLOWED_ORIGINS) from
+# $CREDENTIALS_DIRECTORY/env via a small wrapper script or drop-in ExecStart.
+LoadCredentialEncrypted=env:/etc/credstore.encrypted/everything-server.env
+
+StateDirectory=everything
+StateDirectoryMode=0700
+UMask=0077
+
+# Resource limits & OOM preference
+MemoryMax=512M
+OOMScoreAdjust=-500
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+MemoryDenyWriteExecute=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

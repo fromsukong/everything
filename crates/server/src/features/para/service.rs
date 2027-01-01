@@ -1,0 +1,119 @@
+use crate::error::AppError;
+use crate::features::para::repo;
+use crate::state::AppState;
+use chrono::Utc;
+use everything_domain::{ParaItem, ParaStatus, ParaType};
+use uuid::Uuid;
+
+#[derive(Debug)]
+pub struct UpsertParaInput {
+    pub id: Option<String>,
+    pub slug: String,
+    pub title: String,
+    pub r#type: ParaType,
+    pub status: ParaStatus,
+    pub parent_id: Option<String>,
+    pub role: Option<String>,
+    pub drive_folder_id: Option<String>,
+    pub github_repos: Vec<String>,
+    pub obsidian_path: Option<String>,
+    pub review_cadence_days: i64,
+    pub last_activity_at: Option<String>,
+}
+
+pub async fn list_items(state: &AppState, limit: i64) -> Result<Vec<ParaItem>, AppError> {
+    let clamped = limit.clamp(1, 250);
+    state.read(move |conn| repo::list(conn, clamped)).await
+}
+
+pub async fn upsert_item(
+    state: &AppState,
+    input: UpsertParaInput,
+) -> Result<(ParaItem, bool), AppError> {
+    let slug = input.slug.trim().to_string();
+    if slug.is_empty()
+        || slug.len() > 120
+        || !slug
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(AppError::BadRequest(
+            "slug must be 1..=120 ASCII alphanumeric, '-', or '_' characters".to_string(),
+        ));
+    }
+    let title = input.title.trim().to_string();
+    let title_len = title.chars().count();
+    if title_len == 0 || title_len > 200 {
+        return Err(AppError::BadRequest(
+            "title must be 1..=200 characters".to_string(),
+        ));
+    }
+    if !(1..=3650).contains(&input.review_cadence_days) {
+        return Err(AppError::BadRequest(
+            "reviewCadenceDays must be between 1 and 3650".to_string(),
+        ));
+    }
+    let id = match input.id {
+        Some(raw) => {
+            let trimmed = raw.trim().to_string();
+            if trimmed.is_empty() || trimmed.len() > 128 {
+                return Err(AppError::BadRequest("invalid para item id".to_string()));
+            }
+            trimmed
+        }
+        None => Uuid::new_v4().to_string(),
+    };
+    let now_iso = Utc::now().to_rfc3339();
+    let item = ParaItem {
+        id,
+        slug,
+        title,
+        r#type: input.r#type,
+        original_type: None,
+        status: input.status,
+        parent_id: input.parent_id,
+        role: input.role,
+        drive_folder_id: input.drive_folder_id,
+        github_repos: input.github_repos,
+        obsidian_path: input.obsidian_path,
+        review_cadence_days: input.review_cadence_days,
+        last_activity_at: input.last_activity_at,
+        last_reviewed_at: None,
+        created_at: Some(now_iso.clone()),
+        updated_at: now_iso.clone(),
+    };
+    state
+        .write(move |conn| repo::upsert(conn, &item, &now_iso))
+        .await
+}
+
+pub async fn archive_item(state: &AppState, id: &str) -> Result<(), AppError> {
+    let id = id.to_string();
+    let now_iso = Utc::now().to_rfc3339();
+    let changed = state
+        .write({
+            let id = id.clone();
+            move |conn| repo::archive(conn, &id, &now_iso)
+        })
+        .await?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!("para item {id}")));
+    }
+    Ok(())
+}
+
+pub async fn review_item(state: &AppState, id: &str) -> Result<String, AppError> {
+    let id = id.to_string();
+    let now_iso = Utc::now().to_rfc3339();
+    let changed = state
+        .write({
+            let id = id.clone();
+            let now_iso = now_iso.clone();
+            move |conn| repo::mark_reviewed(conn, &id, &now_iso)
+        })
+        .await?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!("para item {id}")));
+    }
+    Ok(now_iso)
+}
