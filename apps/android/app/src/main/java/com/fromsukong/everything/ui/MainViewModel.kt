@@ -8,6 +8,7 @@ import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.EverythingDatabase
 import com.fromsukong.everything.data.EverythingJson
 import com.fromsukong.everything.data.ParaListResponse
+import com.fromsukong.everything.data.SERVER_URL_POLICY_MESSAGE
 import com.fromsukong.everything.data.ServerConfigStore
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TasksListResponse
@@ -72,6 +73,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dao.observePendingCount().collect { count -> _uiState.update { it.copy(pendingOutboxCount = count) } }
         }
         viewModelScope.launch {
+            dao.observeDeadCount().collect { count -> _uiState.update { it.copy(deadOutboxCount = count) } }
+        }
+        viewModelScope.launch {
             dao.observeSnapshot(EverythingDatabase.SNAPSHOT_TODAY_KEY).collect { snapshot ->
                 val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<TodayResponse>(it.payloadJson) }.getOrNull() }
                 _uiState.update { s -> s.copy(today = decoded, paraItems = s.paraItems.ifEmpty { decoded?.paraItems.orEmpty() }, snapshotFetchedAtMs = snapshot?.fetchedAtMs) }
@@ -100,8 +104,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshHealthStatus() {
         viewModelScope.launch {
             val availability = healthReader.availability()
-            val granted = availability == HealthAvailability.AVAILABLE && healthReader.hasAllPermissions()
-            _uiState.update { it.copy(healthAvailability = availability, healthPermissionsGranted = granted) }
+            if (availability != HealthAvailability.AVAILABLE) {
+                _uiState.update {
+                    it.copy(
+                        healthAvailability = availability,
+                        healthPermissionsGranted = false,
+                        healthPermissionState = com.fromsukong.everything.health.HealthPermissionState(),
+                        requestableHealthPermissions = HealthConnectReader.REQUIRED_PERMISSIONS,
+                    )
+                }
+                return@launch
+            }
+            val permResult = healthReader.permissionState()
+            val permState = permResult.getOrNull() ?: com.fromsukong.everything.health.HealthPermissionState()
+            val permError = permResult.exceptionOrNull()?.let {
+                "Health Connect permission check failed: ${it.message ?: it::class.java.simpleName}"
+            }
+            _uiState.update {
+                it.copy(
+                    healthAvailability = availability,
+                    healthPermissionsGranted = permState.allGranted,
+                    healthPermissionState = permState,
+                    requestableHealthPermissions = healthReader.requestablePermissions(),
+                    lastHealthError = permError ?: it.lastHealthError,
+                )
+            }
         }
     }
 
@@ -165,7 +192,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun testConnection(rawBaseUrl: String) {
         val cleaned = normalizeBaseUrl(rawBaseUrl)
         if (!isAllowedServerUrl(cleaned)) {
-            _uiState.update { it.copy(connectionTestStatus = "Use https:// (or http:// only for localhost / 100.64.0.0/10).") }
+            _uiState.update { it.copy(connectionTestStatus = SERVER_URL_POLICY_MESSAGE) }
             return
         }
         viewModelScope.launch {
@@ -181,10 +208,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveSettings(rawBaseUrl: String, rawToken: String, rawDeviceId: String): String? {
         val cleanedUrl = normalizeBaseUrl(rawBaseUrl)
         val cleanedToken = rawToken.trim()
-        if (!isAllowedServerUrl(cleanedUrl)) return "Use https:// (or http:// only for localhost / Tailscale 100.64.0.0/10)."
+        if (!isAllowedServerUrl(cleanedUrl)) return SERVER_URL_POLICY_MESSAGE
         if (cleanedToken.isEmpty()) return "Scoped bearer token is required."
         configStore.save(cleanedUrl, cleanedToken, rawDeviceId)
-        _uiState.update { it.copy(config = configStore.load(), showSettingsScreen = false, lastSyncError = null, connectionTestStatus = null) }
+        _uiState.update {
+            it.copy(
+                config = configStore.load(),
+                showSettingsScreen = false,
+                authError = false,
+                lastSyncError = null,
+                connectionTestStatus = null,
+            )
+        }
         SyncWorker.schedulePeriodic(appContext)
         syncNow()
         return null
@@ -192,7 +227,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearCredentials() {
         configStore.clearCredentials()
-        _uiState.update { it.copy(config = configStore.load(), showSettingsScreen = false, lastSyncError = null) }
+        _uiState.update { it.copy(config = configStore.load(), showSettingsScreen = false, authError = false, lastSyncError = null) }
     }
 
     fun syncNow() {
@@ -201,15 +236,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             val outcome = SyncWorker.syncNow(appContext, api)
-            withContext(Dispatchers.IO) { refreshSecondarySnapshots(api, dao, config) }
+            if (!outcome.authFailed && !outcome.shouldRetry) {
+                withContext(Dispatchers.IO) { refreshSecondarySnapshots(api, dao, config) }
+            }
             _uiState.update { s ->
                 s.copy(
                     isSyncing = false,
+                    authError = outcome.authFailed,
                     lastSyncError = outcome.errorMessage,
+                    lastHealthError = outcome.healthError,
                     nowInstant = Instant.now(),
-                    optimisticallyCompletedIds = if (outcome.refreshedToday) emptySet() else s.optimisticallyCompletedIds,
+                    optimisticallyCompletedIds = if (outcome.refreshedToday && s.pendingUndo == null) {
+                        emptySet()
+                    } else {
+                        s.optimisticallyCompletedIds
+                    },
                 )
             }
+        }
+    }
+
+    fun retryDeadSyncItems() {
+        viewModelScope.launch {
+            dao.retryDead()
+            _uiState.update { it.copy(lastSyncError = null, authError = false) }
+            syncNow()
+        }
+    }
+
+    fun discardDeadSyncItems() {
+        viewModelScope.launch {
+            dao.discardDead()
         }
     }
 
@@ -226,34 +283,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun requestCompleteTask(task: TaskDto) {
-        _uiState.value.pendingUndo?.let { prev -> commitComplete(prev.task) }
+        val prev = _uiState.value.pendingUndo
+        val key = "task:complete:${task.id}"
         val token = undoSeq.incrementAndGet()
-        _uiState.update { it.copy(optimisticallyCompletedIds = it.optimisticallyCompletedIds + task.id, pendingUndo = PendingTaskUndo(task, token)) }
+        _uiState.update {
+            it.copy(
+                optimisticallyCompletedIds = it.optimisticallyCompletedIds + task.id,
+                pendingUndo = PendingTaskUndo(task = task, token = token, idempotencyKey = key),
+            )
+        }
+        viewModelScope.launch {
+            if (prev != null) {
+                dao.markReadyNow(prev.idempotencyKey)
+            }
+            val nowMs = System.currentTimeMillis()
+            enqueueCompleteTask(
+                dao = dao,
+                context = appContext,
+                isConfigured = _uiState.value.config.isConfigured,
+                task = task,
+                notBeforeMs = nowMs + COMPLETE_UNDO_DELAY_MS,
+                nowMs = nowMs,
+            )
+            if (prev != null) {
+                syncNow()
+            }
+        }
     }
 
     fun undoCompleteTask(token: Long) {
         val pending = _uiState.value.pendingUndo ?: return
         if (pending.token != token) return
         _uiState.update { it.copy(optimisticallyCompletedIds = it.optimisticallyCompletedIds - pending.task.id, pendingUndo = null) }
+        viewModelScope.launch {
+            dao.deleteByIdempotencyKey(pending.idempotencyKey)
+        }
     }
 
     fun commitUndoComplete(token: Long) {
         val pending = _uiState.value.pendingUndo ?: return
         if (pending.token != token) return
         _uiState.update { it.copy(pendingUndo = null) }
-        commitComplete(pending.task)
+        viewModelScope.launch {
+            dao.markReadyNow(pending.idempotencyKey)
+            syncNow()
+        }
     }
 
     fun flushPendingCompletions() {
         val pending = _uiState.value.pendingUndo ?: return
         _uiState.update { it.copy(pendingUndo = null) }
-        commitComplete(pending.task)
-    }
-
-    private fun commitComplete(task: TaskDto) {
         viewModelScope.launch {
-            enqueueCompleteTask(dao, appContext, _uiState.value.config.isConfigured, task)
-            syncNow()
+            dao.markReadyNow(pending.idempotencyKey)
+            if (_uiState.value.config.isConfigured) {
+                SyncWorker.enqueueOneTime(appContext)
+            }
         }
     }
 

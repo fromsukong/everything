@@ -80,6 +80,16 @@ fun BodyScreen(
             onOpenSpaces = onOpenSpaces,
         )
 
+        if (!state.lastHealthError.isNullOrBlank()) {
+            Text(
+                text = state.lastHealthError,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.warn,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            HairlineDivider()
+        }
+
         if (state.healthAvailability != HealthAvailability.UNAVAILABLE && !state.healthPermissionsGranted) {
             Row(
                 modifier = Modifier

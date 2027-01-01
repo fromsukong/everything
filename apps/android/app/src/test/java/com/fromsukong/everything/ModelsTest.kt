@@ -1,6 +1,5 @@
 package com.fromsukong.everything
 
-import com.fromsukong.everything.data.CompleteTaskRequest
 import com.fromsukong.everything.data.CreateTaskRequest
 import com.fromsukong.everything.data.EverythingJson
 import com.fromsukong.everything.data.HealthResponse
@@ -109,33 +108,39 @@ class ModelsTest {
 
     @Test
     fun encodesWriteRequestsWithExpectedContractFields() {
-        val createJson = EverythingJson.encodeToString(CreateTaskRequest(title = "Buy coffee"))
+        val createJson = EverythingJson.encodeToString(
+            CreateTaskRequest(id = "00000000-0000-0000-0000-000000000001", title = "Buy coffee"),
+        )
+        assertTrue(createJson.contains(""""id":"00000000-0000-0000-0000-000000000001""""))
         assertTrue(createJson.contains(""""title":"Buy coffee""""))
         assertTrue(createJson.contains(""""priority":3"""))
         assertTrue(createJson.contains(""""status":"inbox""""))
 
-        val completeJson = EverythingJson.encodeToString(CompleteTaskRequest(expectedRev = 7))
-        assertEquals("""{"expectedRev":7}""", completeJson)
-
         val sleepJson = EverythingJson.encodeToString(
             SleepLogRequest(
                 deviceId = "android-test",
+                externalId = "sleep-rec-1",
                 startIso = "2026-12-31T16:30:00Z",
                 endIso = "2027-01-01T00:00:00Z",
+                awakeMinutes = 18,
                 deepMinutes = 80,
                 remMinutes = 95,
             ),
         )
+        assertTrue(sleepJson.contains(""""externalId":"sleep-rec-1""""))
+        assertTrue(sleepJson.contains(""""awakeMinutes":18"""))
         assertTrue(sleepJson.contains(""""source":"health_connect""""))
         assertTrue(sleepJson.contains(""""deepMinutes":80"""))
 
         val weightJson = EverythingJson.encodeToString(
             WeightLogRequest(
                 deviceId = "android-test",
+                externalId = "weight-rec-1",
                 valueNum = 72.1,
                 measuredAt = "2027-01-01T01:00:00Z",
             ),
         )
+        assertTrue(weightJson.contains(""""externalId":"weight-rec-1""""))
         assertTrue(weightJson.contains(""""unit":"kg""""))
         assertTrue(weightJson.contains(""""source":"health_connect""""))
     }
@@ -164,18 +169,25 @@ class ModelsTest {
 
     @Test
     fun enforcesAllowedServerUrls() {
-        assertTrue(isAllowedServerUrl("https://node.tailnet.ts.net"))
-        assertTrue(isAllowedServerUrl("http://localhost:8788"))
-        assertTrue(isAllowedServerUrl("http://127.0.0.1:8788"))
-        assertTrue(isAllowedServerUrl("http://[::1]:8788"))
-        assertTrue(isAllowedServerUrl("http://100.64.0.10:8788"))
-        assertTrue(isAllowedServerUrl("http://100.127.255.254:8788"))
+        // HTTPS allowed everywhere in both debug and release builds.
+        assertTrue(isAllowedServerUrl("https://node.tailnet.ts.net", allowDebugLoopbackHttp = false))
+        assertTrue(isAllowedServerUrl("https://node.tailnet.ts.net", allowDebugLoopbackHttp = true))
 
-        assertFalse(isAllowedServerUrl("http://example.com:8788"))
-        assertFalse(isAllowedServerUrl("http://100.63.0.1:8788"))
-        assertFalse(isAllowedServerUrl("http://100.128.0.1:8788"))
-        assertFalse(isAllowedServerUrl("ftp://node.tailnet.ts.net"))
-        assertFalse(isAllowedServerUrl(""))
+        // Plain HTTP loopback allowed ONLY in debug builds, matching network_security_config.xml.
+        assertTrue(isAllowedServerUrl("http://localhost:8788", allowDebugLoopbackHttp = true))
+        assertTrue(isAllowedServerUrl("http://127.0.0.1:8788", allowDebugLoopbackHttp = true))
+        assertFalse(isAllowedServerUrl("http://localhost:8788", allowDebugLoopbackHttp = false))
+        assertFalse(isAllowedServerUrl("http://127.0.0.1:8788", allowDebugLoopbackHttp = false))
+
+        // Everything else over plain HTTP is rejected in both debug and release builds.
+        assertFalse(isAllowedServerUrl("http://[::1]:8788", allowDebugLoopbackHttp = true))
+        assertFalse(isAllowedServerUrl("http://100.64.0.10:8788", allowDebugLoopbackHttp = true))
+        assertFalse(isAllowedServerUrl("http://100.127.255.254:8788", allowDebugLoopbackHttp = true))
+        assertFalse(isAllowedServerUrl("http://example.com:8788", allowDebugLoopbackHttp = true))
+        assertFalse(isAllowedServerUrl("http://100.63.0.1:8788", allowDebugLoopbackHttp = false))
+        assertFalse(isAllowedServerUrl("http://100.128.0.1:8788", allowDebugLoopbackHttp = false))
+        assertFalse(isAllowedServerUrl("ftp://node.tailnet.ts.net", allowDebugLoopbackHttp = true))
+        assertFalse(isAllowedServerUrl("", allowDebugLoopbackHttp = true))
     }
 
     @Test

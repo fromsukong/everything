@@ -47,6 +47,8 @@ fun SettingsScreen(
     onRequestCalendarPermission: () -> Unit,
     onRequestHealthPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
+    onRetryFailedSync: () -> Unit = {},
+    onDiscardFailedSync: () -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     var baseUrl by remember(state.config.baseUrl) { mutableStateOf(state.config.baseUrl) }
@@ -93,10 +95,31 @@ fun SettingsScreen(
 
         HealthConnectSettingsSection(
             availability = state.healthAvailability,
-            permissionsGranted = state.healthPermissionsGranted,
+            permissionState = state.healthPermissionState,
+            lastError = state.lastHealthError,
             onRequestPermissions = onRequestHealthPermissions,
             onOpenHealthSettings = onOpenHealthSettings,
         )
+
+        if (state.deadOutboxCount > 0 || state.authError) {
+            SectionHeader(title = "SYNC")
+            if (state.authError && !state.lastSyncError.isNullOrBlank()) {
+                Text(
+                    text = state.lastSyncError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.warn,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                )
+                HairlineDivider()
+            }
+            if (state.deadOutboxCount > 0) {
+                FailedSyncNoticeRow(
+                    deadCount = state.deadOutboxCount,
+                    onRetry = onRetryFailedSync,
+                    onDiscard = onDiscardFailedSync,
+                )
+            }
+        }
 
         SectionHeader(title = "SERVER")
         Column(

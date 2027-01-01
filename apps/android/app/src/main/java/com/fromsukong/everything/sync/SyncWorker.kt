@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.fromsukong.everything.data.CompleteTaskOutboxPayload
 import com.fromsukong.everything.data.CreateTaskRequest
+import com.fromsukong.everything.data.DeleteHealthOutboxPayload
 import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.EverythingDatabase
 import com.fromsukong.everything.data.EverythingJson
@@ -25,17 +26,22 @@ import com.fromsukong.everything.data.ServerConfigStore
 import com.fromsukong.everything.data.SleepLogRequest
 import com.fromsukong.everything.data.SnapshotEntity
 import com.fromsukong.everything.data.WeightLogRequest
+import com.fromsukong.everything.data.runCatchingNonCancellation
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 
 data class SyncOutcome(
     val flushedCount: Int = 0,
     val shouldRetry: Boolean = false,
+    val authFailed: Boolean = false,
     val errorMessage: String? = null,
+    val healthError: String? = null,
     val refreshedToday: Boolean = false,
 )
 
@@ -45,13 +51,18 @@ class SyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val outcome = syncNow(applicationContext)
-        return if (outcome.shouldRetry) Result.retry() else Result.success()
+        return try {
+            val outcome = syncNow(applicationContext)
+            if (outcome.shouldRetry) Result.retry() else Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        }
     }
 
     companion object {
-        private const val PERIODIC_WORK_NAME = "everything_periodic_sync"
-        private const val ONE_TIME_WORK_NAME = "everything_one_time_sync"
+        const val PERIODIC_WORK_NAME = "everything_periodic_sync"
+        const val ONE_TIME_WORK_NAME = "everything_one_time_sync"
+        const val DELAYED_COMPLETE_WORK_NAME = "everything_delayed_complete_sync"
         private const val PERIODIC_INTERVAL_MINUTES = 30L
         private const val BACKOFF_DELAY_SECONDS = 30L
         private const val MAX_BATCH_SIZE = 50
@@ -92,79 +103,138 @@ class SyncWorker(
                     TimeUnit.SECONDS,
                 )
                 .build()
+            // Never cancel an in-flight sync run; append a follow-up run so new rows still flush.
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
                 ONE_TIME_WORK_NAME,
-                ExistingWorkPolicy.REPLACE,
+                ExistingWorkPolicy.APPEND_OR_REPLACE,
+                request,
+            )
+        }
+
+        fun enqueueDelayedComplete(context: Context, delayMs: Long) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(constraints)
+                .setInitialDelay(delayMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL,
+                    BACKOFF_DELAY_SECONDS,
+                    TimeUnit.SECONDS,
+                )
+                .build()
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                DELAYED_COMPLETE_WORK_NAME,
+                ExistingWorkPolicy.APPEND_OR_REPLACE,
                 request,
             )
         }
 
         /**
          * Pulls incremental Health Connect data into the Room outbox, flushes queued writes
-         * to `everything-server`, and refreshes the read-only `/v1/today` snapshot.
+         * to `everything-server` in order, and refreshes the read-only `/v1/today` snapshot.
          */
         suspend fun syncNow(
             context: Context,
             api: EverythingApi = EverythingApi(),
+            dao: OutboxDao = EverythingDatabase.getInstance(context.applicationContext).outboxDao(),
+            configStore: ServerConfigStore = ServerConfigStore(context.applicationContext),
+            healthReader: HealthConnectReader = HealthConnectReader(context.applicationContext),
+            nowMs: Long = System.currentTimeMillis(),
         ): SyncOutcome = syncMutex.withLock {
-            val appContext = context.applicationContext
-            val configStore = ServerConfigStore(appContext)
             val config = configStore.load()
             if (!config.isConfigured) {
-                return SyncOutcome(errorMessage = null)
+                return SyncOutcome()
             }
 
-            val dao = EverythingDatabase.getInstance(appContext).outboxDao()
-            ingestHealthConnect(appContext, configStore, dao, config)
+            val healthError = ingestHealthConnect(healthReader, configStore, dao, config, nowMs)
+            val flush = flushOutbox(dao, api, config, nowMs)
 
-            val (flushedCount, shouldRetry, flushError) = flushOutbox(dao, api, config)
+            if (flush.authFailed) {
+                return SyncOutcome(
+                    flushedCount = flush.flushed,
+                    shouldRetry = false,
+                    authFailed = true,
+                    errorMessage = flush.lastError,
+                    healthError = healthError,
+                    refreshedToday = false,
+                )
+            }
+
+            if (flush.shouldRetry) {
+                return SyncOutcome(
+                    flushedCount = flush.flushed,
+                    shouldRetry = true,
+                    authFailed = false,
+                    errorMessage = flush.lastError,
+                    healthError = healthError,
+                    refreshedToday = false,
+                )
+            }
+
             val todayResult = api.fetchToday(config)
-            val refreshedToday = todayResult.isSuccess
-            var errorMessage = flushError
-            var retryNeeded = shouldRetry
+            var refreshedToday = false
+            var authFailed = false
+            var retryNeeded = false
+            var errorMessage = flush.lastError
 
             todayResult.onSuccess { today ->
+                refreshedToday = true
                 val encoded = EverythingJson.encodeToString(today)
                 dao.upsertSnapshot(
                     SnapshotEntity(
                         key = EverythingDatabase.SNAPSHOT_TODAY_KEY,
                         payloadJson = encoded,
-                        fetchedAtMs = System.currentTimeMillis(),
+                        fetchedAtMs = nowMs,
                     ),
                 )
             }.onFailure { err ->
-                retryNeeded = true
-                if (errorMessage == null) {
-                    errorMessage = err.message ?: "Unable to reach server"
+                if (err is HttpStatusException && err.isAuthError) {
+                    authFailed = true
+                    errorMessage = authErrorMessage(err.code)
+                } else {
+                    retryNeeded = true
+                    if (errorMessage == null) {
+                        errorMessage = err.message ?: "Unable to reach server"
+                    }
                 }
             }
 
             SyncOutcome(
-                flushedCount = flushedCount,
+                flushedCount = flush.flushed,
                 shouldRetry = retryNeeded,
+                authFailed = authFailed,
                 errorMessage = errorMessage,
+                healthError = healthError,
                 refreshedToday = refreshedToday,
             )
         }
 
         private suspend fun ingestHealthConnect(
-            context: Context,
+            reader: HealthConnectReader,
             configStore: ServerConfigStore,
             dao: OutboxDao,
             config: ServerConfig,
-        ) {
-            val reader = HealthConnectReader(context)
-            if (reader.availability() != HealthAvailability.AVAILABLE) return
-            if (!reader.hasAllPermissions()) return
+            nowMs: Long,
+        ): String? {
+            if (reader.availability() != HealthAvailability.AVAILABLE) return null
+            val perms = reader.permissionState().getOrElse { err ->
+                return "Health Connect permission check failed: ${err.message ?: err::class.java.simpleName}"
+            }
+            if (!perms.anyGranted) return null
 
             val batch = reader.readIncremental(
                 deviceId = config.deviceId,
-                existingToken = configStore.getHealthChangesToken(),
-            ).getOrNull() ?: return
+                existingSleepToken = configStore.getHealthSleepChangesToken(),
+                existingWeightToken = configStore.getHealthWeightChangesToken(),
+            ).getOrElse { err ->
+                return "Health Connect read failed: ${err.message ?: err::class.java.simpleName}"
+            }
 
-            val nowMs = System.currentTimeMillis()
             batch.sleepItems.forEach { item ->
-                dao.insertIgnore(
+                dao.deleteByIdempotencyKey(HealthConnectReader.deleteSleepIdempotencyKey(item.externalId))
+                dao.upsertByIdempotencyKey(
                     OutboxEntity(
                         idempotencyKey = item.idempotencyKey,
                         kind = OutboxKind.SLEEP_LOG,
@@ -173,8 +243,27 @@ class SyncWorker(
                     ),
                 )
             }
+            batch.deletedSleepIds.forEach { externalId ->
+                dao.deleteByIdempotencyKey(HealthConnectReader.sleepIdempotencyKey(externalId))
+                dao.upsertByIdempotencyKey(
+                    OutboxEntity(
+                        idempotencyKey = HealthConnectReader.deleteSleepIdempotencyKey(externalId),
+                        kind = OutboxKind.DELETE_HEALTH,
+                        payloadJson = EverythingJson.encodeToString(
+                            DeleteHealthOutboxPayload(
+                                externalId = externalId,
+                                deleteSleep = true,
+                                deleteWeight = false,
+                            ),
+                        ),
+                        createdAtMs = nowMs,
+                    ),
+                )
+            }
+
             batch.weightItems.forEach { item ->
-                dao.insertIgnore(
+                dao.deleteByIdempotencyKey(HealthConnectReader.deleteWeightIdempotencyKey(item.externalId))
+                dao.upsertByIdempotencyKey(
                     OutboxEntity(
                         idempotencyKey = item.idempotencyKey,
                         kind = OutboxKind.WEIGHT_LOG,
@@ -183,20 +272,51 @@ class SyncWorker(
                     ),
                 )
             }
-            // Advance the changes token only after items are durably queued in Room.
-            if (!batch.nextChangesToken.isNullOrBlank()) {
-                configStore.setHealthChangesToken(batch.nextChangesToken)
+            batch.deletedWeightIds.forEach { externalId ->
+                dao.deleteByIdempotencyKey(HealthConnectReader.weightIdempotencyKey(externalId))
+                dao.upsertByIdempotencyKey(
+                    OutboxEntity(
+                        idempotencyKey = HealthConnectReader.deleteWeightIdempotencyKey(externalId),
+                        kind = OutboxKind.DELETE_HEALTH,
+                        payloadJson = EverythingJson.encodeToString(
+                            DeleteHealthOutboxPayload(
+                                externalId = externalId,
+                                deleteSleep = false,
+                                deleteWeight = true,
+                            ),
+                        ),
+                        createdAtMs = nowMs,
+                    ),
+                )
             }
+
+            // Advance each changes token independently, only after its items are durably queued.
+            if (batch.sleepError == null && !batch.nextSleepChangesToken.isNullOrBlank()) {
+                configStore.setHealthSleepChangesToken(batch.nextSleepChangesToken)
+            }
+            if (batch.weightError == null && !batch.nextWeightChangesToken.isNullOrBlank()) {
+                configStore.setHealthWeightChangesToken(batch.nextWeightChangesToken)
+            }
+            return batch.combinedError
         }
+
+        private data class FlushResult(
+            val flushed: Int,
+            val shouldRetry: Boolean,
+            val authFailed: Boolean,
+            val lastError: String?,
+        )
 
         private suspend fun flushOutbox(
             dao: OutboxDao,
             api: EverythingApi,
             config: ServerConfig,
-        ): Triple<Int, Boolean, String?> {
-            val pending = dao.listPending(MAX_BATCH_SIZE)
+            nowMs: Long,
+        ): FlushResult {
+            val pending = dao.listPending(nowMs = nowMs, limit = MAX_BATCH_SIZE)
             var flushed = 0
             var shouldRetry = false
+            var authFailed = false
             var lastError: String? = null
 
             for (entry in pending) {
@@ -205,57 +325,93 @@ class SyncWorker(
                     dao.deleteById(entry.id)
                     flushed += 1
                 }.onFailure { err ->
-                    if (entry.kind == OutboxKind.COMPLETE_TASK && err is HttpStatusException && err.isConflict) {
-                        // Server is authoritative; drop stale complete and let /v1/today refresh state.
-                        dao.deleteById(entry.id)
-                    } else {
-                        val message = (err.message ?: err::class.java.simpleName).take(240)
-                        dao.recordFailure(entry.id, message)
-                        lastError = message
-                        if (err !is HttpStatusException || err.isRetryable) {
+                    when {
+                        entry.kind == OutboxKind.COMPLETE_TASK &&
+                            err is HttpStatusException &&
+                            (err.isNotFound || err.isConflict) -> {
+                            // Task was deleted or archived on server; drop silently.
+                            dao.deleteById(entry.id)
+                        }
+
+                        err is HttpStatusException && err.isAuthError -> {
+                            val message = authErrorMessage(err.code)
+                            dao.recordLastError(entry.id, message)
+                            authFailed = true
+                            lastError = message
+                            shouldRetry = false
+                        }
+
+                        (err is HttpStatusException && err.isPermanentClientError) ||
+                            err is SerializationException ||
+                            err is IllegalArgumentException -> {
+                            val message = (err.message ?: err::class.java.simpleName).take(240)
+                            dao.markDead(entry.id, message)
+                        }
+
+                        else -> {
+                            val message = (err.message ?: err::class.java.simpleName).take(240)
+                            dao.recordFailure(entry.id, message)
+                            lastError = message
                             shouldRetry = true
                         }
                     }
                 }
+                if (authFailed || shouldRetry) {
+                    // Preserve strict FIFO ordering on transient errors and stop immediately on auth errors.
+                    break
+                }
             }
-            return Triple(flushed, shouldRetry, lastError)
+            return FlushResult(flushed, shouldRetry, authFailed, lastError)
         }
 
         private suspend fun sendEntry(
             api: EverythingApi,
             config: ServerConfig,
             entry: OutboxEntity,
-        ): kotlin.Result<Unit> = when (entry.kind) {
-            OutboxKind.CREATE_TASK -> runCatching {
-                EverythingJson.decodeFromString<CreateTaskRequest>(entry.payloadJson)
-            }.mapCatching { payload ->
-                api.createTask(config, payload, entry.idempotencyKey).getOrThrow()
-            }.map { Unit }
+        ): kotlin.Result<Unit> = runCatchingNonCancellation {
+            when (entry.kind) {
+                OutboxKind.CREATE_TASK -> {
+                    val payload = EverythingJson.decodeFromString<CreateTaskRequest>(entry.payloadJson)
+                    api.createTask(config, payload, entry.idempotencyKey).getOrThrow()
+                }
 
-            OutboxKind.COMPLETE_TASK -> runCatching {
-                EverythingJson.decodeFromString<CompleteTaskOutboxPayload>(entry.payloadJson)
-            }.mapCatching { payload ->
-                api.completeTask(
-                    config = config,
-                    taskId = payload.taskId,
-                    expectedRev = payload.expectedRev,
-                    idempotencyKey = entry.idempotencyKey,
-                ).getOrThrow()
-            }.map { Unit }
+                OutboxKind.COMPLETE_TASK -> {
+                    val payload = EverythingJson.decodeFromString<CompleteTaskOutboxPayload>(entry.payloadJson)
+                    api.completeTask(
+                        config = config,
+                        taskId = payload.taskId,
+                        idempotencyKey = entry.idempotencyKey,
+                    ).getOrThrow()
+                }
 
-            OutboxKind.SLEEP_LOG -> runCatching {
-                EverythingJson.decodeFromString<SleepLogRequest>(entry.payloadJson)
-            }.mapCatching { payload ->
-                api.postSleep(config, payload, entry.idempotencyKey).getOrThrow()
+                OutboxKind.SLEEP_LOG -> {
+                    val payload = EverythingJson.decodeFromString<SleepLogRequest>(entry.payloadJson)
+                        .copy(deviceId = config.deviceId)
+                    api.postSleep(config, payload, entry.idempotencyKey).getOrThrow()
+                }
+
+                OutboxKind.WEIGHT_LOG -> {
+                    val payload = EverythingJson.decodeFromString<WeightLogRequest>(entry.payloadJson)
+                        .copy(deviceId = config.deviceId)
+                    api.postWeight(config, payload, entry.idempotencyKey).getOrThrow()
+                }
+
+                OutboxKind.DELETE_HEALTH -> {
+                    val payload = EverythingJson.decodeFromString<DeleteHealthOutboxPayload>(entry.payloadJson)
+                    if (payload.deleteSleep) {
+                        api.deleteSleep(config, config.deviceId, payload.externalId).getOrThrow()
+                    }
+                    if (payload.deleteWeight) {
+                        api.deleteWeight(config, config.deviceId, payload.externalId).getOrThrow()
+                    }
+                }
+
+                else -> throw IllegalArgumentException("Unknown outbox kind: ${entry.kind}")
             }
-
-            OutboxKind.WEIGHT_LOG -> runCatching {
-                EverythingJson.decodeFromString<WeightLogRequest>(entry.payloadJson)
-            }.mapCatching { payload ->
-                api.postWeight(config, payload, entry.idempotencyKey).getOrThrow()
-            }
-
-            else -> kotlin.Result.failure(IllegalArgumentException("Unknown outbox kind: ${entry.kind}"))
+            Unit
         }
+
+        private fun authErrorMessage(code: Int): String =
+            "Check your server token (HTTP $code)"
     }
 }

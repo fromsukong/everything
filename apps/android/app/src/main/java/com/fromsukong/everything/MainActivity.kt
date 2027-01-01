@@ -84,8 +84,10 @@ class MainActivity : ComponentActivity() {
                         onSaveServer = viewModel::saveSettings,
                         onClearCredentials = viewModel::clearCredentials,
                         onRequestHealthPermissions = {
-                            healthPermissionLauncher.launch(HealthConnectReader.REQUIRED_PERMISSIONS)
+                            healthPermissionLauncher.launch(viewModel.uiState.value.requestableHealthPermissions)
                         },
+                        onRetryFailedSync = viewModel::retryDeadSyncItems,
+                        onDiscardFailedSync = viewModel::discardDeadSyncItems,
                         onOpenHealthSettings = {
                             val settingsIntent = HealthConnectReader(this@MainActivity).settingsIntent()
                             runCatching { startActivity(settingsIntent) }

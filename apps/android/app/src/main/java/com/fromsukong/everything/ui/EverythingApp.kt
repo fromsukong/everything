@@ -60,6 +60,8 @@ data class EverythingAppActions(
     val onClearCredentials: () -> Unit = {},
     val onRequestHealthPermissions: () -> Unit = {},
     val onOpenHealthSettings: () -> Unit = {},
+    val onRetryFailedSync: () -> Unit = {},
+    val onDiscardFailedSync: () -> Unit = {},
     val onClearTransientMessage: () -> Unit = {},
 )
 
@@ -138,6 +140,8 @@ fun EverythingApp(
                 onRequestCalendarPermission = actions.onRequestCalendarPermission,
                 onRequestHealthPermissions = actions.onRequestHealthPermissions,
                 onOpenHealthSettings = actions.onOpenHealthSettings,
+                onRetryFailedSync = actions.onRetryFailedSync,
+                onDiscardFailedSync = actions.onDiscardFailedSync,
             )
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -192,6 +196,8 @@ private fun ActiveDestinationContent(
             onSelectTask = { actions.onSelectTask(it) },
             onRequestHealthPermissions = actions.onRequestHealthPermissions,
             onOpenHealthSettings = actions.onOpenHealthSettings,
+            onRetryFailedSync = actions.onRetryFailedSync,
+            onDiscardFailedSync = actions.onDiscardFailedSync,
         )
         AppDestination.TASKS -> TasksScreen(
             state = state,

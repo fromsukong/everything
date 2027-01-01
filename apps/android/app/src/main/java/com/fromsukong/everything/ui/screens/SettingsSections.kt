@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.health.HealthAvailability
+import com.fromsukong.everything.health.HealthPermissionState
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.SectionHeader
@@ -92,17 +93,24 @@ internal fun KeyCalendarsSettingsSection(
 @Composable
 internal fun HealthConnectSettingsSection(
     availability: HealthAvailability,
-    permissionsGranted: Boolean,
+    permissionState: HealthPermissionState,
+    lastError: String?,
     onRequestPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
+    val needsPermission = !permissionState.allGranted ||
+        (permissionState.backgroundSupported && !permissionState.backgroundGranted)
     SectionHeader(title = "HEALTH CONNECT")
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = availability != HealthAvailability.UNAVAILABLE) {
-                if (availability == HealthAvailability.AVAILABLE && !permissionsGranted) onRequestPermissions() else onOpenHealthSettings()
+                if (availability == HealthAvailability.AVAILABLE && needsPermission) {
+                    onRequestPermissions()
+                } else {
+                    onOpenHealthSettings()
+                }
             }
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -112,19 +120,32 @@ internal fun HealthConnectSettingsSection(
             text = when {
                 availability == HealthAvailability.UNAVAILABLE -> "Unavailable on this device"
                 availability == HealthAvailability.UPDATE_REQUIRED -> "Update required"
-                permissionsGranted -> "Sleep and weight enabled"
+                permissionState.allGranted && permissionState.backgroundSupported && !permissionState.backgroundGranted ->
+                    "Sleep and weight enabled · Background off"
+                permissionState.allGranted -> "Sleep and weight enabled"
+                permissionState.sleepGranted -> "Sleep enabled · Weight off"
+                permissionState.weightGranted -> "Weight enabled · Sleep off"
                 else -> "Permission needed"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = colors.muted,
+            modifier = Modifier.weight(1f),
         )
         if (availability != HealthAvailability.UNAVAILABLE) {
             Text(
-                text = if (permissionsGranted) "Manage" else "Allow",
+                text = if (needsPermission) "Allow" else "Manage",
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.accent,
             )
         }
+    }
+    if (!lastError.isNullOrBlank()) {
+        Text(
+            text = lastError,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.warn,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        )
     }
     HairlineDivider()
 }
