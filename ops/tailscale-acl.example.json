@@ -1,0 +1,34 @@
+{
+  "tagOwners": {
+    "tag:everything": ["autogroup:admin"],
+    "tag:owner-device": ["autogroup:admin"],
+    "tag:agent-host": ["autogroup:admin"]
+  },
+  "acls": [
+    {
+      "action": "accept",
+      "src": ["tag:owner-device"],
+      "dst": ["tag:everything:443"]
+    },
+    {
+      "action": "accept",
+      "src": ["tag:agent-host"],
+      "dst": ["tag:everything:443"]
+    }
+  ],
+  "tests": [
+    {
+      "src": "tag:owner-device",
+      "accept": ["tag:everything:443"],
+      "deny": ["tag:everything:8788", "tag:everything:8789"]
+    },
+    {
+      "src": "tag:shared-node",
+      "deny": ["tag:everything:443", "tag:everything:8788", "tag:everything:8789"]
+    },
+    {
+      "src": "tag:container",
+      "deny": ["tag:everything:443", "tag:everything:8788", "tag:everything:8789"]
+    }
+  ]
+}
