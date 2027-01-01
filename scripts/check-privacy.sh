@@ -33,7 +33,8 @@ if [[ "${ALLOW_NON_NOREPLY:-0}" != "1" ]]; then
         echo "FAIL [author-email]: commit $sha uses non-noreply author email: $ae"
         FAIL=1
       fi
-      if [[ "$ce" != *@users.noreply.github.com ]]; then
+      # GitHub commits merges made on its side as noreply@github.com.
+      if [[ "$ce" != *@users.noreply.github.com && "$ce" != "noreply@github.com" ]]; then
         echo "FAIL [committer-email]: commit $sha uses non-noreply committer email: $ce"
         FAIL=1
       fi
