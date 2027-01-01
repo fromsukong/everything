@@ -1,7 +1,9 @@
 use crate::error::AppError;
-use crate::features::tasks::repo::{TASK_COLS, map_task_constraint, map_task_row, status_str};
+use crate::features::tasks::repo::{
+    TASK_COLS, map_task_constraint, map_task_row, parse_status, status_str,
+};
 use everything_domain::{Task, TaskStatus};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 #[derive(Debug)]
 pub struct TaskPatch {
@@ -21,6 +23,13 @@ pub enum PatchOutcome {
     RevisionMismatch(i64),
 }
 
+#[derive(Debug)]
+pub enum CompleteOutcome {
+    Rev(i64),
+    NotFound,
+    Archived,
+}
+
 pub(super) fn next_completed_at<'a>(
     prev_status: TaskStatus,
     prev_completed: Option<&'a str>,
@@ -32,6 +41,46 @@ pub(super) fn next_completed_at<'a>(
         (_, TaskStatus::Done) => Some(now_iso),
         (TaskStatus::Done, _) => None,
         _ => prev_completed,
+    }
+}
+
+pub fn complete_idempotent(
+    conn: &mut Connection,
+    id: &str,
+    now_iso: &str,
+) -> Result<CompleteOutcome, AppError> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let row: Option<(String, i64)> = tx
+        .query_row(
+            "SELECT status, rev FROM tasks WHERE id = ?1 AND deleted_at IS NULL",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((status_raw, rev)) = row else {
+        tx.commit()?;
+        return Ok(CompleteOutcome::NotFound);
+    };
+    let status = parse_status(&status_raw, 0)?;
+    match status {
+        TaskStatus::Archived => {
+            tx.commit()?;
+            Ok(CompleteOutcome::Archived)
+        }
+        TaskStatus::Done => {
+            tx.commit()?;
+            Ok(CompleteOutcome::Rev(rev))
+        }
+        TaskStatus::Inbox | TaskStatus::Todo | TaskStatus::Doing => {
+            tx.execute(
+                "UPDATE tasks
+                 SET status = 'done', rev = rev + 1, completed_at = ?1, updated_at = ?1
+                 WHERE id = ?2 AND deleted_at IS NULL",
+                params![now_iso, id],
+            )?;
+            tx.commit()?;
+            Ok(CompleteOutcome::Rev(rev + 1))
+        }
     }
 }
 

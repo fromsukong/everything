@@ -80,6 +80,12 @@ impl EverythingClient {
         decode_required_field(val, "tasks")
     }
 
+    pub fn get_task(&self, id: &str) -> Result<Task, ApiError> {
+        let path = format!("/v1/tasks/{}", encode_path_segment(id));
+        let val = self.get_value(&path, &[], true)?;
+        decode_required_field(val, "task")
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn create_task(
         &self,
