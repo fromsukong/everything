@@ -1,4 +1,4 @@
-use crate::config::{ClientConfig, ConfigError, load_config};
+use crate::config::{ClientConfig, ConfigError, load_config, validate_base_url};
 use everything_domain::{
     BodyMetric, ExternalTaskUpsert, HealthSummary, ParaItem, SleepNight, Task,
 };
@@ -189,8 +189,9 @@ impl EverythingClient {
         decode_wrapped_or_root(val, &["metric", "weight", "bodyMetric"])
     }
 
-    fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.config.base_url)
+    fn url(&self, path: &str) -> Result<String, ApiError> {
+        let base = validate_base_url(&self.config.base_url)?;
+        Ok(format!("{base}{path}"))
     }
 
     fn apply_headers(&self, req: ureq::Request, auth: bool) -> ureq::Request {
@@ -203,7 +204,7 @@ impl EverythingClient {
     }
 
     fn get_value(&self, path: &str, query: &[(&str, &str)], auth: bool) -> Result<Value, ApiError> {
-        let mut req = self.apply_headers(self.agent.get(&self.url(path)), auth);
+        let mut req = self.apply_headers(self.agent.get(&self.url(path)?), auth);
         for (key, value) in query {
             req = req.query(key, value);
         }
@@ -211,7 +212,7 @@ impl EverythingClient {
     }
 
     fn post_value(&self, path: &str, body: &Value, auth: bool) -> Result<Value, ApiError> {
-        let req = self.apply_headers(self.agent.post(&self.url(path)), auth);
+        let req = self.apply_headers(self.agent.post(&self.url(path)?), auth);
         decode_response(req.send_json(body))
     }
 }

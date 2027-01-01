@@ -6,9 +6,23 @@ use axum::extract::DefaultBodyLimit;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{HeaderValue, Method};
 use axum::middleware::from_fn_with_state;
+use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 const MAX_BODY_BYTES: usize = 1_048_576;
+
+pub fn parse_loopback_bind(raw: &str) -> Result<SocketAddr, String> {
+    let addr: SocketAddr = raw
+        .trim()
+        .parse()
+        .map_err(|e| format!("invalid EVERYTHING_BIND address '{raw}': {e}"))?;
+    if !addr.ip().is_loopback() {
+        return Err(format!(
+            "refusing to bind non-loopback address {addr}; EVERYTHING_BIND must be loopback"
+        ));
+    }
+    Ok(addr)
+}
 
 pub fn build_router(state: AppState) -> Router {
     let auth = from_fn_with_state(state.clone(), require_auth);

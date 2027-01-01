@@ -10,6 +10,7 @@ const PARA_COLS: &str = "id, slug, title, type, original_type, status, parent_id
 #[derive(Debug)]
 pub struct UpsertParaRow<'a> {
     pub id: &'a str,
+    pub match_by_slug: bool,
     pub slug: &'a str,
     pub title: &'a str,
     pub r#type: ParaType,
@@ -51,16 +52,24 @@ pub fn upsert(
         .transpose()
         .map_err(|err| AppError::Internal(format!("serialize github_repos failed: {err}")))?;
     let tx = conn.transaction()?;
-    let existing: Option<Option<String>> = tx
-        .query_row(
-            "SELECT deleted_at FROM para_items WHERE id = ?1",
-            params![item.id],
-            |r| r.get(0),
+    let existing: Option<(String, Option<String>)> = if item.match_by_slug {
+        tx.query_row(
+            "SELECT id, deleted_at FROM para_items WHERE slug = ?1",
+            params![item.slug],
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
-        .optional()?;
+        .optional()?
+    } else {
+        tx.query_row(
+            "SELECT id, deleted_at FROM para_items WHERE id = ?1",
+            params![item.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+    };
     let kind = type_str(item.r#type);
     let status = item.status.map(status_str);
-    let created = match existing {
+    let (target_id, created) = match existing {
         None => {
             tx.execute(
                 "INSERT INTO para_items (id, slug, title, type, original_type, status, parent_id,
@@ -84,10 +93,10 @@ pub fn upsert(
                 ],
             )
             .map_err(map_constraint)?;
-            true
+            (item.id.to_string(), true)
         }
-        Some(Some(_)) => return Err(AppError::Conflict("para item is deleted".to_string())),
-        Some(None) => {
+        Some((_, Some(_))) => return Err(AppError::Conflict("para item is deleted".to_string())),
+        Some((existing_id, None)) => {
             tx.execute(
                 "UPDATE para_items SET slug = ?2, title = ?3, type = ?4,
                     status = COALESCE(?5, status), parent_id = COALESCE(?6, parent_id),
@@ -98,7 +107,7 @@ pub fn upsert(
                     last_activity_at = COALESCE(?12, last_activity_at), updated_at = ?13
                  WHERE id = ?1 AND deleted_at IS NULL",
                 params![
-                    item.id,
+                    existing_id,
                     item.slug,
                     item.title,
                     kind,
@@ -114,12 +123,12 @@ pub fn upsert(
                 ],
             )
             .map_err(map_constraint)?;
-            false
+            (existing_id, false)
         }
     };
     let saved = tx.query_row(
         &format!("SELECT {PARA_COLS} FROM para_items WHERE id = ?1"),
-        params![item.id],
+        params![target_id],
         map_row,
     )?;
     tx.commit()?;

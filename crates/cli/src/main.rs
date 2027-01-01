@@ -235,7 +235,7 @@ enum IssuesCommands {
         #[arg(long, value_enum, default_value_t = IssueStateArg::All)]
         state: IssueStateArg,
         /// Maximum issues to fetch per repository.
-        #[arg(long, default_value_t = 100, value_parser = clap::value_parser!(u32).range(1..=1000))]
+        #[arg(long, default_value_t = 1000, value_parser = clap::value_parser!(u32).range(1..=1000))]
         limit: u32,
     },
 }
