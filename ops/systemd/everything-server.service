@@ -10,14 +10,9 @@ Group=everything
 
 # Bind loopback only and expose exclusively via `tailscale serve`.
 # Never bind 0.0.0.0 or a public/bridge interface (protects from co-located Docker containers).
-ExecStart=/usr/local/bin/everything-server
+ExecStart=/opt/everything/current/everything-server
 Environment=EVERYTHING_BIND=127.0.0.1:8788
 Environment=EVERYTHING_DB_PATH=/var/lib/everything/everything.db
-
-# Provision encrypted secrets with `systemd-creds encrypt`, never plaintext .env files.
-# Export runtime vars (e.g. PARA_DRIVE_ROOT_ID, EVERYTHING_ALLOWED_ORIGINS) from
-# $CREDENTIALS_DIRECTORY/env via a small wrapper script or drop-in ExecStart.
-LoadCredentialEncrypted=env:/etc/credstore.encrypted/everything-server.env
 
 StateDirectory=everything
 StateDirectoryMode=0700

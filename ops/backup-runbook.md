@@ -2,61 +2,77 @@
 
 Target host: `<oracle-vps>` (`aarch64`, Tailscale-only `tag:everything` node).
 
-## Principles
+## Current state: local backups only, no off-server copy
 
-1. **Never copy a raw `.db` file without `-wal`.** Copying SQLite files while WAL writes are active produces corrupt or incomplete backups. Always snapshot via SQLite `VACUUM INTO '<temp-file>'`.
-2. **Encrypt before leaving the host.** Compress with `zstd`, then encrypt with **`age` using the public recipient key only** (`backup-recipient.pub`). The server **never** holds a private `age` key.
-3. **Litestream v0.5 notice:** Litestream v0.5 removed built-in `age` encryption support. If you add continuous Litestream replication later, encrypt separately before uploading off-host (do not assume Litestream encrypts backups natively).
-4. **Separate backup OAuth token:** Upload `.db.zst.age` archives using a dedicated Google OAuth token restricted to the **`drive.file`** scope (can only see files it created), targeting **`0 PARA/2 Area/Everything/backups`** (folder ID supplied via env var, never hardcoded in git). Keep the indexing token (`drive.readonly`) completely separate.
-5. **Two offline private keys:** Keep **2 offline copies** of the private `age` identity key (e.g., encrypted password manager + offline hardware/paper recovery backup). Never commit keys, never store them on `<oracle-vps>`, and never put them inside Drive `0 PARA`.
+There is **no off-server copy yet**. Backups are only on the server host under
+`/var/backups/everything/`. If the host's disk is lost, the backups are lost
+with it. Off-site encrypted upload is future work and is not implemented.
 
-## Operational Prerequisites
+## What runs today
 
-- **Tailscale node key expiry:** Disable key expiry on the `tag:everything` node (tagged nodes do not expire by default) and enforce the tag-based default-deny ACL from `ops/tailscale-acl.example.json`.
-- **Google OAuth consent screen:** Switch the OAuth app status to **"In production"** so refresh tokens do not expire every 7 days.
-- **Systemd credentials:** Provision secrets via `systemd-creds encrypt` into `/etc/credstore.encrypted/` for `LoadCredentialEncrypted=`.
+- `everything-backup.timer` runs `everything-backup.service` daily at
+  `03:30 Asia/Bangkok` (with up to 15 minutes of randomized delay).
+- `everything-backup.sh` snapshots `/var/lib/everything/everything.db` with
+  Python's `sqlite3` backup API (consistent with WAL; never copies a raw `.db`
+  without `-wal`) into `/var/backups/everything/everything-<UTC timestamp>.db`.
+- The updater (`ops/deploy/update.sh`) also writes a pre-deploy snapshot
+  `predeploy-<timestamp>-server-<n>.db` before switching releases and
+  restoring on failure.
+- Retention keeps the newest **14** daily `everything-*.db` snapshots and,
+  separately, the newest **14** `predeploy-*.db` snapshots in
+  `/var/backups/everything/` (mode `0700`, owned by `everything`).
+- Backups are unencrypted local files protected by file permissions only.
 
-## Enabling Nightly Backups
+Both scripts are installed into `/usr/local/lib/everything/` by
+`ops/deploy/install.sh`; see [deploy/README.md](deploy/README.md).
 
-```bash
-# Install recipient public key (NOT the private key)
-sudo install -d -m 0750 -o root -g everything /etc/everything
-sudo install -m 0640 -o root -g everything backup-recipient.pub /etc/everything/backup-recipient.pub
-
-# Install backup script, unit files, and enable timer
-sudo install -m 0750 -o root -g everything ops/everything-backup.sh /usr/local/libexec/everything-backup.sh
-sudo cp ops/systemd/everything-backup.service ops/systemd/everything-backup.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now everything-backup.timer
-```
-
-Attach your off-host uploader step (using the separate `drive.file` token for `0 PARA/2 Area/Everything/backups`) as an `ExecStartPost=` drop-in override once OAuth credentials are provisioned.
-
-## Restore Procedure (and Quarterly Drill)
-
-Run quarterly into a temporary directory on a trusted machine holding one offline private key:
+## Verification checklist
 
 ```bash
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
-
-# 1. Decrypt and decompress
-age -d -i /path/to/offline-age-key.txt /path/to/everything-YYYYMMDDTHHMMSSZ.db.zst.age \
-  | zstd -d -o "$WORK/restore.db"
-
-# 2. Verify SQLite integrity and row counts
-sqlite3 "$WORK/restore.db" "PRAGMA integrity_check;"
-sqlite3 "$WORK/restore.db" "SELECT 'para_items', count(*) FROM para_items UNION ALL SELECT 'tasks', count(*) FROM tasks UNION ALL SELECT 'sleep_nights', count(*) FROM sleep_nights;"
+systemctl list-timers everything-backup.timer everything-update.timer
+journalctl -u everything-backup.service -n 30
+ls -lh /var/backups/everything/
 ```
 
-To restore onto `<oracle-vps>`:
-1. Stop `everything-server` (`sudo systemctl stop everything-server`).
-2. Move the existing DB files (`everything.db`, `-wal`, `-shm`) aside as a timestamped safety copy.
-3. Install the verified `restore.db` as `/var/lib/everything/everything.db` (`0600`, owner `everything:everything`).
-4. Start `everything-server` and verify `GET http://127.0.0.1:8788/health`.
+You should see the timer scheduled, a recent `Backup created:` line, and a
+non-zero newest `everything-*.db` file.
 
-## Routine Verification Checklist
+## Restore procedure
 
-- `systemctl list-timers everything-backup.timer` shows a recent run and next scheduled time (`03:30 Asia/Bangkok`).
-- `journalctl -u everything-backup.service -n 30` shows `Backup created:` with no errors.
-- Latest `.db.zst.age` artifact exists in `0 PARA/2 Area/Everything/backups` and is non-zero in size.
+Run on the server host as root with the service stopped:
+
+```bash
+sudo systemctl stop everything-server
+
+# 1. Optionally verify the snapshot's SQLite integrity first.
+python3 -I - /var/backups/everything/<snapshot>.db <<'PY'
+import sqlite3
+import sys
+
+conn = sqlite3.connect(sys.argv[1])
+try:
+    print(conn.execute("PRAGMA integrity_check").fetchone()[0])
+finally:
+    conn.close()
+PY
+
+# 2. Remove stale WAL/SHM files and move the current database aside.
+sudo rm -f /var/lib/everything/everything.db-wal /var/lib/everything/everything.db-shm
+sudo mv /var/lib/everything/everything.db /var/lib/everything/everything.db.before-restore
+
+# 3. Install the verified backup with the service user's ownership and mode.
+sudo install -m 0600 -o everything -g everything \
+  /var/backups/everything/<snapshot>.db /var/lib/everything/everything.db
+
+# 4. Start the service and verify health.
+sudo systemctl start everything-server
+curl -fsS http://127.0.0.1:8788/health
+```
+
+## Off-site copies (not yet implemented)
+
+When off-site backups are added later, they must be encrypted before leaving
+the host (for example `age` using a public recipient only) and uploaded with a
+separate `drive.file` token to `0 PARA/2 Area/Everything/backups`. Never store
+a private encryption key on `<oracle-vps>`. Until that work lands, do not
+assume any off-server copy exists.

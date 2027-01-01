@@ -14,7 +14,7 @@ See [docs/PLAN.md](docs/PLAN.md), [AGENTS.md](AGENTS.md), [docs/adr/](docs/adr/)
 - `apps/desktop` — Tauri 2 Linux desktop shell wrapping `apps/web/build` (workspace member excluded from `default-members`)
 - `apps/android` — Native Kotlin + Jetpack Compose companion app (Health Connect, Room outbox, WorkManager)
 - `packages/api-contract` — TypeScript/Zod schemas mirroring `crates/domain` & MCP tool names
-- `ops/` — Hardened systemd templates, Tailscale ACL example, backup script, and restore runbook
+- `ops/` — Hardened systemd templates, Tailscale ACL example, pull-based deploy scripts (`ops/deploy/`), local backup script, and restore runbook
 
 ## Quickstart (Local)
 
@@ -83,5 +83,5 @@ Live roadmap and backlog items are tracked in [GitHub Issues](https://github.com
 
 ## CI & Releases
 
-- `.github/workflows/ci.yml` — secret pattern scan, `cargo fmt --check`, `scripts/check-arch.sh`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, plus web/contract checks.
-- `.github/workflows/release-arm64.yml` — native `ubuntu-24.04-arm` build of `everything-server` (`--locked --release`) with `SHA256SUMS.txt` on `v*` tags.
+- `.github/workflows/ci.yml` — secret pattern scan, `cargo fmt --check`, `scripts/check-arch.sh`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, plus web/contract, Android, and `ops/deploy` script tests. On push to `main`, the `release-server` job builds `everything-server` (`--locked --release`) natively on `ubuntu-24.04-arm` and publishes release `server-<run-number>` with `SHA256SUMS.txt`, keeping the newest 10.
+- `ops/deploy/` — pull-based deployment: the server host checks GitHub every 5 minutes and installs newer `server-<n>` releases with checksum verification, SQLite backup, health polling, and automatic rollback. See [ops/deploy/README.md](ops/deploy/README.md).

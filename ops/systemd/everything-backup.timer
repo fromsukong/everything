@@ -1,5 +1,5 @@
 [Unit]
-Description=Run Everything encrypted SQLite backup nightly
+Description=Run Everything local SQLite backup daily
 
 [Timer]
 OnCalendar=*-*-* 03:30:00 Asia/Bangkok

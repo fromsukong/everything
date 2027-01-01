@@ -20,7 +20,7 @@ Status: **Active (2027-01-01) — Architecture updated by ADR 0005 (Rust `axum` 
 | **`crates/client`** | Shared Rust client library | HTTP client + config loader shared by `cli` and future Rust clients |
 | **`apps/android`** | **PRIMARY** mobile app + sensors | **Native Kotlin + Jetpack Compose** + Room outbox + WorkManager (Health Connect for sleep/weight) |
 | **`packages/api-contract`** | TypeScript contract mirror | **Zod** schemas mirroring `crates/domain` (canonical SoT) & MCP tool names |
-| **`ops/`** | Deployment & DR | Hardened systemd units, tag-based default-deny Tailscale ACL example, `everything-backup.sh`, restore runbook |
+| **`ops/`** | Deployment & DR | Hardened systemd units, tag-based default-deny Tailscale ACL example, pull-based `ops/deploy/` updater, local `everything-backup.sh`, restore runbook |
 
 See `docs/adr/` for decision rationale (`0001` is superseded by `0005`).
 
@@ -42,7 +42,7 @@ See `docs/adr/` for decision rationale (`0001` is superseded by `0005`).
 - **Gmail:** Baseline rules live in **native Gmail filters XML**. Any future agent integration is strictly **read + label only** (never send/delete).
 - **Phone wind-down:** Handled by Android **Digital Wellbeing** rather than custom lockout logic.
 - **Auth & secrets:** Scoped SHA-256-hashed bearer tokens for devices and external agent hosts (e.g., `MausBot` on `<homeserver>` via `/mcp`). Production secrets provisioned via `systemd-creds` (`LoadCredentialEncrypted=`).
-- **Backups:** Nightly `VACUUM INTO` (never raw `.db` without `-wal`) + `zstd` + **`age` public recipient only**. **Litestream v0.5 removed `age` support**, so encrypt separately before uploading off-host. Keep **2 offline copies** of the private `age` key. See `ops/backup-runbook.md`.
+- **Backups:** Target is nightly `VACUUM INTO` (never raw `.db` without `-wal`) + `zstd` + **`age` public recipient only**, uploaded off-host, with **2 offline copies** of the private `age` key. **Today** only daily local snapshots exist (`ops/everything-backup.sh`, keep 14, `/var/backups/everything/`) and there is no off-server copy; see `ops/backup-runbook.md`.
 
 ---
 
@@ -56,7 +56,7 @@ See `docs/adr/` for decision rationale (`0001` is superseded by `0005`).
 | **Google API latency & quotas** | Serve from SQLite cache only; 2-min `syncToken` poll (~720 calls/day vs quota) and top-down BFS `0 PARA` folder cache. |
 | **Tauri WebKitGTK overhead** | Svelte 5 runes and lightweight SPA views. |
 | **Android battery & Doze** | WorkManager periodic batched sync (15–60 min) + Health Connect incremental change tokens + Room outbox. |
-| **Build times in CI & locally** | Root `Cargo.toml` `default-members` skips Tauri; `release-arm64.yml` compiles natively on `ubuntu-24.04-arm`. |
+| **Build times in CI & locally** | Root `Cargo.toml` `default-members` skips Tauri; the CI `release-server` job compiles natively on `ubuntu-24.04-arm`. |
 
 ---
 

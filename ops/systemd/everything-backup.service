@@ -1,5 +1,5 @@
 [Unit]
-Description=Nightly encrypted backup for Everything SQLite DB
+Description=Daily local SQLite backup for Everything
 After=everything-server.service
 
 [Service]
@@ -7,22 +7,15 @@ Type=oneshot
 User=everything
 Group=everything
 
-# Snapshot consistently via `VACUUM INTO` (never copy raw .db without -wal),
-# compress with `zstd`, and encrypt with the PUBLIC `age` recipient ONLY.
-# Never store the private `age` identity key on the server.
-# Optional upload uses a SEPARATE `drive.file` token targeting `0 PARA/2 Area/Everything/backups`.
-LoadCredential=age-recipient:/etc/everything/backup-recipient.pub
-LoadCredentialEncrypted=backup-drive-token:/etc/credstore.encrypted/everything-backup-drive.token
-
 Environment=EVERYTHING_DB_PATH=/var/lib/everything/everything.db
 Environment=BACKUP_DIR=/var/backups/everything
-Environment=BACKUP_RETENTION_DAYS=30
+Environment=BACKUP_RETENTION=14
 
 StateDirectory=everything
 ReadWritePaths=/var/lib/everything /var/backups/everything
 UMask=0077
 
-ExecStart=/usr/local/libexec/everything-backup.sh
+ExecStart=/usr/local/lib/everything/everything-backup.sh
 
 # Hardening
 NoNewPrivileges=true
