@@ -201,20 +201,13 @@ CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_received ON webhook_deliveries
 pub fn apply(conn: &Connection) -> Result<(), rusqlite::Error> {
     let current: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
     if current < 1 {
-        apply_step(conn, SCHEMA_V1, 1)?;
+        super::schema_v4::apply_step(conn, SCHEMA_V1, 1)?;
     }
     if current < 2 {
-        apply_step(conn, SCHEMA_V2, 2)?;
+        super::schema_v4::apply_step(conn, SCHEMA_V2, 2)?;
     }
     if current < 3 {
-        apply_step(conn, super::schema_v3::SCHEMA_V3, 3)?;
+        super::schema_v4::apply_step(conn, super::schema_v3::SCHEMA_V3, 3)?;
     }
-    Ok(())
-}
-
-fn apply_step(conn: &Connection, sql: &str, version: i64) -> Result<(), rusqlite::Error> {
-    let tx = conn.unchecked_transaction()?;
-    tx.execute_batch(sql)?;
-    tx.execute_batch(&format!("PRAGMA user_version = {version};"))?;
-    tx.commit()
+    super::schema_v4::apply_if_needed(conn, current)
 }

@@ -12,7 +12,7 @@ use tokio::net::{TcpListener, TcpStream};
 fn v3_migration_and_seed_are_idempotent() -> Result<(), Box<dyn std::error::Error>> {
     let mut conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
 
     let first = seed::seed_defaults(&mut conn)?;
     assert_eq!(first, 5);
@@ -26,7 +26,7 @@ fn v3_migration_and_seed_are_idempotent() -> Result<(), Box<dyn std::error::Erro
     )?;
     assert_eq!(repos_json, r#"["fromsukong/everything"]"#);
 
-    // Upgrade path from simulated V2 DB.
+    // Upgrade path from simulated V2 DB (including sleep_nights & body_metrics).
     let v2 = Connection::open_in_memory()?;
     v2.execute_batch(
         "CREATE TABLE tasks (
@@ -35,11 +35,20 @@ fn v3_migration_and_seed_are_idempotent() -> Result<(), Box<dyn std::error::Erro
             due_date TEXT, rev INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
             completed_at TEXT, deleted_at TEXT, updated_at TEXT NOT NULL
          );
+         CREATE TABLE sleep_nights (
+            id TEXT PRIMARY KEY, device_id TEXT NOT NULL, sleep_date TEXT NOT NULL,
+            start_iso TEXT NOT NULL, end_iso TEXT NOT NULL, duration_minutes INTEGER NOT NULL,
+            deep_minutes INTEGER, rem_minutes INTEGER, source TEXT NOT NULL, updated_at TEXT NOT NULL
+         );
+         CREATE TABLE body_metrics (
+            id TEXT PRIMARY KEY, device_id TEXT NOT NULL, metric TEXT NOT NULL,
+            value_num REAL NOT NULL, unit TEXT NOT NULL, measured_at TEXT NOT NULL, source TEXT NOT NULL
+         );
          PRAGMA user_version = 2;",
     )?;
     db::migrations::apply(&v2)?;
     let upgraded: i64 = v2.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(upgraded, 3);
+    assert_eq!(upgraded, 4);
     v2.execute(
         "INSERT INTO tasks (id, title, status, priority, rev, created_at, updated_at,
             external_source, external_id, external_url)
@@ -305,7 +314,7 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
     assert_eq!(got["item"]["githubRepos"], json!(["fromsukong/everything"]));
     assert_eq!(got["item"]["driveFolderId"], "drive-folder-sample");
 
-    // Health sleep crosses midnight UTC -> Asia/Bangkok wake date 2027-01-02.
+    // Health sleep crosses midnight UTC -> Asia/Bangkok wake date 2026-12-31.
     let (st, _) = http_json(
         &base,
         "POST",
@@ -313,8 +322,8 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
         Some(&tok_bound_dev),
         Some(&json!({
             "deviceId": "other-phone",
-            "startIso": "2027-01-01T15:30:00Z",
-            "endIso": "2027-01-01T23:30:00Z"
+            "startIso": "2026-12-30T15:30:00Z",
+            "endIso": "2026-12-30T23:30:00Z"
         })),
     )
     .await?;
@@ -325,8 +334,8 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
         "/v1/health/sleep",
         Some(&tok_health_write),
         Some(&json!({
-            "startIso": "2027-01-02T00:00:00Z",
-            "endIso": "2027-01-01T23:00:00Z"
+            "startIso": "2026-12-31T00:00:00Z",
+            "endIso": "2026-12-30T23:00:00Z"
         })),
     )
     .await?;
@@ -338,8 +347,9 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
         Some(&tok_bound_dev),
         Some(&json!({
             "deviceId": "pixel-1",
-            "startIso": "2027-01-01T15:30:00Z",
-            "endIso": "2027-01-01T23:30:00Z",
+            "externalId": "night-2026-12-31",
+            "startIso": "2026-12-30T15:30:00Z",
+            "endIso": "2026-12-30T23:30:00Z",
             "deepMinutes": 90,
             "remMinutes": 110,
             "source": "health_connect"
@@ -347,7 +357,7 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
     )
     .await?;
     assert_eq!(st, 201);
-    assert_eq!(sl1["sleepNight"]["sleepDate"], "2027-01-02");
+    assert_eq!(sl1["sleepNight"]["sleepDate"], "2026-12-31");
     assert_eq!(sl1["sleepNight"]["durationMinutes"], 480);
 
     let (st, sl2) = http_json(
@@ -357,8 +367,9 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
         Some(&tok_bound_dev),
         Some(&json!({
             "deviceId": "pixel-1",
-            "startIso": "2027-01-01T15:00:00Z",
-            "endIso": "2027-01-01T23:30:00Z",
+            "externalId": "night-2026-12-31",
+            "startIso": "2026-12-30T15:00:00Z",
+            "endIso": "2026-12-30T23:30:00Z",
             "deepMinutes": 100
         })),
     )
@@ -373,7 +384,7 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
         "POST",
         "/v1/health/weight",
         Some(&tok_health_write),
-        Some(&json!({ "valueNum": 72.4, "measuredAt": "2027-01-01T01:00:00Z" })),
+        Some(&json!({ "valueNum": 72.4, "measuredAt": "2026-12-30T01:00:00Z" })),
     )
     .await?;
     assert_eq!(st, 201);
@@ -382,7 +393,7 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
         "POST",
         "/v1/health/weight",
         Some(&tok_health_write),
-        Some(&json!({ "weightKg": 71.8, "measuredAt": "2027-01-02T01:00:00Z" })),
+        Some(&json!({ "weightKg": 71.8, "measuredAt": "2026-12-31T01:00:00Z" })),
     )
     .await?;
     assert_eq!(st, 201);
@@ -392,7 +403,7 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
         "POST",
         "/v1/health/weight",
         Some(&tok_health_write),
-        Some(&json!({ "valueNum": 501.0 })),
+        Some(&json!({ "valueNum": 401.0 })),
     )
     .await?;
     assert_eq!(st, 400);
@@ -401,7 +412,7 @@ async fn para_health_today_cors_and_mcp_v1_loop() -> Result<(), Box<dyn std::err
         http_json(&base, "GET", "/v1/health/summary", Some(&tok_admin), None).await?;
     assert_eq!(st, 200);
     assert_eq!(summary["targetSleepMinutes"], 480);
-    assert_eq!(summary["latestSleep"]["sleepDate"], "2027-01-02");
+    assert_eq!(summary["latestSleep"]["sleepDate"], "2026-12-31");
     assert_eq!(summary["latestWeight"]["id"], w2["metric"]["id"]);
     assert_eq!(
         summary["weightHistory"]

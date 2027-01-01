@@ -146,8 +146,10 @@ pub async fn run_extra_tool(
                 token,
                 LogSleepInput {
                     device_id: opt_str(&args, "deviceId"),
+                    external_id: opt_str(&args, "externalId"),
                     start_iso,
                     end_iso,
+                    awake_minutes: args.get("awakeMinutes").and_then(Value::as_i64),
                     deep_minutes: args.get("deepMinutes").and_then(Value::as_i64),
                     rem_minutes: args.get("remMinutes").and_then(Value::as_i64),
                     source: opt_str(&args, "source"),
@@ -168,6 +170,7 @@ pub async fn run_extra_tool(
                 token,
                 LogWeightInput {
                     device_id: opt_str(&args, "deviceId"),
+                    external_id: opt_str(&args, "externalId"),
                     value_num,
                     unit: opt_str(&args, "unit"),
                     measured_at: opt_str(&args, "measuredAt"),

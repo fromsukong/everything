@@ -22,10 +22,19 @@ struct WeightQuery {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct DeleteHealthQuery {
+    device_id: String,
+    external_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SleepBody {
     device_id: Option<String>,
+    external_id: Option<String>,
     start_iso: String,
     end_iso: String,
+    awake_minutes: Option<i64>,
     deep_minutes: Option<i64>,
     rem_minutes: Option<i64>,
     source: Option<String>,
@@ -35,6 +44,7 @@ struct SleepBody {
 #[serde(rename_all = "camelCase")]
 struct WeightBody {
     device_id: Option<String>,
+    external_id: Option<String>,
     #[serde(alias = "weightKg")]
     value_num: f64,
     unit: Option<String>,
@@ -49,8 +59,14 @@ pub fn router() -> Router<AppState> {
 pub fn v1_router() -> Router<AppState> {
     Router::new()
         .route("/health/summary", get(summary))
-        .route("/health/sleep", get(get_sleep).post(post_sleep))
-        .route("/health/weight", get(get_weight).post(post_weight))
+        .route(
+            "/health/sleep",
+            get(get_sleep).post(post_sleep).delete(delete_sleep),
+        )
+        .route(
+            "/health/weight",
+            get(get_weight).post(post_weight).delete(delete_weight),
+        )
 }
 
 async fn health() -> Json<Value> {
@@ -88,8 +104,10 @@ async fn post_sleep(
         &token,
         LogSleepInput {
             device_id: body.device_id,
+            external_id: body.external_id,
             start_iso: body.start_iso,
             end_iso: body.end_iso,
+            awake_minutes: body.awake_minutes,
             deep_minutes: body.deep_minutes,
             rem_minutes: body.rem_minutes,
             source: body.source,
@@ -102,6 +120,15 @@ async fn post_sleep(
         StatusCode::OK
     };
     Ok((code, Json(json!({ "sleepNight": sleep_night }))))
+}
+
+async fn delete_sleep(
+    State(state): State<AppState>,
+    Extension(token): Extension<VerifiedToken>,
+    Query(query): Query<DeleteHealthQuery>,
+) -> Result<StatusCode, AppError> {
+    service::delete_sleep(&state, &token, &query.device_id, &query.external_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn get_weight(
@@ -124,6 +151,7 @@ async fn post_weight(
         &token,
         LogWeightInput {
             device_id: body.device_id,
+            external_id: body.external_id,
             value_num: body.value_num,
             unit: body.unit,
             measured_at: body.measured_at,
@@ -137,4 +165,13 @@ async fn post_weight(
         StatusCode::OK
     };
     Ok((code, Json(json!({ "metric": metric }))))
+}
+
+async fn delete_weight(
+    State(state): State<AppState>,
+    Extension(token): Extension<VerifiedToken>,
+    Query(query): Query<DeleteHealthQuery>,
+) -> Result<StatusCode, AppError> {
+    service::delete_weight(&state, &token, &query.device_id, &query.external_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

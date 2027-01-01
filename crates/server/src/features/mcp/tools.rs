@@ -115,13 +115,15 @@ pub fn visible_tools(token: &VerifiedToken) -> Vec<Value> {
     if token.has_scope(TokenScope::WriteHealth) || token.has_scope(TokenScope::IngestDevice) {
         tools.push(tool_def(
             "health_sleep_log",
-            "Log or replace a sleep night bucketed by Asia/Bangkok wake date.",
+            "Log or replace a sleep session bucketed by Asia/Bangkok wake date.",
             json!({
                 "type": "object", "required": ["startIso", "endIso"],
                 "properties": {
                     "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+                    "externalId": { "type": "string", "minLength": 1, "maxLength": 200 },
                     "startIso": { "type": "string" },
                     "endIso": { "type": "string" },
+                    "awakeMinutes": { "type": "integer", "minimum": 0 },
                     "deepMinutes": { "type": "integer", "minimum": 0 },
                     "remMinutes": { "type": "integer", "minimum": 0 },
                     "source": { "type": "string", "minLength": 1, "maxLength": 64 }
@@ -136,8 +138,9 @@ pub fn visible_tools(token: &VerifiedToken) -> Vec<Value> {
                 "type": "object", "required": ["valueNum"],
                 "properties": {
                     "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
-                    "valueNum": { "type": "number", "exclusiveMinimum": 0, "maximum": 500 },
-                    "unit": { "type": "string", "minLength": 1, "maxLength": 16 },
+                    "externalId": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "valueNum": { "type": "number", "minimum": 20, "maximum": 400 },
+                    "unit": { "type": "string", "enum": ["kg"] },
                     "measuredAt": { "type": "string" },
                     "source": { "type": "string", "minLength": 1, "maxLength": 64 }
                 },

@@ -191,6 +191,7 @@ fn health_models_serde_roundtrip() -> Result<(), serde_json::Error> {
         start_iso: "2026-12-31T16:30:00Z".to_string(),
         end_iso: "2027-01-01T00:00:00Z".to_string(),
         duration_minutes: 450,
+        nap_minutes: 0,
         deep_minutes: Some(90),
         rem_minutes: Some(105),
         source: "health_connect".to_string(),

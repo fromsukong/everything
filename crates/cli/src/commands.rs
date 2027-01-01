@@ -574,8 +574,8 @@ pub(crate) fn cmd_sleep_list(json_mode: bool) -> ExitCode {
 }
 
 pub(crate) fn cmd_weight_log(json_mode: bool, kg: f64, at: Option<&str>, device: &str) -> ExitCode {
-    if !kg.is_finite() || kg <= 0.0 || kg > 500.0 {
-        return emit_error(json_mode, "weight kg must be a finite number in (0, 500]");
+    if !kg.is_finite() || !(20.0..=400.0).contains(&kg) {
+        return emit_error(json_mode, "weight kg must be a finite number in 20..=400");
     }
     let measured_at = match at {
         Some(raw) => {
