@@ -1,0 +1,882 @@
+{
+  "calendarEvents": {
+    "events": [
+      {
+        "allDay": false,
+        "calendarId": "cal-main",
+        "calendarSummary": "Primary",
+        "endIso": "2026-12-30T03:00:00Z",
+        "id": "ev-1",
+        "layer": "macro",
+        "paraItemId": null,
+        "source": "google",
+        "startIso": "2026-12-30T02:00:00Z",
+        "title": "Sample Planning"
+      }
+    ],
+    "view": "macro"
+  },
+  "health": {
+    "ok": true,
+    "runtime": "rust-axum-sqlite",
+    "service": "everything-server"
+  },
+  "healthSummary": {
+    "latestSleep": {
+      "deepMinutes": 90,
+      "deviceId": "pixel",
+      "durationMinutes": 495,
+      "endIso": "2026-12-30T00:00:00.000Z",
+      "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+      "napMinutes": 30,
+      "remMinutes": 100,
+      "sleepDate": "2026-12-30",
+      "source": "health_connect",
+      "startIso": "2026-12-29T16:00:00.000Z",
+      "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+    },
+    "latestWeight": {
+      "deviceId": "scale",
+      "id": "27fda121-6aed-4a66-969a-0d17de813975",
+      "measuredAt": "2026-12-30T01:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "manual",
+      "unit": "kg",
+      "valueNum": 70.5
+    },
+    "sleepNights": [
+      {
+        "deepMinutes": 90,
+        "deviceId": "pixel",
+        "durationMinutes": 495,
+        "endIso": "2026-12-30T00:00:00.000Z",
+        "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+        "napMinutes": 30,
+        "remMinutes": 100,
+        "sleepDate": "2026-12-30",
+        "source": "health_connect",
+        "startIso": "2026-12-29T16:00:00.000Z",
+        "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+      }
+    ],
+    "targetSleepMinutes": 480,
+    "weightHistory": [
+      {
+        "deviceId": "scale",
+        "id": "27fda121-6aed-4a66-969a-0d17de813975",
+        "measuredAt": "2026-12-30T01:00:00.000Z",
+        "metric": "weight_kg",
+        "source": "manual",
+        "unit": "kg",
+        "valueNum": 70.5
+      }
+    ]
+  },
+  "mcpTools": {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "result": {
+      "tools": [
+        {
+          "description": "List active PARA items.",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "limit": {
+                "maximum": 250,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "name": "para_list"
+        },
+        {
+          "description": "Create or update a PARA item while preserving omitted metadata fields.",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "driveFolderId": {
+                "type": "string"
+              },
+              "githubRepos": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "id": {
+                "type": "string"
+              },
+              "lastActivityAt": {
+                "type": "string"
+              },
+              "obsidianPath": {
+                "type": "string"
+              },
+              "parentId": {
+                "type": "string"
+              },
+              "reviewCadenceDays": {
+                "maximum": 3650,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "role": {
+                "type": "string"
+              },
+              "slug": {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "active",
+                  "paused",
+                  "done",
+                  "archived"
+                ],
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "project",
+                  "area",
+                  "resource",
+                  "archive"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "title",
+              "type"
+            ],
+            "type": "object"
+          },
+          "name": "para_upsert"
+        },
+        {
+          "description": "List calendar events (macro/micro).",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "limit": {
+                "maximum": 500,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "to": {
+                "type": "string"
+              },
+              "view": {
+                "enum": [
+                  "macro",
+                  "micro"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "name": "calendar_list"
+        },
+        {
+          "description": "List open tasks (inbox, todo, doing) by default; pass comma-separated status or 'all' to include done/archived.",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "limit": {
+                "maximum": 200,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "paraItemId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "name": "task_list"
+        },
+        {
+          "description": "Return today's Asia/Bangkok summary with scope-gated PARA and health fields.",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {},
+            "type": "object"
+          },
+          "name": "today_summary"
+        },
+        {
+          "description": "Create a new task in the inbox (idempotent on optional client UUID id).",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "dueDate": {
+                "type": "string"
+              },
+              "estimateMinutes": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "paraItemId": {
+                "type": "string"
+              },
+              "priority": {
+                "maximum": 4,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "title": {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "type": "object"
+          },
+          "name": "task_create"
+        },
+        {
+          "description": "Patch an existing task with optimistic concurrency (expectedRev).",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "dueDate": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "estimateMinutes": {
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "expectedRev": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "id": {
+                "type": "string"
+              },
+              "notes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "paraItemId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "priority": {
+                "maximum": 4,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "status": {
+                "enum": [
+                  "inbox",
+                  "todo",
+                  "doing",
+                  "done",
+                  "archived"
+                ],
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "expectedRev"
+            ],
+            "type": "object"
+          },
+          "name": "task_update"
+        },
+        {
+          "description": "Log or replace a sleep session bucketed by Asia/Bangkok wake date.",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "awakeMinutes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "deepMinutes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "deviceId": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "endIso": {
+                "type": "string"
+              },
+              "externalId": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "remMinutes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "source": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "startIso": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "startIso",
+              "endIso"
+            ],
+            "type": "object"
+          },
+          "name": "health_sleep_log"
+        },
+        {
+          "description": "Log or replace a body weight measurement (kg).",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "deviceId": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "externalId": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "measuredAt": {
+                "type": "string"
+              },
+              "source": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "unit": {
+                "enum": [
+                  "kg"
+                ],
+                "type": "string"
+              },
+              "valueNum": {
+                "maximum": 400,
+                "minimum": 20,
+                "type": "number"
+              }
+            },
+            "required": [
+              "valueNum"
+            ],
+            "type": "object"
+          },
+          "name": "health_weight_log"
+        }
+      ]
+    }
+  },
+  "paraList": {
+    "items": [
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [],
+        "id": "arch-old",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 90,
+        "role": null,
+        "slug": "archive",
+        "status": "archived",
+        "title": "Archive",
+        "type": "archive",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      },
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [],
+        "id": "area-health",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 14,
+        "role": null,
+        "slug": "health",
+        "status": "active",
+        "title": "Health",
+        "type": "area",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      },
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [],
+        "id": "area-personal",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 14,
+        "role": null,
+        "slug": "personal",
+        "status": "active",
+        "title": "Personal",
+        "type": "area",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      },
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [
+          "fromsukong/everything"
+        ],
+        "id": "proj-everything",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 7,
+        "role": null,
+        "slug": "everything",
+        "status": "active",
+        "title": "Everything",
+        "type": "project",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      },
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [],
+        "id": "res-reference",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 30,
+        "role": null,
+        "slug": "reference",
+        "status": "active",
+        "title": "Reference",
+        "type": "resource",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      }
+    ]
+  },
+  "paraOne": {
+    "item": {
+      "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+      "driveFolderId": null,
+      "githubRepos": [
+        "fromsukong/everything"
+      ],
+      "id": "proj-everything",
+      "lastActivityAt": null,
+      "obsidianPath": null,
+      "parentId": null,
+      "reviewCadenceDays": 7,
+      "role": null,
+      "slug": "everything",
+      "status": "active",
+      "title": "Everything",
+      "type": "project",
+      "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+    }
+  },
+  "sleepList": {
+    "sleepNights": [
+      {
+        "deepMinutes": 90,
+        "deviceId": "pixel",
+        "durationMinutes": 495,
+        "endIso": "2026-12-30T00:00:00.000Z",
+        "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+        "napMinutes": 30,
+        "remMinutes": 100,
+        "sleepDate": "2026-12-30",
+        "source": "health_connect",
+        "startIso": "2026-12-29T16:00:00.000Z",
+        "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+      }
+    ]
+  },
+  "sleepPost": {
+    "sleepNight": {
+      "deepMinutes": 90,
+      "deviceId": "pixel",
+      "durationMinutes": 465,
+      "endIso": "2026-12-30T00:00:00.000Z",
+      "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+      "napMinutes": 0,
+      "remMinutes": 100,
+      "sleepDate": "2026-12-30",
+      "source": "health_connect",
+      "startIso": "2026-12-29T16:00:00.000Z",
+      "updatedAt": "2027-01-01T16:26:03.691233737+00:00"
+    }
+  },
+  "syncExternal": {
+    "accepted": 1,
+    "tasks": [
+      {
+        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "dueDate": null,
+        "estimateMinutes": null,
+        "externalId": "fromsukong/everything#1",
+        "externalSource": "github",
+        "externalUrl": "https://github.com/fromsukong/everything/issues/1",
+        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "notes": "Issue body",
+        "paraItemId": "proj-everything",
+        "priority": 2,
+        "rev": 0,
+        "status": "todo",
+        "title": "Sample linked issue",
+        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+      }
+    ],
+    "updated": 0
+  },
+  "taskCompleted": {
+    "id": "4fab1d84-0702-4ffd-b7be-876916e50bad",
+    "rev": 1,
+    "status": "done"
+  },
+  "taskCreated": {
+    "task": {
+      "createdAt": "2027-01-01T16:26:03.684338372+00:00",
+      "dueDate": null,
+      "estimateMinutes": null,
+      "id": "4fab1d84-0702-4ffd-b7be-876916e50bad",
+      "notes": null,
+      "paraItemId": null,
+      "priority": 3,
+      "rev": 0,
+      "status": "inbox",
+      "title": "Default inbox task",
+      "updatedAt": "2027-01-01T16:26:03.684338372+00:00"
+    }
+  },
+  "taskListAll": {
+    "tasks": [
+      {
+        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "dueDate": null,
+        "estimateMinutes": null,
+        "externalId": "fromsukong/everything#1",
+        "externalSource": "github",
+        "externalUrl": "https://github.com/fromsukong/everything/issues/1",
+        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "notes": "Issue body",
+        "paraItemId": "proj-everything",
+        "priority": 2,
+        "rev": 0,
+        "status": "todo",
+        "title": "Sample linked issue",
+        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+      },
+      {
+        "completedAt": "2027-01-01T16:26:03.685365259+00:00",
+        "createdAt": "2027-01-01T16:26:03.684338372+00:00",
+        "dueDate": null,
+        "estimateMinutes": null,
+        "id": "4fab1d84-0702-4ffd-b7be-876916e50bad",
+        "notes": null,
+        "paraItemId": null,
+        "priority": 3,
+        "rev": 1,
+        "status": "done",
+        "title": "Default inbox task",
+        "updatedAt": "2027-01-01T16:26:03.685365259+00:00"
+      }
+    ]
+  },
+  "taskListDefault": {
+    "tasks": [
+      {
+        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "dueDate": null,
+        "estimateMinutes": null,
+        "externalId": "fromsukong/everything#1",
+        "externalSource": "github",
+        "externalUrl": "https://github.com/fromsukong/everything/issues/1",
+        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "notes": "Issue body",
+        "paraItemId": "proj-everything",
+        "priority": 2,
+        "rev": 0,
+        "status": "todo",
+        "title": "Sample linked issue",
+        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+      }
+    ]
+  },
+  "taskOne": {
+    "task": {
+      "completedAt": "2027-01-01T16:26:03.685365259+00:00",
+      "createdAt": "2027-01-01T16:26:03.684338372+00:00",
+      "dueDate": null,
+      "estimateMinutes": null,
+      "id": "4fab1d84-0702-4ffd-b7be-876916e50bad",
+      "notes": null,
+      "paraItemId": null,
+      "priority": 3,
+      "rev": 1,
+      "status": "done",
+      "title": "Default inbox task",
+      "updatedAt": "2027-01-01T16:26:03.685365259+00:00"
+    }
+  },
+  "todayFull": {
+    "health": {
+      "latestSleep": {
+        "deepMinutes": 90,
+        "deviceId": "pixel",
+        "durationMinutes": 495,
+        "endIso": "2026-12-30T00:00:00.000Z",
+        "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+        "napMinutes": 30,
+        "remMinutes": 100,
+        "sleepDate": "2026-12-30",
+        "source": "health_connect",
+        "startIso": "2026-12-29T16:00:00.000Z",
+        "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+      },
+      "latestWeight": {
+        "deviceId": "scale",
+        "id": "27fda121-6aed-4a66-969a-0d17de813975",
+        "measuredAt": "2026-12-30T01:00:00.000Z",
+        "metric": "weight_kg",
+        "source": "manual",
+        "unit": "kg",
+        "valueNum": 70.5
+      },
+      "sleepNights": [
+        {
+          "deepMinutes": 90,
+          "deviceId": "pixel",
+          "durationMinutes": 495,
+          "endIso": "2026-12-30T00:00:00.000Z",
+          "id": "d8e6a971-c236-4a0f-86a7-233c0f557392",
+          "napMinutes": 30,
+          "remMinutes": 100,
+          "sleepDate": "2026-12-30",
+          "source": "health_connect",
+          "startIso": "2026-12-29T16:00:00.000Z",
+          "updatedAt": "2027-01-01T16:26:03.692436068+00:00"
+        }
+      ],
+      "targetSleepMinutes": 480,
+      "weightHistory": [
+        {
+          "deviceId": "scale",
+          "id": "27fda121-6aed-4a66-969a-0d17de813975",
+          "measuredAt": "2026-12-30T01:00:00.000Z",
+          "metric": "weight_kg",
+          "source": "manual",
+          "unit": "kg",
+          "valueNum": 70.5
+        }
+      ]
+    },
+    "inboxCount": 0,
+    "openTaskCount": 1,
+    "paraItems": [
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [],
+        "id": "arch-old",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 90,
+        "role": null,
+        "slug": "archive",
+        "status": "archived",
+        "title": "Archive",
+        "type": "archive",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      },
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [],
+        "id": "area-health",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 14,
+        "role": null,
+        "slug": "health",
+        "status": "active",
+        "title": "Health",
+        "type": "area",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      },
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [],
+        "id": "area-personal",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 14,
+        "role": null,
+        "slug": "personal",
+        "status": "active",
+        "title": "Personal",
+        "type": "area",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      },
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [
+          "fromsukong/everything"
+        ],
+        "id": "proj-everything",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 7,
+        "role": null,
+        "slug": "everything",
+        "status": "active",
+        "title": "Everything",
+        "type": "project",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      },
+      {
+        "createdAt": "2027-01-01T16:26:03.676379242+00:00",
+        "driveFolderId": null,
+        "githubRepos": [],
+        "id": "res-reference",
+        "lastActivityAt": null,
+        "obsidianPath": null,
+        "parentId": null,
+        "reviewCadenceDays": 30,
+        "role": null,
+        "slug": "reference",
+        "status": "active",
+        "title": "Reference",
+        "type": "resource",
+        "updatedAt": "2027-01-01T16:26:03.676379242+00:00"
+      }
+    ],
+    "staleParaCount": 0,
+    "todayDateBkk": "2027-01-01",
+    "topTasks": [
+      {
+        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "dueDate": null,
+        "estimateMinutes": null,
+        "externalId": "fromsukong/everything#1",
+        "externalSource": "github",
+        "externalUrl": "https://github.com/fromsukong/everything/issues/1",
+        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "notes": "Issue body",
+        "paraItemId": "proj-everything",
+        "priority": 2,
+        "rev": 0,
+        "status": "todo",
+        "title": "Sample linked issue",
+        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+      }
+    ]
+  },
+  "todayNoHealth": {
+    "health": null,
+    "inboxCount": 0,
+    "openTaskCount": 1,
+    "paraItems": [],
+    "staleParaCount": 0,
+    "todayDateBkk": "2027-01-01",
+    "topTasks": [
+      {
+        "createdAt": "2027-01-01T16:26:03.687276906+00:00",
+        "dueDate": null,
+        "estimateMinutes": null,
+        "externalId": "fromsukong/everything#1",
+        "externalSource": "github",
+        "externalUrl": "https://github.com/fromsukong/everything/issues/1",
+        "id": "fe3206bf-0bed-464a-82ad-b6e7bd81885d",
+        "notes": "Issue body",
+        "paraItemId": "proj-everything",
+        "priority": 2,
+        "rev": 0,
+        "status": "todo",
+        "title": "Sample linked issue",
+        "updatedAt": "2027-01-01T16:26:03.687276906+00:00"
+      }
+    ]
+  },
+  "weightList": {
+    "weightHistory": [
+      {
+        "deviceId": "scale",
+        "id": "27fda121-6aed-4a66-969a-0d17de813975",
+        "measuredAt": "2026-12-30T01:00:00.000Z",
+        "metric": "weight_kg",
+        "source": "manual",
+        "unit": "kg",
+        "valueNum": 70.5
+      }
+    ]
+  },
+  "weightPost": {
+    "metric": {
+      "deviceId": "scale",
+      "id": "27fda121-6aed-4a66-969a-0d17de813975",
+      "measuredAt": "2026-12-30T01:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "manual",
+      "unit": "kg",
+      "valueNum": 70.5
+    }
+  }
+}
