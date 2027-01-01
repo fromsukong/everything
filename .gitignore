@@ -38,7 +38,7 @@ age*.txt
 *.db-wal
 *.db-journal
 *.sqlite*
-data/
+/data/
 
 # Credentials / OS / Editor
 client_secret*.json

@@ -19,13 +19,70 @@ See [docs/PLAN.md](docs/PLAN.md), [AGENTS.md](AGENTS.md), [docs/adr/](docs/adr/)
 - `specs/` — Quint formal specifications + MBT ITF conformance traces replayed in `cargo test`
 - `ops/` — Hardened systemd templates, Tailscale ACL example, backup script, and restore runbook
 
-## Quick Start
+## Quickstart (Local)
+
+### 1. Enable the pre-push privacy hook (once per clone)
+
+```bash
+git config core.hooksPath .githooks
+```
+
+`.githooks/pre-push` runs `scripts/check-privacy.sh` on every pushed commit range (generic secret, personal-email, Tailscale-IP, and noreply-email checks). Add owner-specific identifiers or hostnames to the gitignored `.privacy-denylist` file (one extended regex per line).
+
+### 2. Start `everything-server`, seed data, and issue a least-privilege token
+
+```bash
+mkdir -p data
+export EVERYTHING_ALLOW_RELATIVE_DB=1
+export EVERYTHING_DB_PATH=./data/everything.db
+
+cargo run -p everything-server -- seed
+cargo run -p everything-server -- issue-token local-cli read:para,read:calendar,read:tasks,write:tasks,read:health,write:health
+cargo run -p everything-server
+```
+
+`issue-token` prints `{"id":"...","token":"ev_..."}` once and stores only its SHA-256 hash; adjust scopes only as needed and avoid `admin` for routine CLI use. The server listens on `http://127.0.0.1:8788`.
+
+### 3. Configure and use `ev`
+
+In a second terminal:
+
+```bash
+cargo install --path crates/cli   # or substitute: cargo run -p everything-cli --
+ev config set-url http://127.0.0.1:8788
+ev config set-token <ev_token>
+
+ev today
+ev add "Verify backup restore"
+ev issues sync
+```
+
+For PARA projects backed by a GitHub repository (including `fromsukong/everything`), `ev issues sync` mirrors GitHub Issues as linked tasks (`external_source = "github"`, `external_id = "owner/repo#N"`, `external_url`).
+
+### 4. Run the web UI or desktop shell
 
 ```bash
 bun install
-bun run check                    # arch:check + typecheck + bun test + web build + cargo test + clippy
+bun run dev:web                   # Svelte 5 SPA dev server (apps/web)
+```
+
+For the Tauri 2 Linux desktop shell (`apps/desktop`, see [apps/desktop/README.md](apps/desktop/README.md) for one-time WebKitGTK dev dependencies):
+
+```bash
+bun run build
+cargo run -p everything-desktop
+```
+
+### 5. Checks
+
+```bash
+bun run check                     # arch:check + privacy:check + typecheck + bun test + web build + cargo test + clippy
 cargo check -p everything-desktop
 ```
+
+## Roadmap & Backlog
+
+Live roadmap and backlog items are tracked in [GitHub Issues](https://github.com/fromsukong/everything/issues) (synced into `everything` via `ev issues sync`).
 
 ## CI & Releases
 

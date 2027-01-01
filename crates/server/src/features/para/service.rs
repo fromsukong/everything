@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::features::para::repo;
+use crate::features::para::repo::{self, UpsertParaRow};
 use crate::state::AppState;
 use chrono::Utc;
 use everything_domain::{ParaItem, ParaStatus, ParaType};
@@ -11,19 +11,30 @@ pub struct UpsertParaInput {
     pub slug: String,
     pub title: String,
     pub r#type: ParaType,
-    pub status: ParaStatus,
+    pub status: Option<ParaStatus>,
     pub parent_id: Option<String>,
     pub role: Option<String>,
     pub drive_folder_id: Option<String>,
-    pub github_repos: Vec<String>,
+    pub github_repos: Option<Vec<String>>,
     pub obsidian_path: Option<String>,
-    pub review_cadence_days: i64,
+    pub review_cadence_days: Option<i64>,
     pub last_activity_at: Option<String>,
 }
 
 pub async fn list_items(state: &AppState, limit: i64) -> Result<Vec<ParaItem>, AppError> {
     let clamped = limit.clamp(1, 250);
     state.read(move |conn| repo::list(conn, clamped)).await
+}
+
+pub async fn get_item(state: &AppState, id: &str) -> Result<ParaItem, AppError> {
+    let id = id.to_string();
+    let item = state
+        .read({
+            let id = id.clone();
+            move |conn| repo::get_by_id(conn, &id)
+        })
+        .await?;
+    item.ok_or_else(|| AppError::NotFound(format!("para item {id}")))
 }
 
 pub async fn upsert_item(
@@ -48,7 +59,9 @@ pub async fn upsert_item(
             "title must be 1..=200 characters".to_string(),
         ));
     }
-    if !(1..=3650).contains(&input.review_cadence_days) {
+    if let Some(days) = input.review_cadence_days
+        && !(1..=3650).contains(&days)
+    {
         return Err(AppError::BadRequest(
             "reviewCadenceDays must be between 1 and 3650".to_string(),
         ));
@@ -64,26 +77,24 @@ pub async fn upsert_item(
         None => Uuid::new_v4().to_string(),
     };
     let now_iso = Utc::now().to_rfc3339();
-    let item = ParaItem {
-        id,
-        slug,
-        title,
-        r#type: input.r#type,
-        original_type: None,
-        status: input.status,
-        parent_id: input.parent_id,
-        role: input.role,
-        drive_folder_id: input.drive_folder_id,
-        github_repos: input.github_repos,
-        obsidian_path: input.obsidian_path,
-        review_cadence_days: input.review_cadence_days,
-        last_activity_at: input.last_activity_at,
-        last_reviewed_at: None,
-        created_at: Some(now_iso.clone()),
-        updated_at: now_iso.clone(),
-    };
     state
-        .write(move |conn| repo::upsert(conn, &item, &now_iso))
+        .write(move |conn| {
+            let row = UpsertParaRow {
+                id: &id,
+                slug: &slug,
+                title: &title,
+                r#type: input.r#type,
+                status: input.status,
+                parent_id: input.parent_id.as_deref(),
+                role: input.role.as_deref(),
+                drive_folder_id: input.drive_folder_id.as_deref(),
+                github_repos: input.github_repos.as_deref(),
+                obsidian_path: input.obsidian_path.as_deref(),
+                review_cadence_days: input.review_cadence_days,
+                last_activity_at: input.last_activity_at.as_deref(),
+            };
+            repo::upsert(conn, &row, &now_iso)
+        })
         .await
 }
 

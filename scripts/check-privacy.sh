@@ -45,8 +45,12 @@ fi
 scan_pattern() {
   local label="$1"
   local pattern="$2"
+  local exclude="${3:-}"
   local hits
   hits="$(git grep -nE "$pattern" -- . "${SELF_EXCLUDES[@]}" 2>/dev/null || true)"
+  if [[ -n "$exclude" && -n "$hits" ]]; then
+    hits="$(printf '%s\n' "$hits" | grep -vE "$exclude" || true)"
+  fi
   if [[ -n "$hits" ]]; then
     echo "FAIL [$label]:"
     echo "$hits" | head -n 20
@@ -56,14 +60,14 @@ scan_pattern() {
 
 scan_pattern "secret-token" 'AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{20,}|AKIA[0-9A-Z]{16}|ev_[0-9a-f]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
 scan_pattern "personal-email" '[A-Za-z0-9._%+-]+@(gmail|googlemail|outlook|hotmail|icloud|yahoo)\.com'
-scan_pattern "tailscale-ip" '\b100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}\b'
+scan_pattern "tailscale-ip" '\b100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}\b' '100\.64\.0\.0/10|ModelsTest\.kt:.*100\.(64\.0\.10|127\.255\.254)'
 
 # 3. Also scan unpushed/specified commit range patches + messages when pushing.
 if [[ "$MODE" == "push" && -n "$RANGE" ]]; then
   DIFF_OUT="$(git log -p --format='%B' "$RANGE" -- . "${SELF_EXCLUDES[@]}" 2>/dev/null || true)"
   if [[ -n "$DIFF_OUT" ]]; then
     PUSH_PATTERN='AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{20,}|AKIA[0-9A-Z]{16}|ev_[0-9a-f]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|@(gmail|googlemail|outlook|hotmail|icloud|yahoo)\.com|\b100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}\b'
-    PUSH_HITS="$(printf '%s\n' "$DIFF_OUT" | grep -nE "$PUSH_PATTERN" || true)"
+    PUSH_HITS="$(printf '%s\n' "$DIFF_OUT" | grep -nE "$PUSH_PATTERN" | grep -vE '100\.64\.0\.0/10|100\.(64\.0\.10|127\.255\.254)' || true)"
     if [[ -n "$PUSH_HITS" ]]; then
       echo "FAIL [push-history]: sensitive pattern found in commits $RANGE"
       printf '%s\n' "$PUSH_HITS" | head -n 20

@@ -12,6 +12,9 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+chrono.workspace = true
 clap.workspace = true
 everything-client = { path = "../client" }
+everything-domain = { path = "../domain" }
+serde.workspace = true
 serde_json.workspace = true

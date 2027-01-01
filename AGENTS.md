@@ -14,7 +14,7 @@ Workspace instructions for `fromsukong/everything` — a single-user personal li
 - **Native Android (`apps/android`):** Kotlin + Jetpack Compose + Room outbox + WorkManager. Never use Tauri for Android. Prefer Android **Digital Wellbeing** for wind-down nudges rather than reimplementing lockouts.
 - **Root `Cargo.toml` uses `default-members`:** One `Cargo.lock`, one `target/`. Plain `cargo test` and `cargo clippy` skip Tauri; run `cargo check -p everything-desktop` explicitly for desktop builds.
 - **Formal specs (`specs/`):** Quint `.qnt` specs generate MBT ITF JSON traces replayed directly inside `cargo test` (`crates/server/tests/ingest_conformance.rs`).
-- **v1 focus cutline:** Ship **tasks + PARA + sleep/weight** (`Asia/Bangkok` `+07:00` day bucketing and `sleep_night`) first. CRM, social scheduling, Part 2 public-site migrations, and full finance ledger (reuse `traj` CLI or defer) are deferred cleanly; email rules stay in native Gmail filters XML.
+- **v1 focus cutline:** Ship **tasks + PARA + `sleep_nights` / `body_metrics` REST** (`Asia/Bangkok` `+07:00` day bucketing and `sleep_night`), **`ev` CLI**, **real Svelte 5 / Tauri UI**, and a **1-screen Android Health Connect app** first. CRM, social scheduling, Part 2 public-site migrations, and full finance ledger (reuse `traj` CLI or defer) are deferred cleanly; email rules stay in native Gmail filters XML.
 - **Ops (`ops/`):** Hardened systemd units (`everything-server`, `webhook-gateway`, nightly `everything-backup`), tag-based default-deny Tailscale ACL example, and backup/restore runbook.
 
 ## Commands
@@ -22,6 +22,8 @@ Workspace instructions for `fromsukong/everything` — a single-user personal li
 ```bash
 bun install
 bun run arch:check         # file-length, layer-boundary, and panic-free guards
+bun run privacy:check      # secret, email, Tailscale IP, noreply-email, and .privacy-denylist guard (scripts/check-privacy.sh)
+git config core.hooksPath .githooks  # enable .githooks/pre-push (runs scripts/check-privacy.sh on pushed ranges)
 cargo test                 # runs domain, client, daemon, cli, server, webhook-gateway + Quint MBT traces (skips Tauri)
 cargo clippy --all-targets -- -D warnings
 cargo check -p everything-desktop
@@ -39,3 +41,4 @@ bun run spec:check         # Quint typecheck + 10,000 Rust-backend samples
 7. **Google Calendar vs Tasks:** Google Calendar holds external/actual events (2-min `syncToken` poll inside Tailscale, zero public webhook needed; optional push only to `Time Block`). Set Google OAuth status to **"In production"** so refresh tokens do not expire after 7 days. `everything` owns `tasks` and `plan_blocks`; Google Tasks is never a backend.
 8. **Secrets:** Never commit tokens, OAuth secrets, `.env`, keys, or keystores. Scoped bearer tokens stored as SHA-256 hashes only; deploy secrets via `systemd-creds` (`LoadCredentialEncrypted=`).
 9. **Tailscale-only boundary:** Never expose `/v1/*` or `/mcp` publicly. Bind `everything-server` to `127.0.0.1:8788` behind `tailscale serve` with tag-based default-deny ACLs and key expiry disabled on the tagged node. Public surfaces receive outbound HMAC-signed webhooks only.
+10. **GitHub Issues as task source:** For any PARA project that has a GitHub repository (including `fromsukong/everything`), GitHub Issues are mirrored/linked as tasks (`external_source = "github"`, `external_id = "owner/repo#N"`, `external_url`). Use `ev issues sync` (and webhook processing later) rather than maintaining duplicate manual task lists.
