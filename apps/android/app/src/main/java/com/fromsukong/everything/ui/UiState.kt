@@ -1,0 +1,116 @@
+package com.fromsukong.everything.ui
+
+import androidx.compose.ui.graphics.Color
+import com.fromsukong.everything.calendar.DeviceCalendarEvent
+import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.data.ServerConfig
+import com.fromsukong.everything.data.TaskDto
+import com.fromsukong.everything.data.TodayResponse
+import com.fromsukong.everything.health.HealthAvailability
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.math.abs
+
+enum class AppDestination(val id: String, val label: String) {
+    TODAY("today", "Today"),
+    TASKS("tasks", "Tasks"),
+    TIME("time", "Time"),
+    BODY("body", "Body"),
+    MONEY("money", "Money"),
+    PARA("para", "PARA"),
+    ;
+
+    companion object {
+        fun fromId(id: String, fallback: AppDestination): AppDestination =
+            entries.firstOrNull { it.id == id } ?: fallback
+    }
+}
+
+enum class TimeMode(val id: String) {
+    KEY("key"),
+    ALL("all"),
+    ;
+
+    companion object {
+        fun fromId(id: String): TimeMode = if (id == ALL.id) ALL else KEY
+    }
+}
+
+enum class CaptureKind(val label: String) {
+    TASK("Task"),
+    WEIGHT("Weight"),
+}
+
+data class PendingTaskUndo(
+    val task: TaskDto,
+    val token: Long,
+)
+
+data class MainUiState(
+    val config: ServerConfig = ServerConfig(baseUrl = "", bearerToken = "", deviceId = ""),
+    val today: TodayResponse? = null,
+    val allTasks: List<TaskDto> = emptyList(),
+    val paraItems: List<ParaItemDto> = emptyList(),
+    val snapshotFetchedAtMs: Long? = null,
+    val optimisticallyCompletedIds: Set<String> = emptySet(),
+    val pendingUndo: PendingTaskUndo? = null,
+    val pendingOutboxCount: Int = 0,
+    val isSyncing: Boolean = false,
+    val lastSyncError: String? = null,
+    val healthAvailability: HealthAvailability = HealthAvailability.UNAVAILABLE,
+    val healthPermissionsGranted: Boolean = false,
+    val calendarPermissionGranted: Boolean = false,
+    val deviceCalendars: List<DeviceCalendarInfo> = emptyList(),
+    val calendarEvents: List<DeviceCalendarEvent> = emptyList(),
+    val keyCalendarIds: Set<Long> = emptySet(),
+    val hasPromptedKeyCalendars: Boolean = false,
+    val activeDestination: AppDestination = AppDestination.TODAY,
+    val pinnedSlot1: AppDestination = AppDestination.TASKS,
+    val pinnedSlot2: AppDestination = AppDestination.TIME,
+    val selectedSpaceId: String? = null,
+    val timeMode: TimeMode = TimeMode.KEY,
+    val showAppsSheet: Boolean = false,
+    val showSpacesSheet: Boolean = false,
+    val showQuickCaptureSheet: Boolean = false,
+    val quickCaptureInitialText: String = "",
+    val quickCaptureKind: CaptureKind = CaptureKind.TASK,
+    val quickCaptureSpaceId: String? = null,
+    val showKeyCalendarsSheet: Boolean = false,
+    val showSettingsScreen: Boolean = false,
+    val selectedTask: TaskDto? = null,
+    val isTestingConnection: Boolean = false,
+    val connectionTestStatus: String? = null,
+    val nowInstant: Instant = Instant.now(),
+    val transientMessage: String? = null,
+) {
+    val activeProjects: List<ParaItemDto>
+        get() = paraItems.filter {
+            it.type.equals("project", ignoreCase = true) &&
+                it.status.equals("active", ignoreCase = true)
+        }
+
+    val selectedSpace: ParaItemDto?
+        get() = selectedSpaceId?.let { id -> activeProjects.firstOrNull { it.id == id } }
+
+    val todayBkk: LocalDate
+        get() = today?.todayDateBkk
+            ?.takeIf { it.length >= 10 }
+            ?.let { runCatching { LocalDate.parse(it.substring(0, 10)) }.getOrNull() }
+            ?: nowInstant.atZone(BangkokZone).toLocalDate()
+}
+
+private val SpaceAccentPalette: List<Color> = listOf(
+    Color(0xFF3B6FE0),
+    Color(0xFFE0762B),
+    Color(0xFF8B5CD6),
+    Color(0xFF2F9E6A),
+    Color(0xFFC4432B),
+    Color(0xFF1F8A9C),
+)
+
+fun spaceColorFor(key: String): Color {
+    val index = abs(key.hashCode()) % SpaceAccentPalette.size
+    return SpaceAccentPalette[index]
+}

@@ -1,0 +1,172 @@
+package com.fromsukong.everything
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fromsukong.everything.calendar.DeviceCalendarEvent
+import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.HealthSummaryDto
+import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.data.ServerConfig
+import com.fromsukong.everything.data.SleepNightDto
+import com.fromsukong.everything.data.TaskDto
+import com.fromsukong.everything.data.TodayResponse
+import com.fromsukong.everything.data.WeightEntryDto
+import com.fromsukong.everything.health.HealthAvailability
+import com.fromsukong.everything.ui.AppDestination
+import com.fromsukong.everything.ui.CaptureKind
+import com.fromsukong.everything.ui.EverythingApp
+import com.fromsukong.everything.ui.EverythingAppActions
+import com.fromsukong.everything.ui.EverythingTheme
+import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.TimeMode
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.time.Instant
+import java.time.ZonedDateTime
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-xxhdpi")
+class ScreenshotTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val now = ZonedDateTime.of(2027, 1, 1, 11, 20, 0, 0, BangkokZone).toInstant()
+
+    private val demoProjects = listOf(
+        ParaItemDto(id = "proj-a", slug = "project-a", title = "Project A", type = "project", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
+        ParaItemDto(id = "proj-b", slug = "project-b", title = "Project B", type = "project", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
+        ParaItemDto(id = "area-1", slug = "health", title = "Health", type = "area", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
+    )
+
+    private val demoTasks = listOf(
+        TaskDto(id = "t-1", title = "Draft release notes", status = "todo", priority = 2, dueDate = "2027-01-01", paraItemId = "proj-a", createdAt = "2027-01-01T01:00:00Z", updatedAt = "2027-01-01T01:00:00Z"),
+        TaskDto(id = "t-2", title = "Fix build runner", status = "todo", priority = 2, paraItemId = "proj-b", createdAt = "2026-12-31T08:00:00Z", updatedAt = "2026-12-31T08:00:00Z"),
+        TaskDto(id = "t-3", title = "Order spare filament", status = "todo", priority = 3, paraItemId = "proj-a", createdAt = "2026-12-30T08:00:00Z", updatedAt = "2026-12-30T08:00:00Z"),
+        TaskDto(id = "t-4", title = "Review checklist", status = "inbox", priority = 3, createdAt = "2026-12-29T08:00:00Z", updatedAt = "2026-12-29T08:00:00Z"),
+        TaskDto(id = "t-5", title = "Clean desk", status = "inbox", priority = 4, createdAt = "2026-12-28T08:00:00Z", updatedAt = "2026-12-28T08:00:00Z"),
+        TaskDto(id = "t-6", title = "Archive old docs", status = "todo", priority = 4, externalSource = "github", externalId = "org/repo#12", createdAt = "2026-12-27T08:00:00Z", updatedAt = "2026-12-27T08:00:00Z"),
+        TaskDto(id = "t-7", title = "Update README", status = "todo", priority = 3, externalSource = "github", externalId = "org/repo#15", createdAt = "2026-12-26T08:00:00Z", updatedAt = "2026-12-26T08:00:00Z"),
+    )
+
+    private fun ms(day: Int, hour: Int, min: Int): Long =
+        ZonedDateTime.of(2027, 1, day, hour, min, 0, 0, BangkokZone).toInstant().toEpochMilli()
+
+    private fun allDayMs(day: Int): Long =
+        Instant.parse(String.format("2027-01-%02dT00:00:00Z", day)).toEpochMilli()
+
+    private val demoCalendars = listOf(
+        DeviceCalendarInfo(1L, "Work", "account-a", 0xFFE0762B.toInt(), true),
+        DeviceCalendarInfo(2L, "Focus", "account-a", 0xFF3B6FE0.toInt(), true),
+        DeviceCalendarInfo(3L, "Health", "account-b", 0xFF2F9E6A.toInt(), true),
+        DeviceCalendarInfo(4L, "Routine", "account-b", 0xFF8B5CD6.toInt(), true),
+    )
+
+    private val demoEvents = listOf(
+        DeviceCalendarEvent(1L, 4L, "Routine", 0xFF8B5CD6.toInt(), "Morning routine", ms(1, 7, 0), ms(1, 7, 45)),
+        DeviceCalendarEvent(2L, 3L, "Health", 0xFF2F9E6A.toInt(), "Exercise", ms(1, 8, 0), ms(1, 9, 0)),
+        DeviceCalendarEvent(3L, 2L, "Focus", 0xFF3B6FE0.toInt(), "Deep work", ms(1, 9, 0), ms(1, 11, 0)),
+        DeviceCalendarEvent(4L, 2L, "Focus", 0xFF3B6FE0.toInt(), "Reading block", ms(1, 11, 0), ms(1, 12, 0)),
+        DeviceCalendarEvent(5L, 1L, "Work", 0xFFE0762B.toInt(), "Project A sync", ms(1, 14, 0), ms(1, 15, 0)),
+        DeviceCalendarEvent(6L, 2L, "Focus", 0xFF3B6FE0.toInt(), "Workshop prep", ms(1, 16, 0), ms(1, 17, 30)),
+        DeviceCalendarEvent(7L, 4L, "Routine", 0xFF8B5CD6.toInt(), "Wind down for 8h", ms(1, 21, 30), ms(1, 22, 0)),
+        DeviceCalendarEvent(8L, 1L, "Work", 0xFFC4432B.toInt(), "Form deadline", allDayMs(5), allDayMs(6), allDay = true),
+        DeviceCalendarEvent(9L, 3L, "Health", 0xFF2F9E6A.toInt(), "Weekend run", ms(9, 10, 0), ms(9, 11, 0)),
+        DeviceCalendarEvent(10L, 4L, "Routine", 0xFF3B6FE0.toInt(), "Dentist", ms(14, 13, 0), ms(14, 14, 0)),
+    )
+
+    private val demoHealth = HealthSummaryDto(
+        targetSleepMinutes = 480,
+        latestSleep = SleepNightDto(sleepDate = "2027-01-01", durationMinutes = 465, napMinutes = 30),
+        sleepNights = listOf(
+            SleepNightDto(sleepDate = "2027-01-01", durationMinutes = 465, napMinutes = 30),
+            SleepNightDto(sleepDate = "2026-12-31", durationMinutes = 490),
+            SleepNightDto(sleepDate = "2026-12-30", durationMinutes = 330),
+            SleepNightDto(sleepDate = "2026-12-29", durationMinutes = 485),
+            SleepNightDto(sleepDate = "2026-12-28", durationMinutes = 480),
+            SleepNightDto(sleepDate = "2026-12-26", durationMinutes = 495),
+        ),
+        latestWeight = WeightEntryDto(id = "w-2", valueNum = 70.4, measuredAt = "2027-01-01T00:30:00Z"),
+        weightHistory = listOf(
+            WeightEntryDto(id = "w-2", valueNum = 70.4, measuredAt = "2027-01-01T00:30:00Z"),
+            WeightEntryDto(id = "w-1", valueNum = 70.8, measuredAt = "2026-12-25T00:30:00Z"),
+        ),
+    )
+
+    private fun baseState(): MainUiState = MainUiState(
+        config = ServerConfig(baseUrl = "https://example.invalid", bearerToken = "demo", deviceId = "demo"),
+        today = TodayResponse(todayDateBkk = "2027-01-01", topTasks = demoTasks.take(5), inboxCount = 2, openTaskCount = 7, paraItems = demoProjects, health = demoHealth),
+        allTasks = demoTasks,
+        paraItems = demoProjects,
+        healthAvailability = HealthAvailability.AVAILABLE,
+        healthPermissionsGranted = true,
+        calendarPermissionGranted = true,
+        deviceCalendars = demoCalendars,
+        calendarEvents = demoEvents,
+        keyCalendarIds = setOf(1L, 3L, 4L),
+        hasPromptedKeyCalendars = true,
+        nowInstant = now,
+    )
+
+    private fun capture(name: String, dark: Boolean = false, state: MainUiState) {
+        composeRule.setContent {
+            EverythingTheme(darkTheme = dark) {
+                EverythingApp(state = state, actions = EverythingAppActions())
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test
+    fun todayLight() = capture("today_light", dark = false, state = baseState())
+
+    @Test
+    fun todayDark() = capture("today_dark", dark = true, state = baseState())
+
+    @Test
+    fun timeKey() = capture(
+        "time_key",
+        dark = false,
+        state = baseState().copy(activeDestination = AppDestination.TIME, timeMode = TimeMode.KEY),
+    )
+
+    @Test
+    fun timeAll() = capture(
+        "time_all",
+        dark = false,
+        state = baseState().copy(activeDestination = AppDestination.TIME, timeMode = TimeMode.ALL),
+    )
+
+    @Test
+    fun appsSheet() = capture(
+        "apps_sheet",
+        dark = false,
+        state = baseState().copy(showAppsSheet = true),
+    )
+
+    @Test
+    fun spacesSheet() = capture(
+        "spaces_sheet",
+        dark = false,
+        state = baseState().copy(showSpacesSheet = true),
+    )
+
+    @Test
+    fun quickCapture() = capture(
+        "quick_capture",
+        dark = false,
+        state = baseState().copy(
+            showQuickCaptureSheet = true,
+            quickCaptureKind = CaptureKind.TASK,
+            quickCaptureInitialText = "Call supplier tomorrow · พรุ่งนี้",
+            quickCaptureSpaceId = "proj-a",
+        ),
+    )
+}

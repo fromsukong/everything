@@ -1,11 +1,13 @@
 package com.fromsukong.everything
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -18,10 +20,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fromsukong.everything.health.HealthConnectReader
+import com.fromsukong.everything.ui.CaptureKind
+import com.fromsukong.everything.ui.EverythingApp
+import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainViewModel
-import com.fromsukong.everything.ui.SettingsDialog
-import com.fromsukong.everything.ui.TodayScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -30,46 +33,68 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val launchedForHealthRationale = isHealthRationaleIntent(intent)
+        handleIncomingCaptureIntent(intent)
 
         setContent {
             EverythingTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
                 var showRationaleDialog by remember { mutableStateOf(launchedForHealthRationale) }
 
-                val permissionLauncher = rememberLauncherForActivityResult(
+                val healthPermissionLauncher = rememberLauncherForActivityResult(
                     contract = PermissionController.createRequestPermissionResultContract(),
                 ) {
                     viewModel.onHealthPermissionsResult()
                 }
+                val calendarPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    viewModel.onCalendarPermissionResult(granted)
+                }
 
-                TodayScreen(
-                    state = state,
-                    onSync = viewModel::syncNow,
-                    onOpenSettings = viewModel::openSettings,
-                    onRequestHealthPermissions = {
-                        permissionLauncher.launch(HealthConnectReader.REQUIRED_PERMISSIONS)
-                    },
-                    onOpenHealthSettings = {
-                        val settingsIntent = HealthConnectReader(this@MainActivity).settingsIntent()
-                        runCatching { startActivity(settingsIntent) }
-                    },
-                    onCaptureTask = viewModel::captureTask,
-                    onCompleteTask = viewModel::completeTask,
-                    onLogWeight = viewModel::logManualWeight,
-                    onClearStatusMessage = viewModel::clearStatusMessage,
-                )
-
-                if (state.showSettingsDialog) {
-                    SettingsDialog(
-                        initialConfig = state.config,
-                        isTestingConnection = state.isTestingConnection,
-                        connectionTestStatus = state.connectionTestStatus,
-                        onDismiss = viewModel::closeSettings,
+                val actions = remember {
+                    EverythingAppActions(
+                        onNavigate = viewModel::navigate,
+                        onOpenApps = { viewModel.setAppsSheetVisible(true) },
+                        onDismissApps = { viewModel.setAppsSheetVisible(false) },
+                        onPinToSlot = viewModel::pinToSlot,
+                        onOpenSpaces = { viewModel.setSpacesSheetVisible(true) },
+                        onDismissSpaces = { viewModel.setSpacesSheetVisible(false) },
+                        onSelectSpace = viewModel::selectSpace,
+                        onTimeModeChange = viewModel::setTimeMode,
+                        onOpenCapture = { viewModel.openCapture() },
+                        onDismissCapture = viewModel::closeCapture,
+                        onCaptureKindChange = viewModel::setCaptureKind,
+                        onCaptureSpaceChange = viewModel::setCaptureSpace,
+                        onSubmitTask = viewModel::captureTask,
+                        onSubmitWeight = viewModel::logManualWeight,
+                        onCompleteTask = viewModel::requestCompleteTask,
+                        onUndoComplete = viewModel::undoCompleteTask,
+                        onCommitUndo = viewModel::commitUndoComplete,
+                        onSelectTask = viewModel::selectTask,
+                        onRequestCalendarPermission = {
+                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                        },
+                        onOpenKeyCalendars = { viewModel.setKeyCalendarsSheetVisible(true) },
+                        onDismissKeyCalendars = viewModel::dismissKeyCalendarsSheet,
+                        onSaveKeyCalendars = viewModel::saveKeyCalendars,
+                        onToggleKeyCalendar = viewModel::toggleKeyCalendar,
+                        onOpenSettings = viewModel::openSettings,
+                        onCloseSettings = viewModel::closeSettings,
                         onTestConnection = viewModel::testConnection,
-                        onSave = viewModel::saveSettings,
+                        onSaveServer = viewModel::saveSettings,
                         onClearCredentials = viewModel::clearCredentials,
+                        onRequestHealthPermissions = {
+                            healthPermissionLauncher.launch(HealthConnectReader.REQUIRED_PERMISSIONS)
+                        },
+                        onOpenHealthSettings = {
+                            val settingsIntent = HealthConnectReader(this@MainActivity).settingsIntent()
+                            runCatching { startActivity(settingsIntent) }
+                        },
+                        onClearTransientMessage = viewModel::clearTransientMessage,
                     )
                 }
+
+                EverythingApp(state = state, actions = actions)
 
                 if (showRationaleDialog) {
                     AlertDialog(
@@ -87,9 +112,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingCaptureIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
-        viewModel.refreshHealthStatus()
+        viewModel.refreshOnResume()
+    }
+
+    override fun onStop() {
+        viewModel.flushPendingCompletions()
+        super.onStop()
+    }
+
+    private fun handleIncomingCaptureIntent(intent: Intent?) {
+        if (intent == null) return
+        when (intent.action) {
+            ACTION_QUICK_CAPTURE -> viewModel.openCapture(initialText = "", kind = CaptureKind.TASK)
+            Intent.ACTION_SEND -> {
+                if (intent.type?.startsWith("text/") == true) {
+                    val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+                    viewModel.openCapture(initialText = sharedText, kind = CaptureKind.TASK)
+                }
+            }
+        }
     }
 
     private fun isHealthRationaleIntent(intent: Intent?): Boolean {
@@ -99,6 +151,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val ACTION_QUICK_CAPTURE = "com.fromsukong.everything.ACTION_QUICK_CAPTURE"
         private const val ACTION_SHOW_PERMISSIONS_RATIONALE =
             "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"
     }

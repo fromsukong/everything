@@ -4,7 +4,9 @@ import com.fromsukong.everything.data.CompleteTaskRequest
 import com.fromsukong.everything.data.CreateTaskRequest
 import com.fromsukong.everything.data.EverythingJson
 import com.fromsukong.everything.data.HealthResponse
+import com.fromsukong.everything.data.ParaListResponse
 import com.fromsukong.everything.data.SleepLogRequest
+import com.fromsukong.everything.data.SleepNightDto
 import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.data.WeightEntryDto
 import com.fromsukong.everything.data.WeightLogRequest
@@ -174,5 +176,21 @@ class ModelsTest {
         assertFalse(isAllowedServerUrl("http://100.128.0.1:8788"))
         assertFalse(isAllowedServerUrl("ftp://node.tailnet.ts.net"))
         assertFalse(isAllowedServerUrl(""))
+    }
+
+    @Test
+    fun defaultsNapMinutesWhenAbsentOrNullAndDecodesParaList() {
+        val absent = EverythingJson.decodeFromString<SleepNightDto>("""{"sleepDate":"2027-01-01","durationMinutes":450}""")
+        assertEquals(0, absent.napMinutes)
+        val nullVal = EverythingJson.decodeFromString<SleepNightDto>("""{"sleepDate":"2027-01-01","durationMinutes":450,"napMinutes":null}""")
+        assertEquals(0, nullVal.napMinutes)
+        val present = EverythingJson.decodeFromString<SleepNightDto>("""{"sleepDate":"2027-01-01","durationMinutes":450,"napMinutes":30}""")
+        assertEquals(30, present.napMinutes)
+
+        val para = EverythingJson.decodeFromString<ParaListResponse>(
+            """{"items":[{"id":"p-1","slug":"project-a","title":"Project A","type":"project","status":"active","updatedAt":"2027-01-01T00:00:00Z"}]}""",
+        )
+        assertEquals(1, para.items.size)
+        assertEquals("Project A", para.items[0].title)
     }
 }

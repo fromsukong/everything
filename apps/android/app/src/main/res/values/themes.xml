@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Everything" parent="android:Theme.Material.Light.NoActionBar" />
+    <color name="ev_bg">#FBFAF8</color>
+    <style name="Theme.Everything" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ev_bg</item>
+    </style>
 </resources>

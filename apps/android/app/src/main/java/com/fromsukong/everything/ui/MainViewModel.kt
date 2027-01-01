@@ -3,156 +3,174 @@ package com.fromsukong.everything.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.fromsukong.everything.data.CompleteTaskOutboxPayload
-import com.fromsukong.everything.data.CreateTaskRequest
+import com.fromsukong.everything.calendar.DeviceCalendarReader
 import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.EverythingDatabase
 import com.fromsukong.everything.data.EverythingJson
-import com.fromsukong.everything.data.OutboxEntity
-import com.fromsukong.everything.data.OutboxKind
-import com.fromsukong.everything.data.ServerConfig
+import com.fromsukong.everything.data.ParaListResponse
 import com.fromsukong.everything.data.ServerConfigStore
 import com.fromsukong.everything.data.TaskDto
+import com.fromsukong.everything.data.TasksListResponse
 import com.fromsukong.everything.data.TodayResponse
-import com.fromsukong.everything.data.WeightLogRequest
+import com.fromsukong.everything.data.UiPreferencesStore
 import com.fromsukong.everything.data.isAllowedServerUrl
 import com.fromsukong.everything.data.normalizeBaseUrl
+import com.fromsukong.everything.domain.parseQuickCaptureDate
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.sync.SyncWorker
 import java.time.Instant
-import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
-
-data class MainUiState(
-    val config: ServerConfig = ServerConfig(baseUrl = "", bearerToken = "", deviceId = ""),
-    val today: TodayResponse? = null,
-    val snapshotFetchedAtMs: Long? = null,
-    val optimisticallyCompletedIds: Set<String> = emptySet(),
-    val pendingOutboxCount: Int = 0,
-    val isSyncing: Boolean = false,
-    val isOnline: Boolean = false,
-    val lastSyncError: String? = null,
-    val statusMessage: String? = null,
-    val healthAvailability: HealthAvailability = HealthAvailability.UNAVAILABLE,
-    val healthPermissionsGranted: Boolean = false,
-    val showSettingsDialog: Boolean = false,
-    val isTestingConnection: Boolean = false,
-    val connectionTestStatus: String? = null,
-)
+import kotlinx.coroutines.withContext
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val configStore = ServerConfigStore(appContext)
+    private val uiPrefs = UiPreferencesStore(appContext)
     private val dao = EverythingDatabase.getInstance(appContext).outboxDao()
     private val api = EverythingApi()
     private val healthReader = HealthConnectReader(appContext)
+    private val calendarReader = DeviceCalendarReader(appContext)
+    private val undoSeq = AtomicLong(1L)
 
-    private val _uiState = MutableStateFlow(
-        MainUiState(
-            config = configStore.load(),
-            healthAvailability = healthReader.availability(),
-        ),
-    )
+    private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     init {
         observeLocalState()
         refreshHealthStatus()
+        refreshCalendars()
         if (_uiState.value.config.isConfigured) {
             SyncWorker.schedulePeriodic(appContext)
             syncNow()
         }
     }
 
+    private fun initialState(): MainUiState {
+        val prefs = uiPrefs.load()
+        return MainUiState(
+            config = configStore.load(),
+            healthAvailability = healthReader.availability(),
+            calendarPermissionGranted = calendarReader.hasPermission(),
+            keyCalendarIds = prefs.keyCalendarIds,
+            hasPromptedKeyCalendars = prefs.hasPromptedKeyCalendars,
+            selectedSpaceId = prefs.selectedSpaceId,
+            pinnedSlot1 = AppDestination.fromId(prefs.pinnedSlot1, AppDestination.TASKS),
+            pinnedSlot2 = AppDestination.fromId(prefs.pinnedSlot2, AppDestination.TIME),
+            timeMode = TimeMode.fromId(prefs.timeMode),
+        )
+    }
+
     private fun observeLocalState() {
         viewModelScope.launch {
-            dao.observePendingCount().collect { count ->
-                _uiState.update { it.copy(pendingOutboxCount = count) }
-            }
+            dao.observePendingCount().collect { count -> _uiState.update { it.copy(pendingOutboxCount = count) } }
         }
         viewModelScope.launch {
             dao.observeSnapshot(EverythingDatabase.SNAPSHOT_TODAY_KEY).collect { snapshot ->
-                val decoded = snapshot?.let {
-                    runCatching {
-                        EverythingJson.decodeFromString<TodayResponse>(it.payloadJson)
-                    }.getOrNull()
-                }
-                _uiState.update {
-                    it.copy(
-                        today = decoded,
-                        snapshotFetchedAtMs = snapshot?.fetchedAtMs,
-                    )
-                }
+                val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<TodayResponse>(it.payloadJson) }.getOrNull() }
+                _uiState.update { s -> s.copy(today = decoded, paraItems = s.paraItems.ifEmpty { decoded?.paraItems.orEmpty() }, snapshotFetchedAtMs = snapshot?.fetchedAtMs) }
             }
         }
+        viewModelScope.launch {
+            dao.observeSnapshot(SNAPSHOT_TASKS_KEY).collect { snapshot ->
+                val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<TasksListResponse>(it.payloadJson) }.getOrNull() }
+                if (decoded != null) _uiState.update { it.copy(allTasks = decoded.tasks) }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeSnapshot(SNAPSHOT_PARA_KEY).collect { snapshot ->
+                val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<ParaListResponse>(it.payloadJson) }.getOrNull() }
+                if (decoded != null) _uiState.update { it.copy(paraItems = decoded.items) }
+            }
+        }
+    }
+
+    fun refreshOnResume() {
+        _uiState.update { it.copy(nowInstant = Instant.now()) }
+        refreshHealthStatus()
+        refreshCalendars()
     }
 
     fun refreshHealthStatus() {
         viewModelScope.launch {
             val availability = healthReader.availability()
-            val granted = if (availability == HealthAvailability.AVAILABLE) {
-                healthReader.hasAllPermissions()
-            } else {
-                false
-            }
-            _uiState.update {
-                it.copy(
-                    healthAvailability = availability,
-                    healthPermissionsGranted = granted,
-                )
-            }
+            val granted = availability == HealthAvailability.AVAILABLE && healthReader.hasAllPermissions()
+            _uiState.update { it.copy(healthAvailability = availability, healthPermissionsGranted = granted) }
         }
+    }
+
+    fun refreshCalendars() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val snap = readCalendarWindow(calendarReader)
+            _uiState.update { it.copy(calendarPermissionGranted = snap.permissionGranted, deviceCalendars = snap.calendars, calendarEvents = snap.events, nowInstant = snap.now) }
+        }
+    }
+
+    fun onCalendarPermissionResult(granted: Boolean) {
+        refreshCalendars()
+        val s = _uiState.value
+        if (granted && !s.hasPromptedKeyCalendars && s.keyCalendarIds.isEmpty()) _uiState.update { it.copy(showKeyCalendarsSheet = true) }
     }
 
     fun onHealthPermissionsResult() {
         refreshHealthStatus()
-        if (_uiState.value.config.isConfigured) {
-            syncNow()
+        if (_uiState.value.config.isConfigured) syncNow()
+    }
+
+    fun navigate(destination: AppDestination) {
+        _uiState.update { it.copy(activeDestination = destination, showAppsSheet = false, showSettingsScreen = false, nowInstant = Instant.now()) }
+        val s = _uiState.value
+        if (destination == AppDestination.TIME && s.calendarPermissionGranted && !s.hasPromptedKeyCalendars && s.keyCalendarIds.isEmpty()) {
+            _uiState.update { it.copy(showKeyCalendarsSheet = true) }
         }
     }
 
-    fun openSettings() {
-        _uiState.update {
-            it.copy(
-                showSettingsDialog = true,
-                connectionTestStatus = null,
-            )
-        }
+    fun setTimeMode(mode: TimeMode) { uiPrefs.setTimeMode(mode.id); _uiState.update { it.copy(timeMode = mode) } }
+    fun setAppsSheetVisible(visible: Boolean) { _uiState.update { it.copy(showAppsSheet = visible) } }
+    fun setSpacesSheetVisible(visible: Boolean) { _uiState.update { it.copy(showSpacesSheet = visible) } }
+    fun setKeyCalendarsSheetVisible(visible: Boolean) { _uiState.update { it.copy(showKeyCalendarsSheet = visible) } }
+    fun dismissKeyCalendarsSheet() { uiPrefs.markKeyCalendarsPrompted(); _uiState.update { it.copy(showKeyCalendarsSheet = false, hasPromptedKeyCalendars = true) } }
+    fun saveKeyCalendars(ids: Set<Long>) { uiPrefs.setKeyCalendarIds(ids); _uiState.update { it.copy(keyCalendarIds = ids, hasPromptedKeyCalendars = true, showKeyCalendarsSheet = false) } }
+    fun toggleKeyCalendar(id: Long) { val cur = _uiState.value.keyCalendarIds; saveKeyCalendars(if (id in cur) cur - id else cur + id) }
+    fun selectSpace(spaceId: String?) { uiPrefs.setSelectedSpaceId(spaceId); _uiState.update { it.copy(selectedSpaceId = spaceId, showSpacesSheet = false) } }
+    fun openCapture(initialText: String = "", kind: CaptureKind = CaptureKind.TASK) {
+        _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureSpaceId = it.selectedSpaceId, showAppsSheet = false) }
     }
+    fun closeCapture() { _uiState.update { it.copy(showQuickCaptureSheet = false, quickCaptureInitialText = "") } }
+    fun setCaptureKind(kind: CaptureKind) { _uiState.update { it.copy(quickCaptureKind = kind) } }
+    fun setCaptureSpace(spaceId: String?) { _uiState.update { it.copy(quickCaptureSpaceId = spaceId) } }
+    fun selectTask(task: TaskDto?) { _uiState.update { it.copy(selectedTask = task) } }
+    fun openSettings() { _uiState.update { it.copy(showAppsSheet = false, showSettingsScreen = true, connectionTestStatus = null) } }
+    fun closeSettings() { _uiState.update { it.copy(showSettingsScreen = false, connectionTestStatus = null) } }
+    fun clearTransientMessage() { _uiState.update { it.copy(transientMessage = null) } }
 
-    fun closeSettings() {
-        _uiState.update {
-            it.copy(
-                showSettingsDialog = false,
-                connectionTestStatus = null,
-            )
+    fun pinToSlot(slotIndex: Int, destination: AppDestination) {
+        if (destination == AppDestination.TODAY) return
+        val s = _uiState.value
+        val (n1, n2) = if (slotIndex == 0) {
+            if (destination == s.pinnedSlot2) destination to s.pinnedSlot1 else destination to s.pinnedSlot2
+        } else {
+            if (destination == s.pinnedSlot1) s.pinnedSlot2 to destination else s.pinnedSlot1 to destination
         }
-    }
-
-    fun clearStatusMessage() {
-        _uiState.update { it.copy(statusMessage = null) }
+        uiPrefs.setPinnedSlots(n1.id, n2.id)
+        _uiState.update { it.copy(pinnedSlot1 = n1, pinnedSlot2 = n2) }
     }
 
     fun testConnection(rawBaseUrl: String) {
         val cleaned = normalizeBaseUrl(rawBaseUrl)
         if (!isAllowedServerUrl(cleaned)) {
-            _uiState.update {
-                it.copy(
-                    connectionTestStatus = "Use https:// (or http:// only for localhost / 100.64.0.0/10).",
-                )
-            }
+            _uiState.update { it.copy(connectionTestStatus = "Use https:// (or http:// only for localhost / 100.64.0.0/10).") }
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isTestingConnection = true, connectionTestStatus = null) }
-            val result = api.checkHealth(cleaned)
-            val status = result.fold(
+            val status = api.checkHealth(cleaned).fold(
                 onSuccess = { if (it.ok) "Connected (/health ok)" else "Server responded ok=false" },
                 onFailure = { "Failed: ${it.message ?: "unreachable"}" },
             )
@@ -163,23 +181,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveSettings(rawBaseUrl: String, rawToken: String, rawDeviceId: String): String? {
         val cleanedUrl = normalizeBaseUrl(rawBaseUrl)
         val cleanedToken = rawToken.trim()
-        if (!isAllowedServerUrl(cleanedUrl)) {
-            return "Server URL must use https:// (or http:// only for localhost / Tailscale 100.64.0.0/10)."
-        }
-        if (cleanedToken.isEmpty()) {
-            return "Scoped bearer token is required."
-        }
+        if (!isAllowedServerUrl(cleanedUrl)) return "Use https:// (or http:// only for localhost / Tailscale 100.64.0.0/10)."
+        if (cleanedToken.isEmpty()) return "Scoped bearer token is required."
         configStore.save(cleanedUrl, cleanedToken, rawDeviceId)
-        val updated = configStore.load()
-        _uiState.update {
-            it.copy(
-                config = updated,
-                showSettingsDialog = false,
-                connectionTestStatus = null,
-                lastSyncError = null,
-                statusMessage = "Server settings saved",
-            )
-        }
+        _uiState.update { it.copy(config = configStore.load(), showSettingsScreen = false, lastSyncError = null, connectionTestStatus = null) }
         SyncWorker.schedulePeriodic(appContext)
         syncNow()
         return null
@@ -187,118 +192,87 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearCredentials() {
         configStore.clearCredentials()
-        _uiState.update {
-            it.copy(
-                config = configStore.load(),
-                showSettingsDialog = false,
-                isOnline = false,
-                lastSyncError = null,
-                statusMessage = "Credentials cleared",
-            )
-        }
+        _uiState.update { it.copy(config = configStore.load(), showSettingsScreen = false, lastSyncError = null) }
     }
 
     fun syncNow() {
-        if (!_uiState.value.config.isConfigured || _uiState.value.isSyncing) return
+        val config = _uiState.value.config
+        if (!config.isConfigured || _uiState.value.isSyncing) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true) }
             val outcome = SyncWorker.syncNow(appContext, api)
-            _uiState.update { state ->
-                state.copy(
+            withContext(Dispatchers.IO) { refreshSecondarySnapshots(api, dao, config) }
+            _uiState.update { s ->
+                s.copy(
                     isSyncing = false,
-                    isOnline = outcome.refreshedToday,
                     lastSyncError = outcome.errorMessage,
-                    optimisticallyCompletedIds = if (outcome.refreshedToday) {
-                        emptySet()
-                    } else {
-                        state.optimisticallyCompletedIds
-                    },
+                    nowInstant = Instant.now(),
+                    optimisticallyCompletedIds = if (outcome.refreshedToday) emptySet() else s.optimisticallyCompletedIds,
                 )
             }
         }
     }
 
-    fun captureTask(rawTitle: String): Boolean {
-        val title = rawTitle.trim()
-        if (title.isEmpty()) return false
-        val clipped = title.take(300)
+    fun captureTask(rawText: String, spaceId: String?): Boolean {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return false
+        val parsed = parseQuickCaptureDate(trimmed, _uiState.value.todayBkk)
         viewModelScope.launch {
-            val payload = CreateTaskRequest(
-                title = clipped,
-                priority = 3,
-                status = "inbox",
-            )
-            dao.insertIgnore(
-                OutboxEntity(
-                    idempotencyKey = "task:create:${UUID.randomUUID()}",
-                    kind = OutboxKind.CREATE_TASK,
-                    payloadJson = EverythingJson.encodeToString(payload),
-                    createdAtMs = System.currentTimeMillis(),
-                ),
-            )
-            _uiState.update { it.copy(statusMessage = "Task queued") }
-            if (_uiState.value.config.isConfigured) {
-                SyncWorker.enqueueOneTime(appContext)
-                syncNow()
-            }
+            enqueueCreateTask(dao, appContext, _uiState.value.config.isConfigured, parsed.cleanTitle.take(300), spaceId, parsed.dueDate?.toString())
+            _uiState.update { it.copy(showQuickCaptureSheet = false, quickCaptureInitialText = "", transientMessage = "Task saved") }
+            syncNow()
         }
         return true
     }
 
-    fun completeTask(task: TaskDto) {
-        _uiState.update { state ->
-            state.copy(optimisticallyCompletedIds = state.optimisticallyCompletedIds + task.id)
-        }
+    fun requestCompleteTask(task: TaskDto) {
+        _uiState.value.pendingUndo?.let { prev -> commitComplete(prev.task) }
+        val token = undoSeq.incrementAndGet()
+        _uiState.update { it.copy(optimisticallyCompletedIds = it.optimisticallyCompletedIds + task.id, pendingUndo = PendingTaskUndo(task, token)) }
+    }
+
+    fun undoCompleteTask(token: Long) {
+        val pending = _uiState.value.pendingUndo ?: return
+        if (pending.token != token) return
+        _uiState.update { it.copy(optimisticallyCompletedIds = it.optimisticallyCompletedIds - pending.task.id, pendingUndo = null) }
+    }
+
+    fun commitUndoComplete(token: Long) {
+        val pending = _uiState.value.pendingUndo ?: return
+        if (pending.token != token) return
+        _uiState.update { it.copy(pendingUndo = null) }
+        commitComplete(pending.task)
+    }
+
+    fun flushPendingCompletions() {
+        val pending = _uiState.value.pendingUndo ?: return
+        _uiState.update { it.copy(pendingUndo = null) }
+        commitComplete(pending.task)
+    }
+
+    private fun commitComplete(task: TaskDto) {
         viewModelScope.launch {
-            val payload = CompleteTaskOutboxPayload(
-                taskId = task.id,
-                expectedRev = task.rev,
-            )
-            dao.insertIgnore(
-                OutboxEntity(
-                    idempotencyKey = "task:complete:${task.id}:${task.rev}",
-                    kind = OutboxKind.COMPLETE_TASK,
-                    payloadJson = EverythingJson.encodeToString(payload),
-                    createdAtMs = System.currentTimeMillis(),
-                ),
-            )
-            if (_uiState.value.config.isConfigured) {
-                SyncWorker.enqueueOneTime(appContext)
-                syncNow()
-            }
+            enqueueCompleteTask(dao, appContext, _uiState.value.config.isConfigured, task)
+            syncNow()
         }
     }
 
     fun logManualWeight(rawWeight: String): Boolean {
         val value = rawWeight.trim().replace(',', '.').toDoubleOrNull()
         if (value == null || !value.isFinite() || value !in 20.0..400.0) {
-            _uiState.update { it.copy(statusMessage = "Enter weight between 20 and 400 kg") }
+            _uiState.update { it.copy(transientMessage = "Enter weight between 20 and 400 kg") }
             return false
         }
         viewModelScope.launch {
-            val config = _uiState.value.config
-            val nowIso = Instant.now().toString()
-            val payload = WeightLogRequest(
-                deviceId = config.deviceId.ifBlank { "android-local" },
-                valueNum = value,
-                unit = "kg",
-                measuredAt = nowIso,
-                source = "manual",
-            )
-            dao.insertIgnore(
-                OutboxEntity(
-                    idempotencyKey = "weight:manual:${UUID.randomUUID()}",
-                    kind = OutboxKind.WEIGHT_LOG,
-                    payloadJson = EverythingJson.encodeToString(payload),
-                    createdAtMs = System.currentTimeMillis(),
-                ),
-            )
-            _uiState.update { it.copy(statusMessage = "Weight queued") }
-            if (config.isConfigured) {
-                SyncWorker.enqueueOneTime(appContext)
-                syncNow()
-            }
+            enqueueManualWeight(dao, appContext, _uiState.value.config, value)
+            _uiState.update { it.copy(showQuickCaptureSheet = false, quickCaptureInitialText = "", transientMessage = "Weight saved") }
+            syncNow()
         }
         return true
+    }
+
+    override fun onCleared() {
+        flushPendingCompletions()
+        super.onCleared()
     }
 }
