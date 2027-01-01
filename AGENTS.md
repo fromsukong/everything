@@ -13,6 +13,7 @@ Workspace instructions for `fromsukong/everything` — a single-user personal li
 - **Native Android (`apps/android`):** Kotlin + Jetpack Compose + Room outbox + WorkManager. Never use Tauri for Android. Prefer Android **Digital Wellbeing** for wind-down nudges rather than reimplementing lockouts.
 - **Root `Cargo.toml` uses `default-members`:** One `Cargo.lock`, one `target/`. Plain `cargo test` and `cargo clippy` skip Tauri; run `cargo check -p everything-desktop` explicitly for desktop builds.
 - **v1 focus cutline:** Ship **tasks + PARA + `sleep_nights` / `body_metrics` REST** (`Asia/Bangkok` `+07:00` day bucketing and `sleep_night`), **`ev` CLI**, **real Svelte 5 / Tauri UI**, and a **1-screen Android Health Connect app** first. CRM, social scheduling, Part 2 public-site migrations, and full finance ledger (reuse `traj` CLI or defer) are deferred cleanly; email rules stay in native Gmail filters XML.
+- **Money scope:** Capture of bank app notifications (`money_notifications`) and extracted bank statement text (`money_statements`) is in scope — capture first, then parsing and reconciliation from real captured text. Still no double-entry ledger (reuse `traj` CLI or defer).
 - **Ops (`ops/`):** Hardened systemd units (`everything-server`, nightly `everything-backup`), tag-based default-deny Tailscale ACL example, and backup/restore runbook.
 
 ## Commands
@@ -39,3 +40,4 @@ cargo check -p everything-desktop
 8. **Secrets:** Never commit tokens, OAuth secrets, `.env`, keys, or keystores. Scoped bearer tokens stored as SHA-256 hashes only; deploy secrets via `systemd-creds` (`LoadCredentialEncrypted=`).
 9. **Tailscale-only boundary:** Never expose `/v1/*` or `/mcp` publicly. Bind `everything-server` to `127.0.0.1:8788` behind `tailscale serve` with tag-based default-deny ACLs and key expiry disabled on the tagged node. Public surfaces receive outbound HMAC-signed webhooks only.
 10. **GitHub Issues as task source:** For any PARA project that has a GitHub repository (including `fromsukong/everything`), GitHub Issues are mirrored/linked as tasks (`external_source = "github"`, `external_id = "owner/repo#N"`, `external_url`). Use `ev issues sync` rather than maintaining duplicate manual task lists.
+11. **Money capture privacy:** Real bank notifications and bank statements are never committed (including tests and fixtures), never logged (no titles, text, or filenames in logs), never echoed in error responses, and never exposed via MCP tools until explicitly designed.

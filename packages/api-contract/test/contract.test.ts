@@ -6,6 +6,15 @@ import {
   ExternalTaskUpsertSchema,
   HealthSummarySchema,
   MCP_TOOL_NAMES,
+  MoneyNotificationSchema,
+  MoneyNotificationsListResponseSchema,
+  MoneyNotificationsPostResponseSchema,
+  MoneyNotificationsPostSchema,
+  MoneyStatementDetailResponseSchema,
+  MoneyStatementMetaResponseSchema,
+  MoneyStatementPostSchema,
+  MoneyStatementsListResponseSchema,
+  MoneySummarySchema,
   PARA_DRIVE_ROOT_ID_ENV,
   ParaItemSchema,
   SleepLogInputSchema,
@@ -27,6 +36,8 @@ describe('api-contract', () => {
     expect(CalendarSourceSchema.parse('actual_health')).toBe('actual_health');
     expect(TokenScopeSchema.parse('ingest:device')).toBe('ingest:device');
     expect(TokenScopeSchema.parse('write:health')).toBe('write:health');
+    expect(TokenScopeSchema.parse('read:money')).toBe('read:money');
+    expect(TokenScopeSchema.parse('write:money')).toBe('write:money');
     expect(() => TokenScopeSchema.parse('ingest:webhook')).toThrow();
   });
 
@@ -134,5 +145,51 @@ describe('api-contract', () => {
     expect(weightInput.unit).toBe('kg');
     expect(() => WeightLogInputSchema.parse({ weightKg: 19.9 })).toThrow();
     expect(() => WeightLogInputSchema.parse({ weightKg: 400.1 })).toThrow();
+  });
+
+  test('parses captured money responses and validates capture limits', () => {
+    const postRes = MoneyNotificationsPostResponseSchema.parse(captured.moneyNotificationsPost);
+    expect(postRes).toEqual({ accepted: 1, duplicates: 0 });
+
+    const listRes = MoneyNotificationsListResponseSchema.parse(captured.moneyNotificationsList);
+    expect(listRes.notifications.length).toBe(1);
+    MoneyNotificationSchema.parse(listRes.notifications[0]);
+
+    const stmtPost = MoneyStatementMetaResponseSchema.parse(captured.moneyStatementPost);
+    expect('text' in stmtPost.statement).toBe(false);
+
+    const stmtList = MoneyStatementsListResponseSchema.parse(captured.moneyStatementsList);
+    expect(stmtList.statements.length).toBe(1);
+    expect('text' in (stmtList.statements[0] ?? {})).toBe(false);
+
+    const stmtDetail = MoneyStatementDetailResponseSchema.parse(captured.moneyStatementDetail);
+    expect(stmtDetail.statement.id).toBe(stmtPost.statement.id);
+    expect(stmtDetail.statement.text.length).toBeGreaterThan(0);
+
+    const moneySummary = MoneySummarySchema.parse(captured.moneySummary);
+    expect(moneySummary.notificationCount).toBe(1);
+    expect(moneySummary.statementCount).toBe(1);
+
+    expect(() =>
+      MoneyNotificationsPostSchema.parse({ deviceId: 'pixel', items: [] }),
+    ).toThrow();
+    expect(() =>
+      MoneyStatementPostSchema.parse({
+        deviceId: 'pixel',
+        sha256: 'not-hex',
+        filename: 'sample.pdf',
+        pageCount: 1,
+        text: 'Sample text',
+      }),
+    ).toThrow();
+    expect(() =>
+      MoneyStatementPostSchema.parse({
+        deviceId: 'pixel',
+        sha256: 'a'.repeat(64),
+        filename: 'sample.pdf',
+        pageCount: 0,
+        text: 'Sample text',
+      }),
+    ).toThrow();
   });
 });

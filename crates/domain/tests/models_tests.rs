@@ -28,6 +28,19 @@ fn calendar_source_and_token_scope_serde() -> Result<(), serde_json::Error> {
     assert_eq!(write_health, "\"write:health\"");
     let decoded_scope: TokenScope = serde_json::from_str("\"write:health\"")?;
     assert_eq!(decoded_scope, TokenScope::WriteHealth);
+
+    let read_money = serde_json::to_string(&TokenScope::ReadMoney)?;
+    assert_eq!(read_money, "\"read:money\"");
+    let write_money = serde_json::to_string(&TokenScope::WriteMoney)?;
+    assert_eq!(write_money, "\"write:money\"");
+    assert_eq!(
+        serde_json::from_str::<TokenScope>("\"read:money\"")?,
+        TokenScope::ReadMoney
+    );
+    assert_eq!(
+        serde_json::from_str::<TokenScope>("\"write:money\"")?,
+        TokenScope::WriteMoney
+    );
     Ok(())
 }
 

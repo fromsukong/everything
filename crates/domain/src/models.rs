@@ -167,6 +167,10 @@ pub enum TokenScope {
     ReadHealth,
     #[serde(rename = "write:health")]
     WriteHealth,
+    #[serde(rename = "read:money")]
+    ReadMoney,
+    #[serde(rename = "write:money")]
+    WriteMoney,
     #[serde(rename = "read:finance")]
     ReadFinance,
     #[serde(rename = "ingest:device")]
