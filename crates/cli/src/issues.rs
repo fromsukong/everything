@@ -22,7 +22,8 @@ pub(crate) struct GhIssue {
     pub number: u64,
     pub title: String,
     pub state: String,
-    #[serde(alias = "html_url")]
+    /// The web page. REST also sends `url` (the API address), which is ignored.
+    #[serde(rename = "html_url")]
     pub url: String,
     #[serde(default)]
     pub body: Option<String>,
@@ -346,6 +347,7 @@ mod tests {
                 "number": 12,
                 "title": " Ship REST client ",
                 "state": "open",
+                "url": "https://api.github.com/repos/example/repo/issues/12",
                 "html_url": "https://github.com/example/repo/issues/12",
                 "body": long_body,
                 "labels": [{"name": "p1"}]
@@ -369,6 +371,10 @@ mod tests {
         let parsed: Vec<GhIssue> = serde_json::from_value(raw)?;
         let mapped = map_gh_issues("example/repo", Some("para-1"), &parsed)?;
         assert_eq!(mapped.len(), 2);
+        assert_eq!(
+            mapped[0].external_url,
+            "https://github.com/example/repo/issues/12"
+        );
         assert_eq!(
             mapped[0].notes.as_deref().map(|s| s.chars().count()),
             Some(8000)
