@@ -33,32 +33,62 @@ class ServerConfigStore(context: Context) {
     }
 
     fun save(baseUrl: String, bearerToken: String, deviceId: String? = null) {
+        val oldUrl = normalizeBaseUrl(prefs.getString(KEY_BASE_URL, "").orEmpty())
+        val oldDeviceId = prefs.getString(KEY_DEVICE_ID, null)?.takeIf { it.isNotBlank() }
         val cleanUrl = normalizeBaseUrl(baseUrl)
         val cleanToken = bearerToken.trim()
         val finalDeviceId = deviceId?.trim()?.takeIf { it.isNotEmpty() } ?: getOrCreateDeviceId()
-        prefs.edit()
+        val targetChanged = cleanUrl != oldUrl || (oldDeviceId != null && finalDeviceId != oldDeviceId)
+        val editor = prefs.edit()
             .putString(KEY_BASE_URL, cleanUrl)
             .putString(KEY_BEARER_TOKEN, cleanToken)
             .putString(KEY_DEVICE_ID, finalDeviceId)
-            .apply()
+        if (targetChanged) {
+            editor.remove(KEY_HEALTH_CHANGES_TOKEN)
+            editor.remove(KEY_HEALTH_SLEEP_CHANGES_TOKEN)
+            editor.remove(KEY_HEALTH_WEIGHT_CHANGES_TOKEN)
+        }
+        editor.apply()
     }
 
     fun clearCredentials() {
         prefs.edit()
             .remove(KEY_BASE_URL)
             .remove(KEY_BEARER_TOKEN)
+            .remove(KEY_HEALTH_CHANGES_TOKEN)
+            .remove(KEY_HEALTH_SLEEP_CHANGES_TOKEN)
+            .remove(KEY_HEALTH_WEIGHT_CHANGES_TOKEN)
             .apply()
     }
 
-    fun getHealthChangesToken(): String? =
-        prefs.getString(KEY_HEALTH_CHANGES_TOKEN, null)?.takeIf { it.isNotBlank() }
+    fun getHealthSleepChangesToken(): String? =
+        prefs.getString(KEY_HEALTH_SLEEP_CHANGES_TOKEN, null)?.takeIf { it.isNotBlank() }
 
-    fun setHealthChangesToken(token: String?) {
+    fun setHealthSleepChangesToken(token: String?) {
+        updateToken(KEY_HEALTH_SLEEP_CHANGES_TOKEN, token)
+    }
+
+    fun getHealthWeightChangesToken(): String? =
+        prefs.getString(KEY_HEALTH_WEIGHT_CHANGES_TOKEN, null)?.takeIf { it.isNotBlank() }
+
+    fun setHealthWeightChangesToken(token: String?) {
+        updateToken(KEY_HEALTH_WEIGHT_CHANGES_TOKEN, token)
+    }
+
+    fun clearHealthChangesTokens() {
+        prefs.edit()
+            .remove(KEY_HEALTH_CHANGES_TOKEN)
+            .remove(KEY_HEALTH_SLEEP_CHANGES_TOKEN)
+            .remove(KEY_HEALTH_WEIGHT_CHANGES_TOKEN)
+            .apply()
+    }
+
+    private fun updateToken(key: String, token: String?) {
         val editor = prefs.edit()
         if (token.isNullOrBlank()) {
-            editor.remove(KEY_HEALTH_CHANGES_TOKEN)
+            editor.remove(key)
         } else {
-            editor.putString(KEY_HEALTH_CHANGES_TOKEN, token)
+            editor.putString(key, token)
         }
         editor.apply()
     }
@@ -77,5 +107,7 @@ class ServerConfigStore(context: Context) {
         private const val KEY_BEARER_TOKEN = "bearer_token"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_HEALTH_CHANGES_TOKEN = "health_changes_token"
+        private const val KEY_HEALTH_SLEEP_CHANGES_TOKEN = "health_sleep_changes_token"
+        private const val KEY_HEALTH_WEIGHT_CHANGES_TOKEN = "health_weight_changes_token"
     }
 }

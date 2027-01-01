@@ -23,6 +23,7 @@ import kotlinx.serialization.encodeToString
 
 internal const val SNAPSHOT_TASKS_KEY = "tasks"
 internal const val SNAPSHOT_PARA_KEY = "para"
+internal const val COMPLETE_UNDO_DELAY_MS = 5_000L
 
 internal data class CalendarSnapshot(
     val permissionGranted: Boolean,
@@ -68,17 +69,27 @@ internal suspend fun enqueueCreateTask(
     title: String,
     spaceId: String?,
     dueDate: String?,
-) {
-    val payload = CreateTaskRequest(title = title, priority = 3, status = "inbox", paraItemId = spaceId, dueDate = dueDate)
+    taskId: String = UUID.randomUUID().toString(),
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    val payload = CreateTaskRequest(
+        id = taskId,
+        title = title,
+        priority = 3,
+        status = "inbox",
+        paraItemId = spaceId,
+        dueDate = dueDate,
+    )
     dao.insertIgnore(
         OutboxEntity(
-            idempotencyKey = "task:create:${UUID.randomUUID()}",
+            idempotencyKey = "task:create:$taskId",
             kind = OutboxKind.CREATE_TASK,
             payloadJson = EverythingJson.encodeToString(payload),
-            createdAtMs = System.currentTimeMillis(),
+            createdAtMs = nowMs,
         ),
     )
     if (isConfigured) SyncWorker.enqueueOneTime(context)
+    return taskId
 }
 
 internal suspend fun enqueueCompleteTask(
@@ -86,17 +97,29 @@ internal suspend fun enqueueCompleteTask(
     context: Context,
     isConfigured: Boolean,
     task: TaskDto,
-) {
-    val payload = CompleteTaskOutboxPayload(taskId = task.id, expectedRev = task.rev)
-    dao.insertIgnore(
+    notBeforeMs: Long = 0L,
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    val key = "task:complete:${task.id}"
+    val payload = CompleteTaskOutboxPayload(taskId = task.id, expectedRev = null)
+    dao.upsertByIdempotencyKey(
         OutboxEntity(
-            idempotencyKey = "task:complete:${task.id}:${task.rev}",
+            idempotencyKey = key,
             kind = OutboxKind.COMPLETE_TASK,
             payloadJson = EverythingJson.encodeToString(payload),
-            createdAtMs = System.currentTimeMillis(),
+            createdAtMs = nowMs,
+            notBeforeMs = notBeforeMs,
         ),
     )
-    if (isConfigured) SyncWorker.enqueueOneTime(context)
+    if (isConfigured) {
+        val delayMs = (notBeforeMs - nowMs).coerceAtLeast(0L)
+        if (delayMs > 0L) {
+            SyncWorker.enqueueDelayedComplete(context, delayMs)
+        } else {
+            SyncWorker.enqueueOneTime(context)
+        }
+    }
+    return key
 }
 
 internal suspend fun enqueueManualWeight(
@@ -104,20 +127,23 @@ internal suspend fun enqueueManualWeight(
     context: Context,
     config: ServerConfig,
     valueKg: Double,
+    nowMs: Long = System.currentTimeMillis(),
 ) {
+    val uid = UUID.randomUUID().toString()
     val payload = WeightLogRequest(
         deviceId = config.deviceId.ifBlank { "android-local" },
+        externalId = "manual:$uid",
         valueNum = valueKg,
         unit = "kg",
-        measuredAt = Instant.now().toString(),
+        measuredAt = Instant.ofEpochMilli(nowMs).toString(),
         source = "manual",
     )
     dao.insertIgnore(
         OutboxEntity(
-            idempotencyKey = "weight:manual:${UUID.randomUUID()}",
+            idempotencyKey = "weight:manual:$uid",
             kind = OutboxKind.WEIGHT_LOG,
             payloadJson = EverythingJson.encodeToString(payload),
-            createdAtMs = System.currentTimeMillis(),
+            createdAtMs = nowMs,
         ),
     )
     if (config.isConfigured) SyncWorker.enqueueOneTime(context)

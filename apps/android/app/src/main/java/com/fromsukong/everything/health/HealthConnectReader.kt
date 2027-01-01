@@ -3,17 +3,24 @@ package com.fromsukong.everything.health
 import android.content.Context
 import android.content.Intent
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.changes.DeletionChange
 import androidx.health.connect.client.changes.UpsertionChange
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.response.ChangesResponse
+import androidx.health.connect.client.response.ReadRecordsResponse
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.fromsukong.everything.data.SleepLogRequest
 import com.fromsukong.everything.data.WeightLogRequest
+import com.fromsukong.everything.data.runCatchingNonCancellation
 import java.time.Duration
 import java.time.Instant
+import kotlin.reflect.KClass
 
 enum class HealthAvailability {
     AVAILABLE,
@@ -21,203 +28,348 @@ enum class HealthAvailability {
     UNAVAILABLE,
 }
 
+data class HealthPermissionState(
+    val sleepGranted: Boolean = false,
+    val weightGranted: Boolean = false,
+    val backgroundSupported: Boolean = false,
+    val backgroundGranted: Boolean = false,
+) {
+    val anyGranted: Boolean get() = sleepGranted || weightGranted
+    val allGranted: Boolean get() = sleepGranted && weightGranted
+}
+
 data class SleepSyncItem(
+    val externalId: String,
     val idempotencyKey: String,
     val payload: SleepLogRequest,
 )
 
 data class WeightSyncItem(
+    val externalId: String,
     val idempotencyKey: String,
     val payload: WeightLogRequest,
 )
 
 data class HealthSyncBatch(
-    val sleepItems: List<SleepSyncItem>,
-    val weightItems: List<WeightSyncItem>,
-    val nextChangesToken: String?,
-)
-
-class HealthConnectReader(
-    private val context: Context,
+    val sleepItems: List<SleepSyncItem> = emptyList(),
+    val weightItems: List<WeightSyncItem> = emptyList(),
+    val deletedSleepIds: List<String> = emptyList(),
+    val deletedWeightIds: List<String> = emptyList(),
+    val nextSleepChangesToken: String? = null,
+    val nextWeightChangesToken: String? = null,
+    val sleepError: String? = null,
+    val weightError: String? = null,
 ) {
-    private val appContext: Context = context.applicationContext
+    val combinedError: String?
+        get() = listOfNotNull(
+            sleepError?.let { "Sleep read failed: $it" },
+            weightError?.let { "Weight read failed: $it" },
+        ).joinToString(" · ").ifEmpty { null }
+}
 
-    fun availability(): HealthAvailability =
+interface HealthConnectGateway {
+    fun availability(): HealthAvailability
+    suspend fun getGrantedPermissions(): Set<String>
+    fun isBackgroundReadSupported(): Boolean
+    suspend fun getChangesToken(recordType: KClass<out Record>): String
+    suspend fun getChanges(token: String): ChangesResponse
+    suspend fun <T : Record> readRecords(request: ReadRecordsRequest<T>): ReadRecordsResponse<T>
+}
+
+private class AndroidHealthConnectGateway(
+    context: Context,
+) : HealthConnectGateway {
+    private val appContext = context.applicationContext
+
+    override fun availability(): HealthAvailability =
         when (HealthConnectClient.getSdkStatus(appContext)) {
             HealthConnectClient.SDK_AVAILABLE -> HealthAvailability.AVAILABLE
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthAvailability.UPDATE_REQUIRED
             else -> HealthAvailability.UNAVAILABLE
         }
 
-    suspend fun hasAllPermissions(): Boolean {
+    override suspend fun getGrantedPermissions(): Set<String> {
+        val client = requireClient()
+        return client.permissionController.getGrantedPermissions()
+    }
+
+    override fun isBackgroundReadSupported(): Boolean {
         val client = getClientOrNull() ?: return false
-        return runCatching {
-            val granted = client.permissionController.getGrantedPermissions()
-            granted.containsAll(REQUIRED_PERMISSIONS)
+        return runCatchingNonCancellation {
+            client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
+                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         }.getOrDefault(false)
     }
+
+    override suspend fun getChangesToken(recordType: KClass<out Record>): String =
+        requireClient().getChangesToken(ChangesTokenRequest(recordTypes = setOf(recordType)))
+
+    override suspend fun getChanges(token: String): ChangesResponse =
+        requireClient().getChanges(token)
+
+    override suspend fun <T : Record> readRecords(request: ReadRecordsRequest<T>): ReadRecordsResponse<T> =
+        requireClient().readRecords(request)
+
+    private fun getClientOrNull(): HealthConnectClient? {
+        if (availability() != HealthAvailability.AVAILABLE) return null
+        return runCatchingNonCancellation { HealthConnectClient.getOrCreate(appContext) }.getOrNull()
+    }
+
+    private fun requireClient(): HealthConnectClient =
+        getClientOrNull() ?: throw IllegalStateException("Health Connect is unavailable")
+}
+
+open class HealthConnectReader(
+    private val gateway: HealthConnectGateway,
+    private val clock: () -> Instant = Instant::now,
+) {
+    constructor(context: Context) : this(AndroidHealthConnectGateway(context))
+
+    open fun availability(): HealthAvailability = gateway.availability()
+
+    open suspend fun permissionState(): Result<HealthPermissionState> = runCatchingNonCancellation {
+        if (availability() != HealthAvailability.AVAILABLE) {
+            return@runCatchingNonCancellation HealthPermissionState()
+        }
+        val granted = gateway.getGrantedPermissions()
+        val bgSupported = gateway.isBackgroundReadSupported()
+        HealthPermissionState(
+            sleepGranted = SLEEP_PERMISSION in granted,
+            weightGranted = WEIGHT_PERMISSION in granted,
+            backgroundSupported = bgSupported,
+            backgroundGranted = bgSupported && BACKGROUND_READ_PERMISSION in granted,
+        )
+    }
+
+    suspend fun hasAllPermissions(): Boolean =
+        permissionState().getOrNull()?.allGranted == true
+
+    fun requestablePermissions(): Set<String> =
+        if (availability() == HealthAvailability.AVAILABLE && gateway.isBackgroundReadSupported()) {
+            REQUIRED_PERMISSIONS + BACKGROUND_READ_PERMISSION
+        } else {
+            REQUIRED_PERMISSIONS
+        }
 
     fun settingsIntent(): Intent =
         Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
 
     /**
-     * Reads sleep sessions and weight entries incrementally via Health Connect changes tokens.
-     * Falls back to a 14-day window when no token is stored or the stored token has expired.
+     * Reads sleep sessions and weight entries independently using separate Health Connect
+     * changes tokens. Falls back to a 30-day window on first run or token expiry.
+     * Read errors are captured per record type rather than swallowed.
      */
-    suspend fun readIncremental(
+    open suspend fun readIncremental(
         deviceId: String,
-        existingToken: String?,
+        existingSleepToken: String?,
+        existingWeightToken: String?,
         lookbackDays: Long = DEFAULT_LOOKBACK_DAYS,
-    ): Result<HealthSyncBatch> = runCatching {
-        val client = getClientOrNull()
-            ?: return@runCatching HealthSyncBatch(emptyList(), emptyList(), existingToken)
-        val granted = client.permissionController.getGrantedPermissions()
-        if (!granted.containsAll(REQUIRED_PERMISSIONS)) {
-            return@runCatching HealthSyncBatch(emptyList(), emptyList(), existingToken)
+    ): Result<HealthSyncBatch> = runCatchingNonCancellation {
+        if (availability() != HealthAvailability.AVAILABLE) {
+            return@runCatchingNonCancellation HealthSyncBatch(
+                nextSleepChangesToken = existingSleepToken,
+                nextWeightChangesToken = existingWeightToken,
+            )
+        }
+        val granted = gateway.getGrantedPermissions()
+        val sleepGranted = SLEEP_PERMISSION in granted
+        val weightGranted = WEIGHT_PERMISSION in granted
+
+        val sleepResult = if (sleepGranted) {
+            runCatchingNonCancellation {
+                readTypeIncremental(
+                    recordType = SleepSessionRecord::class,
+                    existingToken = existingSleepToken,
+                    lookbackDays = lookbackDays,
+                    mapUpsert = { record ->
+                        (record as? SleepSessionRecord)?.let { sleepRecordToSyncItem(it, deviceId) }
+                    },
+                )
+            }
+        } else {
+            null
         }
 
-        if (!existingToken.isNullOrBlank()) {
-            val incremental = readFromChangesToken(client, deviceId, existingToken)
-            if (incremental != null) return@runCatching incremental
+        val weightResult = if (weightGranted) {
+            runCatchingNonCancellation {
+                readTypeIncremental(
+                    recordType = WeightRecord::class,
+                    existingToken = existingWeightToken,
+                    lookbackDays = lookbackDays,
+                    mapUpsert = { record ->
+                        (record as? WeightRecord)?.let { weightRecordToSyncItem(it, deviceId) }
+                    },
+                )
+            }
+        } else {
+            null
         }
 
-        readWindow(client, deviceId, lookbackDays)
+        val sleepData = sleepResult?.getOrNull()
+        val weightData = weightResult?.getOrNull()
+
+        HealthSyncBatch(
+            sleepItems = sleepData?.upserts.orEmpty(),
+            weightItems = weightData?.upserts.orEmpty(),
+            deletedSleepIds = sleepData?.deletedIds.orEmpty(),
+            deletedWeightIds = weightData?.deletedIds.orEmpty(),
+            nextSleepChangesToken = if (sleepData != null) sleepData.nextToken else existingSleepToken,
+            nextWeightChangesToken = if (weightData != null) weightData.nextToken else existingWeightToken,
+            sleepError = sleepResult?.exceptionOrNull()?.let { it.message ?: it::class.java.simpleName },
+            weightError = weightResult?.exceptionOrNull()?.let { it.message ?: it::class.java.simpleName },
+        )
     }
 
-    private suspend fun readFromChangesToken(
-        client: HealthConnectClient,
-        deviceId: String,
+    private data class TypeBatch<T>(
+        val upserts: List<T>,
+        val deletedIds: List<String>,
+        val nextToken: String,
+    )
+
+    private suspend fun <R : Record, T> readTypeIncremental(
+        recordType: KClass<R>,
+        existingToken: String?,
+        lookbackDays: Long,
+        mapUpsert: (Record) -> T?,
+    ): TypeBatch<T> {
+        if (!existingToken.isNullOrBlank()) {
+            val incremental = readFromChangesToken(existingToken, mapUpsert)
+            if (incremental != null) return incremental
+        }
+        return readWindow(recordType, lookbackDays, mapUpsert)
+    }
+
+    private suspend fun <T> readFromChangesToken(
         initialToken: String,
-    ): HealthSyncBatch? {
-        val sleepItems = mutableListOf<SleepSyncItem>()
-        val weightItems = mutableListOf<WeightSyncItem>()
+        mapUpsert: (Record) -> T?,
+    ): TypeBatch<T>? {
+        val upserts = mutableListOf<T>()
+        val deletedIds = mutableListOf<String>()
         var token = initialToken
 
         do {
-            val response = client.getChanges(token)
+            val response = gateway.getChanges(token)
             if (response.changesTokenExpired) return null
             for (change in response.changes) {
-                if (change is UpsertionChange) {
-                    when (val record = change.record) {
-                        is SleepSessionRecord -> sleepItems.add(record.toSyncItem(deviceId))
-                        is WeightRecord -> weightItems.add(record.toSyncItem(deviceId))
+                when (change) {
+                    is UpsertionChange -> mapUpsert(change.record)?.let(upserts::add)
+                    is DeletionChange -> {
+                        val id = change.recordId.trim()
+                        if (id.isNotEmpty()) deletedIds.add(id)
                     }
                 }
             }
             token = response.nextChangesToken
         } while (response.hasMore)
 
-        return HealthSyncBatch(
-            sleepItems = sleepItems,
-            weightItems = weightItems,
-            nextChangesToken = token,
+        return TypeBatch(
+            upserts = upserts,
+            deletedIds = deletedIds,
+            nextToken = token,
         )
     }
 
-    private suspend fun readWindow(
-        client: HealthConnectClient,
-        deviceId: String,
+    private suspend fun <R : Record, T> readWindow(
+        recordType: KClass<R>,
         lookbackDays: Long,
-    ): HealthSyncBatch {
+        mapUpsert: (Record) -> T?,
+    ): TypeBatch<T> {
         // Acquire the token before reading so changes arriving mid-read are captured next sync.
-        val nextToken = client.getChangesToken(
-            ChangesTokenRequest(recordTypes = RECORD_TYPES),
-        )
-        val now = Instant.now()
+        val nextToken = gateway.getChangesToken(recordType)
+        val now = clock()
         val windowStart = now.minus(Duration.ofDays(lookbackDays.coerceIn(1L, 90L)))
         val range = TimeRangeFilter.between(windowStart, now)
 
-        val sleepItems = mutableListOf<SleepSyncItem>()
-        var sleepPageToken: String? = null
+        val upserts = mutableListOf<T>()
+        var pageToken: String? = null
         do {
-            val response = client.readRecords(
+            val response = gateway.readRecords(
                 ReadRecordsRequest(
-                    recordType = SleepSessionRecord::class,
+                    recordType = recordType,
                     timeRangeFilter = range,
-                    pageToken = sleepPageToken,
+                    pageToken = pageToken,
                 ),
             )
-            response.records.forEach { sleepItems.add(it.toSyncItem(deviceId)) }
-            sleepPageToken = response.pageToken
-        } while (sleepPageToken != null)
+            response.records.forEach { record -> mapUpsert(record)?.let(upserts::add) }
+            pageToken = response.pageToken
+        } while (pageToken != null)
 
-        val weightItems = mutableListOf<WeightSyncItem>()
-        var weightPageToken: String? = null
-        do {
-            val response = client.readRecords(
-                ReadRecordsRequest(
-                    recordType = WeightRecord::class,
-                    timeRangeFilter = range,
-                    pageToken = weightPageToken,
-                ),
-            )
-            response.records.forEach { weightItems.add(it.toSyncItem(deviceId)) }
-            weightPageToken = response.pageToken
-        } while (weightPageToken != null)
-
-        return HealthSyncBatch(
-            sleepItems = sleepItems,
-            weightItems = weightItems,
-            nextChangesToken = nextToken,
+        return TypeBatch(
+            upserts = upserts,
+            deletedIds = emptyList(),
+            nextToken = nextToken,
         )
-    }
-
-    private fun SleepSessionRecord.toSyncItem(deviceId: String): SleepSyncItem {
-        val deepMinutes = stageMinutes(SleepSessionRecord.STAGE_TYPE_DEEP)
-        val remMinutes = stageMinutes(SleepSessionRecord.STAGE_TYPE_REM)
-        val recordKey = metadata.id.ifBlank { "${startTime}_${endTime}" }
-        return SleepSyncItem(
-            idempotencyKey = "hc:sleep:$recordKey:$endTime",
-            payload = SleepLogRequest(
-                deviceId = deviceId,
-                startIso = startTime.toString(),
-                endIso = endTime.toString(),
-                deepMinutes = deepMinutes,
-                remMinutes = remMinutes,
-                source = SOURCE_HEALTH_CONNECT,
-            ),
-        )
-    }
-
-    private fun SleepSessionRecord.stageMinutes(stageType: Int): Int? {
-        if (stages.isEmpty()) return null
-        val total = stages
-            .filter { it.stage == stageType }
-            .sumOf { Duration.between(it.startTime, it.endTime).toMinutes().coerceAtLeast(0L) }
-        return total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    }
-
-    private fun WeightRecord.toSyncItem(deviceId: String): WeightSyncItem {
-        val recordKey = metadata.id.ifBlank { time.toString() }
-        return WeightSyncItem(
-            idempotencyKey = "hc:weight:$recordKey:$time",
-            payload = WeightLogRequest(
-                deviceId = deviceId,
-                valueNum = weight.inKilograms,
-                unit = "kg",
-                measuredAt = time.toString(),
-                source = SOURCE_HEALTH_CONNECT,
-            ),
-        )
-    }
-
-    private fun getClientOrNull(): HealthConnectClient? {
-        if (availability() != HealthAvailability.AVAILABLE) return null
-        return runCatching { HealthConnectClient.getOrCreate(appContext) }.getOrNull()
     }
 
     companion object {
-        private const val DEFAULT_LOOKBACK_DAYS = 14L
-        private const val SOURCE_HEALTH_CONNECT = "health_connect"
+        const val DEFAULT_LOOKBACK_DAYS = 30L
+        const val SOURCE_HEALTH_CONNECT = "health_connect"
 
-        private val RECORD_TYPES = setOf(
-            SleepSessionRecord::class,
-            WeightRecord::class,
-        )
+        val SLEEP_PERMISSION: String = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        val WEIGHT_PERMISSION: String = HealthPermission.getReadPermission(WeightRecord::class)
+        val BACKGROUND_READ_PERMISSION: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
 
         val REQUIRED_PERMISSIONS: Set<String> = setOf(
-            HealthPermission.getReadPermission(SleepSessionRecord::class),
-            HealthPermission.getReadPermission(WeightRecord::class),
+            SLEEP_PERMISSION,
+            WEIGHT_PERMISSION,
         )
+
+        fun sleepIdempotencyKey(externalId: String): String = "hc:sleep:$externalId"
+        fun weightIdempotencyKey(externalId: String): String = "hc:weight:$externalId"
+        fun deleteSleepIdempotencyKey(externalId: String): String = "hc:delete:sleep:$externalId"
+        fun deleteWeightIdempotencyKey(externalId: String): String = "hc:delete:weight:$externalId"
+
+        internal fun sleepRecordToSyncItem(record: SleepSessionRecord, deviceId: String): SleepSyncItem {
+            val externalId = record.metadata.id.trim().ifEmpty { "${record.startTime}_${record.endTime}" }
+            return SleepSyncItem(
+                externalId = externalId,
+                idempotencyKey = sleepIdempotencyKey(externalId),
+                payload = SleepLogRequest(
+                    deviceId = deviceId,
+                    externalId = externalId,
+                    startIso = record.startTime.toString(),
+                    endIso = record.endTime.toString(),
+                    awakeMinutes = computeAwakeMinutes(record.stages),
+                    deepMinutes = computeStageMinutes(record.stages, SleepSessionRecord.STAGE_TYPE_DEEP),
+                    remMinutes = computeStageMinutes(record.stages, SleepSessionRecord.STAGE_TYPE_REM),
+                    source = SOURCE_HEALTH_CONNECT,
+                ),
+            )
+        }
+
+        internal fun weightRecordToSyncItem(record: WeightRecord, deviceId: String): WeightSyncItem {
+            val externalId = record.metadata.id.trim().ifEmpty { record.time.toString() }
+            return WeightSyncItem(
+                externalId = externalId,
+                idempotencyKey = weightIdempotencyKey(externalId),
+                payload = WeightLogRequest(
+                    deviceId = deviceId,
+                    externalId = externalId,
+                    valueNum = record.weight.inKilograms,
+                    unit = "kg",
+                    measuredAt = record.time.toString(),
+                    source = SOURCE_HEALTH_CONNECT,
+                ),
+            )
+        }
+
+        internal fun computeAwakeMinutes(stages: List<SleepSessionRecord.Stage>): Int? {
+            if (stages.isEmpty()) return null
+            val total = stages
+                .filter {
+                    it.stage == SleepSessionRecord.STAGE_TYPE_AWAKE ||
+                        it.stage == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED
+                }
+                .sumOf { Duration.between(it.startTime, it.endTime).toMinutes().coerceAtLeast(0L) }
+            return total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+
+        internal fun computeStageMinutes(stages: List<SleepSessionRecord.Stage>, stageType: Int): Int? {
+            if (stages.isEmpty()) return null
+            val total = stages
+                .filter { it.stage == stageType }
+                .sumOf { Duration.between(it.startTime, it.endTime).toMinutes().coerceAtLeast(0L) }
+            return total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
     }
 }

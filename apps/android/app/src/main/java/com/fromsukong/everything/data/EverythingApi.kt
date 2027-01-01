@@ -15,8 +15,11 @@ class HttpStatusException(
     val code: Int,
     val detail: String,
 ) : IOException("HTTP $code: $detail") {
+    val isAuthError: Boolean get() = code == 401 || code == 403
     val isConflict: Boolean get() = code == 409
-    val isRetryable: Boolean get() = code == 401 || code == 403 || code == 408 || code == 429 || code >= 500
+    val isNotFound: Boolean get() = code == 404
+    val isRetryable: Boolean get() = code == 408 || code == 429 || code >= 500
+    val isPermanentClientError: Boolean get() = code in 400..499 && !isAuthError && code != 408 && code != 429
 }
 
 class EverythingApi(
@@ -87,14 +90,13 @@ class EverythingApi(
     suspend fun completeTask(
         config: ServerConfig,
         taskId: String,
-        expectedRev: Long,
         idempotencyKey: String? = null,
     ): Result<CompleteTaskResponse> =
         executePost(
             baseUrl = config.baseUrl,
             pathSegments = listOf("v1", "tasks", taskId, "complete"),
             bearerToken = config.bearerToken,
-            jsonBody = EverythingJson.encodeToString(CompleteTaskRequest(expectedRev = expectedRev)),
+            jsonBody = "",
             idempotencyKey = idempotencyKey,
         ) { body ->
             EverythingJson.decodeFromString<CompleteTaskResponse>(body)
@@ -113,6 +115,18 @@ class EverythingApi(
             idempotencyKey = idempotencyKey,
         ) { Unit }
 
+    suspend fun deleteSleep(
+        config: ServerConfig,
+        deviceId: String,
+        externalId: String,
+    ): Result<Unit> =
+        executeDelete(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "health", "sleep"),
+            bearerToken = config.bearerToken,
+            queryParams = mapOf("deviceId" to deviceId, "externalId" to externalId),
+        )
+
     suspend fun postWeight(
         config: ServerConfig,
         payload: WeightLogRequest,
@@ -126,6 +140,18 @@ class EverythingApi(
             idempotencyKey = idempotencyKey,
         ) { Unit }
 
+    suspend fun deleteWeight(
+        config: ServerConfig,
+        deviceId: String,
+        externalId: String,
+    ): Result<Unit> =
+        executeDelete(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "health", "weight"),
+            bearerToken = config.bearerToken,
+            queryParams = mapOf("deviceId" to deviceId, "externalId" to externalId),
+        )
+
     private suspend fun <T> executeGet(
         baseUrl: String,
         pathSegments: List<String>,
@@ -133,7 +159,7 @@ class EverythingApi(
         queryParams: Map<String, String> = emptyMap(),
         parser: (String) -> T,
     ): Result<T> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingNonCancellation {
             val url = buildUrl(baseUrl, pathSegments, queryParams)
             val requestBuilder = Request.Builder()
                 .url(url)
@@ -153,17 +179,37 @@ class EverythingApi(
         idempotencyKey: String?,
         parser: (String) -> T,
     ): Result<T> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingNonCancellation {
             val url = buildUrl(baseUrl, pathSegments, emptyMap())
+            val body = if (jsonBody.isEmpty()) ByteArray(0).toRequestBody(null) else jsonBody.toRequestBody(JSON_MEDIA_TYPE)
             val requestBuilder = Request.Builder()
                 .url(url)
-                .post(jsonBody.toRequestBody(JSON_MEDIA_TYPE))
+                .post(body)
                 .header("Authorization", "Bearer $bearerToken")
-                .header("Content-Type", "application/json")
+            if (jsonBody.isNotEmpty()) {
+                requestBuilder.header("Content-Type", "application/json")
+            }
             if (!idempotencyKey.isNullOrBlank()) {
                 requestBuilder.header("Idempotency-Key", idempotencyKey)
             }
             executeRequest(requestBuilder.build(), parser)
+        }
+    }
+
+    private suspend fun executeDelete(
+        baseUrl: String,
+        pathSegments: List<String>,
+        bearerToken: String,
+        queryParams: Map<String, String>,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatchingNonCancellation {
+            val url = buildUrl(baseUrl, pathSegments, queryParams)
+            val request = Request.Builder()
+                .url(url)
+                .delete()
+                .header("Authorization", "Bearer $bearerToken")
+                .build()
+            executeRequest(request) { Unit }
         }
     }
 
@@ -174,7 +220,7 @@ class EverythingApi(
     ): okhttp3.HttpUrl {
         val normalized = normalizeBaseUrl(baseUrl)
         require(isAllowedServerUrl(normalized)) {
-            "Server URL must use https:// (or http:// only for localhost / Tailscale 100.64.0.0/10)"
+            SERVER_URL_POLICY_MESSAGE
         }
         val parsed = normalized.toHttpUrlOrNull()
             ?: throw IllegalArgumentException("Invalid server URL")

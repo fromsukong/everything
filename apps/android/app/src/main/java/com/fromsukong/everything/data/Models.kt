@@ -1,11 +1,13 @@
 package com.fromsukong.everything.data
 
+import com.fromsukong.everything.BuildConfig
 import java.net.URI
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -19,11 +21,25 @@ val BangkokZone: ZoneId = ZoneId.of("Asia/Bangkok")
 
 private val AsOfTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
+/**
+ * Like [runCatching], but always rethrows [CancellationException] so coroutine
+ * cancellation propagates properly.
+ */
+inline fun <T> runCatchingNonCancellation(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
 object OutboxKind {
     const val CREATE_TASK = "create_task"
     const val COMPLETE_TASK = "complete_task"
     const val SLEEP_LOG = "sleep_log"
     const val WEIGHT_LOG = "weight_log"
+    const val DELETE_HEALTH = "delete_health"
 }
 
 @Serializable
@@ -134,6 +150,7 @@ data class TasksListResponse(
 
 @Serializable
 data class CreateTaskRequest(
+    val id: String? = null,
     val title: String,
     val priority: Int = 3,
     val status: String = "inbox",
@@ -147,14 +164,9 @@ data class CreateTaskResponse(
 )
 
 @Serializable
-data class CompleteTaskRequest(
-    val expectedRev: Long,
-)
-
-@Serializable
 data class CompleteTaskOutboxPayload(
     val taskId: String,
-    val expectedRev: Long,
+    val expectedRev: Long? = null,
 )
 
 @Serializable
@@ -167,8 +179,10 @@ data class CompleteTaskResponse(
 @Serializable
 data class SleepLogRequest(
     val deviceId: String,
+    val externalId: String? = null,
     val startIso: String,
     val endIso: String,
+    val awakeMinutes: Int? = null,
     val deepMinutes: Int? = null,
     val remMinutes: Int? = null,
     val source: String = "health_connect",
@@ -177,19 +191,30 @@ data class SleepLogRequest(
 @Serializable
 data class WeightLogRequest(
     val deviceId: String,
+    val externalId: String? = null,
     val valueNum: Double,
     val unit: String = "kg",
     val measuredAt: String,
     val source: String = "health_connect",
 )
 
+@Serializable
+data class DeleteHealthOutboxPayload(
+    val externalId: String,
+    val deleteSleep: Boolean = true,
+    val deleteWeight: Boolean = true,
+)
+
 fun normalizeBaseUrl(rawUrl: String): String = rawUrl.trim().trimEnd('/')
 
 /**
- * Allows `https://` for any host and restricts plain `http://` strictly to loopback
- * addresses and the Tailscale CGNAT range (100.64.0.0/10) for local development.
+ * Matches the app's network security config: `https://` for any host, and plain
+ * `http://` strictly to `localhost` / `127.0.0.1` in debug builds only.
  */
-fun isAllowedServerUrl(rawUrl: String): Boolean {
+fun isAllowedServerUrl(
+    rawUrl: String,
+    allowDebugLoopbackHttp: Boolean = BuildConfig.DEBUG,
+): Boolean {
     val trimmed = normalizeBaseUrl(rawUrl)
     if (trimmed.isEmpty()) return false
     val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
@@ -198,19 +223,13 @@ fun isAllowedServerUrl(rawUrl: String): Boolean {
     if (host.isEmpty()) return false
     return when (scheme) {
         "https" -> true
-        "http" -> isLoopbackOrTailscaleHost(host)
+        "http" -> allowDebugLoopbackHttp && (host == "localhost" || host == "127.0.0.1")
         else -> false
     }
 }
 
-private fun isLoopbackOrTailscaleHost(host: String): Boolean {
-    if (host == "localhost" || host == "127.0.0.1" || host == "::1") return true
-    val parts = host.split('.')
-    if (parts.size != 4) return false
-    val octets = parts.map { it.toIntOrNull() ?: return false }
-    if (octets.any { it !in 0..255 }) return false
-    return octets[0] == 100 && octets[1] in 64..127
-}
+const val SERVER_URL_POLICY_MESSAGE =
+    "Use https:// (or http:// to localhost / 127.0.0.1 in debug builds)."
 
 fun formatDurationMinutes(minutes: Int): String {
     val safe = minutes.coerceAtLeast(0)

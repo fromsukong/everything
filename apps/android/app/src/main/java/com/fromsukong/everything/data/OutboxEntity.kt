@@ -23,6 +23,10 @@ data class OutboxEntity(
     val lastError: String? = null,
     @ColumnInfo(name = "created_at_ms")
     val createdAtMs: Long,
+    @ColumnInfo(name = "not_before_ms", defaultValue = "0")
+    val notBeforeMs: Long = 0L,
+    @ColumnInfo(name = "dead", defaultValue = "0")
+    val dead: Boolean = false,
 )
 
 /**

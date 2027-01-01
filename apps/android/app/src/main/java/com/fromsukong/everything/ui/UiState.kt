@@ -9,6 +9,8 @@ import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.health.HealthAvailability
+import com.fromsukong.everything.health.HealthConnectReader
+import com.fromsukong.everything.health.HealthPermissionState
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.abs
@@ -46,6 +48,7 @@ enum class CaptureKind(val label: String) {
 data class PendingTaskUndo(
     val task: TaskDto,
     val token: Long,
+    val idempotencyKey: String,
 )
 
 data class MainUiState(
@@ -57,10 +60,15 @@ data class MainUiState(
     val optimisticallyCompletedIds: Set<String> = emptySet(),
     val pendingUndo: PendingTaskUndo? = null,
     val pendingOutboxCount: Int = 0,
+    val deadOutboxCount: Int = 0,
     val isSyncing: Boolean = false,
+    val authError: Boolean = false,
     val lastSyncError: String? = null,
+    val lastHealthError: String? = null,
     val healthAvailability: HealthAvailability = HealthAvailability.UNAVAILABLE,
     val healthPermissionsGranted: Boolean = false,
+    val healthPermissionState: HealthPermissionState = HealthPermissionState(),
+    val requestableHealthPermissions: Set<String> = HealthConnectReader.REQUIRED_PERMISSIONS,
     val calendarPermissionGranted: Boolean = false,
     val deviceCalendars: List<DeviceCalendarInfo> = emptyList(),
     val calendarEvents: List<DeviceCalendarEvent> = emptyList(),

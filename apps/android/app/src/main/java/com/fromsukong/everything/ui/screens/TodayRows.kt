@@ -231,6 +231,48 @@ fun SleepSevenPills(
 }
 
 @Composable
+internal fun FailedSyncNoticeRow(
+    deadCount: Int,
+    onRetry: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val colors = EverythingThemeTokens.colors
+    val noun = if (deadCount == 1) "change" else "changes"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "$deadCount $noun failed to sync",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.warn,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Retry",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.accent,
+                modifier = Modifier.clickable(onClick = onRetry),
+            )
+            Text(
+                text = "Discard",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.muted,
+                modifier = Modifier.clickable(onClick = onDiscard),
+            )
+        }
+    }
+    HairlineDivider()
+}
+
+@Composable
 internal fun QuietActionRow(
     label: String,
     action: String?,

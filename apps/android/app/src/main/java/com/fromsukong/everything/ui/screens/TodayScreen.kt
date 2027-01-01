@@ -58,6 +58,8 @@ fun TodayScreen(
     onSelectTask: (TaskDto) -> Unit,
     onRequestHealthPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
+    onRetryFailedSync: () -> Unit = {},
+    onDiscardFailedSync: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
@@ -102,14 +104,33 @@ fun TodayScreen(
         )
 
         if (!state.lastSyncError.isNullOrBlank()) {
-            val offlineLabel = state.snapshotFetchedAtMs?.let {
-                "Offline · as of ${formatAsOfTimeBkk(it)}"
-            } ?: "Offline"
+            val statusLabel = if (state.authError) {
+                state.lastSyncError
+            } else {
+                state.snapshotFetchedAtMs?.let {
+                    "Offline · as of ${formatAsOfTimeBkk(it)}"
+                } ?: "Offline"
+            }
             Text(
-                text = offlineLabel,
+                text = statusLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.warn,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
+        } else if (!state.lastHealthError.isNullOrBlank()) {
+            Text(
+                text = state.lastHealthError,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.warn,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
+        }
+
+        if (state.deadOutboxCount > 0) {
+            FailedSyncNoticeRow(
+                deadCount = state.deadOutboxCount,
+                onRetry = onRetryFailedSync,
+                onDiscard = onDiscardFailedSync,
             )
         }
 
