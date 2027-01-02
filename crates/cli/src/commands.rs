@@ -3,7 +3,7 @@ use everything_client::{
     EverythingClient, default_config_path, load_partial_config, redact_token, save_config_token,
     save_config_url,
 };
-use everything_domain::{ParaItem, ParaStatus, ParaType, Task, TaskStatus};
+use everything_domain::{ParaItem, ParaStatus, ParaType, Task, TaskStatus, parse_iso_date};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::ExitCode;
@@ -393,20 +393,80 @@ fn para_status_label(status: ParaStatus) -> &'static str {
     }
 }
 
+fn format_para_period(start: Option<&str>, target: Option<&str>) -> String {
+    match (start, target) {
+        (Some(s), Some(t)) => format!(" period={s}..{t}"),
+        (Some(s), None) => format!(" period={s}.."),
+        (None, Some(t)) => format!(" period=..{t}"),
+        (None, None) => String::new(),
+    }
+}
+
 fn format_para_line(item: &ParaItem) -> String {
     let repos = if item.github_repos.is_empty() {
         String::new()
     } else {
         format!(" repos={}", item.github_repos.join(","))
     };
+    let period = format_para_period(item.start_date.as_deref(), item.target_date.as_deref());
     format!(
-        "[{}/{}] {} ({}){repos}  id={}",
+        "[{}/{}] {} ({}){repos}{period}  id={}",
         para_type_label(item.r#type),
         para_status_label(item.status),
         item.title,
         item.slug,
         item.id
     )
+}
+
+fn build_para_upsert_body(
+    slug: &str,
+    title: &str,
+    kind: &str,
+    repos: &[String],
+    start: Option<&str>,
+    target: Option<&str>,
+    clear_period: bool,
+) -> Result<Value, String> {
+    if clear_period && (start.is_some() || target.is_some()) {
+        return Err("--clear-period cannot be combined with --start or --target".to_string());
+    }
+    let mut body = json!({
+        "slug": slug,
+        "title": title,
+        "type": kind,
+    });
+    let Some(obj) = body.as_object_mut() else {
+        return Err("failed to build PARA request body".to_string());
+    };
+    if !repos.is_empty() {
+        obj.insert("githubRepos".to_string(), json!(repos));
+    }
+    if clear_period {
+        obj.insert("startDate".to_string(), Value::Null);
+        obj.insert("targetDate".to_string(), Value::Null);
+    } else {
+        let parsed_start = start
+            .map(|raw| parse_iso_date(raw).map_err(|msg| format!("invalid --start: {msg}")))
+            .transpose()?
+            .map(|d| d.format("%Y-%m-%d").to_string());
+        let parsed_target = target
+            .map(|raw| parse_iso_date(raw).map_err(|msg| format!("invalid --target: {msg}")))
+            .transpose()?
+            .map(|d| d.format("%Y-%m-%d").to_string());
+        if let (Some(s), Some(t)) = (parsed_start.as_deref(), parsed_target.as_deref())
+            && t < s
+        {
+            return Err("--target must be on or after --start".to_string());
+        }
+        if let Some(s) = parsed_start {
+            obj.insert("startDate".to_string(), json!(s));
+        }
+        if let Some(t) = parsed_target {
+            obj.insert("targetDate".to_string(), json!(t));
+        }
+    }
+    Ok(body)
 }
 
 pub(crate) fn cmd_para_list(json_mode: bool) -> ExitCode {
@@ -431,26 +491,24 @@ pub(crate) fn cmd_para_list(json_mode: bool) -> ExitCode {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn cmd_para_add(
     json_mode: bool,
     slug: &str,
     title: &str,
     kind: &str,
     repos: &[String],
+    start: Option<&str>,
+    target: Option<&str>,
+    clear_period: bool,
 ) -> ExitCode {
+    let body = match build_para_upsert_body(slug, title, kind, repos, start, target, clear_period) {
+        Ok(val) => val,
+        Err(err) => return emit_error(json_mode, err),
+    };
     let Ok(client) = connect(json_mode) else {
         return ExitCode::FAILURE;
     };
-    let mut body = json!({
-        "slug": slug,
-        "title": title,
-        "type": kind,
-    });
-    if !repos.is_empty()
-        && let Some(obj) = body.as_object_mut()
-    {
-        obj.insert("githubRepos".to_string(), json!(repos));
-    }
     match client.upsert_para(&body) {
         Ok(item) => {
             if json_mode {
@@ -619,5 +677,128 @@ pub(crate) fn cmd_weight_list(json_mode: bool) -> ExitCode {
             }
         }
         Err(err) => emit_error(json_mode, err),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_para(start: Option<&str>, target: Option<&str>) -> ParaItem {
+        ParaItem {
+            id: "proj-demo".to_string(),
+            slug: "demo".to_string(),
+            title: "Demo".to_string(),
+            r#type: ParaType::Project,
+            status: ParaStatus::Active,
+            parent_id: None,
+            role: None,
+            drive_folder_id: None,
+            github_repos: vec![],
+            obsidian_path: None,
+            review_cadence_days: 7,
+            last_activity_at: None,
+            original_type: None,
+            last_reviewed_at: None,
+            start_date: start.map(str::to_string),
+            target_date: target.map(str::to_string),
+            created_at: None,
+            updated_at: "2027-01-01T00:00:00Z".to_string(),
+        }
+    }
+
+    #[test]
+    fn format_para_line_shows_period_only_when_set() {
+        assert_eq!(
+            format_para_line(&sample_para(None, None)),
+            "[project/active] Demo (demo)  id=proj-demo"
+        );
+        assert_eq!(
+            format_para_line(&sample_para(Some("2027-01-01"), Some("2027-03-31"))),
+            "[project/active] Demo (demo) period=2027-01-01..2027-03-31  id=proj-demo"
+        );
+        assert_eq!(
+            format_para_line(&sample_para(Some("2027-01-01"), None)),
+            "[project/active] Demo (demo) period=2027-01-01..  id=proj-demo"
+        );
+        assert_eq!(
+            format_para_line(&sample_para(None, Some("2027-03-31"))),
+            "[project/active] Demo (demo) period=..2027-03-31  id=proj-demo"
+        );
+    }
+
+    #[test]
+    fn build_para_upsert_body_handles_set_keep_clear_and_validation() -> Result<(), String> {
+        let kept = build_para_upsert_body("demo", "Demo", "project", &[], None, None, false)?;
+        assert!(kept.get("startDate").is_none());
+        assert!(kept.get("targetDate").is_none());
+
+        let set_both = build_para_upsert_body(
+            "demo",
+            "Demo",
+            "project",
+            &[],
+            Some("2027-01-01"),
+            Some("2027-02-01"),
+            false,
+        )?;
+        assert_eq!(set_both["startDate"], "2027-01-01");
+        assert_eq!(set_both["targetDate"], "2027-02-01");
+
+        let set_one = build_para_upsert_body(
+            "demo",
+            "Demo",
+            "project",
+            &[],
+            Some("2027-01-01"),
+            None,
+            false,
+        )?;
+        assert_eq!(set_one["startDate"], "2027-01-01");
+        assert!(set_one.get("targetDate").is_none());
+
+        let cleared = build_para_upsert_body("demo", "Demo", "project", &[], None, None, true)?;
+        assert!(cleared["startDate"].is_null());
+        assert!(cleared["targetDate"].is_null());
+        assert!(
+            cleared
+                .as_object()
+                .is_some_and(|m| m.contains_key("startDate"))
+        );
+        assert!(
+            cleared
+                .as_object()
+                .is_some_and(|m| m.contains_key("targetDate"))
+        );
+
+        assert!(
+            build_para_upsert_body("demo", "Demo", "project", &[], Some("bad"), None, false)
+                .is_err()
+        );
+        assert!(
+            build_para_upsert_body(
+                "demo",
+                "Demo",
+                "project",
+                &[],
+                Some("2027-03-01"),
+                Some("2027-02-01"),
+                false
+            )
+            .is_err()
+        );
+        assert!(
+            build_para_upsert_body(
+                "demo",
+                "Demo",
+                "project",
+                &[],
+                Some("2027-01-01"),
+                None,
+                true
+            )
+            .is_err()
+        );
+        Ok(())
     }
 }

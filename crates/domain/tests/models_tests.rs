@@ -1,7 +1,7 @@
 use everything_domain::{
-    BodyMetric, CalendarSource, DriveNodeMetadata, ExternalTaskUpsert, HealthSummary, RepeatRule,
-    SleepNight, Task, TaskItem, TaskStatus, TokenScope, is_allowed_drive_node, local_day_bkk,
-    sleep_night_bkk,
+    BodyMetric, CalendarSource, DriveNodeMetadata, ExternalTaskUpsert, HealthSummary, ParaItem,
+    ParaStatus, ParaType, RepeatRule, SleepNight, Task, TaskItem, TaskStatus, TokenScope,
+    is_allowed_drive_node, local_day_bkk, sleep_night_bkk,
 };
 use std::collections::HashMap;
 
@@ -320,5 +320,62 @@ fn health_models_serde_roundtrip() -> Result<(), serde_json::Error> {
     );
     let summary_roundtrip: HealthSummary = serde_json::from_value(summary_val)?;
     assert_eq!(summary_roundtrip, summary);
+    Ok(())
+}
+
+#[test]
+fn para_item_period_serde_omits_none_and_parses_legacy() -> Result<(), serde_json::Error> {
+    let plain = ParaItem {
+        id: "proj-1".to_string(),
+        slug: "demo".to_string(),
+        title: "Demo project".to_string(),
+        r#type: ParaType::Project,
+        status: ParaStatus::Active,
+        parent_id: None,
+        role: None,
+        drive_folder_id: None,
+        github_repos: vec![],
+        obsidian_path: None,
+        review_cadence_days: 7,
+        last_activity_at: None,
+        original_type: None,
+        last_reviewed_at: None,
+        start_date: None,
+        target_date: None,
+        created_at: None,
+        updated_at: "2027-01-01T00:00:00Z".to_string(),
+    };
+    let plain_val = serde_json::to_value(&plain)?;
+    assert!(plain_val.get("startDate").is_none());
+    assert!(plain_val.get("targetDate").is_none());
+    assert_eq!(serde_json::from_value::<ParaItem>(plain_val)?, plain);
+
+    let legacy: ParaItem = serde_json::from_value(serde_json::json!({
+        "id": "proj-legacy",
+        "slug": "legacy",
+        "title": "Legacy project",
+        "type": "project",
+        "status": "active",
+        "parentId": null,
+        "role": null,
+        "driveFolderId": null,
+        "githubRepos": [],
+        "obsidianPath": null,
+        "reviewCadenceDays": 14,
+        "lastActivityAt": null,
+        "updatedAt": "2027-01-01T00:00:00Z"
+    }))?;
+    assert_eq!(legacy.start_date, None);
+    assert_eq!(legacy.target_date, None);
+
+    let dated = ParaItem {
+        start_date: Some("2027-01-10".to_string()),
+        target_date: Some("2027-03-31".to_string()),
+        ..plain
+    };
+    let dated_val = serde_json::to_value(&dated)?;
+    assert_eq!(dated_val["startDate"], "2027-01-10");
+    assert_eq!(dated_val["targetDate"], "2027-03-31");
+    assert_eq!(serde_json::from_value::<ParaItem>(dated_val)?, dated);
     Ok(())
 }

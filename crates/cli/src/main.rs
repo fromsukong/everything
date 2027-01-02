@@ -221,6 +221,15 @@ enum ParaCommands {
         /// Linked GitHub repository (owner/name); repeatable.
         #[arg(long = "repo")]
         repos: Vec<String>,
+        /// Optional period start date (YYYY-MM-DD).
+        #[arg(long, conflicts_with = "clear_period")]
+        start: Option<String>,
+        /// Optional period target date (YYYY-MM-DD).
+        #[arg(long, conflicts_with = "clear_period")]
+        target: Option<String>,
+        /// Clear both start and target dates.
+        #[arg(long)]
+        clear_period: bool,
     },
     /// Mark a PARA item as reviewed.
     Review { id: String },
@@ -330,7 +339,19 @@ fn main() -> ExitCode {
                 title,
                 kind,
                 repos,
-            } => commands::cmd_para_add(json, &slug, &title, kind.as_str(), &repos),
+                start,
+                target,
+                clear_period,
+            } => commands::cmd_para_add(
+                json,
+                &slug,
+                &title,
+                kind.as_str(),
+                &repos,
+                start.as_deref(),
+                target.as_deref(),
+                clear_period,
+            ),
             ParaCommands::Review { id } => commands::cmd_para_review(json, &id),
             ParaCommands::Archive { id } => commands::cmd_para_archive(json, &id),
         },

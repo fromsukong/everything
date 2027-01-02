@@ -23,7 +23,7 @@ struct Tokens {
 async fn server() -> Result<(SocketAddr, Tokens), Box<dyn std::error::Error>> {
     let conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 19);
+    assert_eq!(version, 20);
     let (_, both) = issue_token(
         &conn,
         "both",
@@ -220,7 +220,7 @@ fn upgrades_from_v18_to_v19_and_enforces_single_row() -> TestResult {
     conn.execute_batch("PRAGMA user_version = 18;")?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 19);
+    assert_eq!(ver, 20);
     let err = conn.execute(
         "INSERT INTO profile (id, birth_date, updated_at) VALUES (2, '2000-03-15', '2027-01-01T00:00:00Z')",
         [],

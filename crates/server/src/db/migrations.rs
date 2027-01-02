@@ -26,5 +26,6 @@ pub fn apply(conn: &Connection) -> Result<(), rusqlite::Error> {
     super::schema_v16::apply_if_needed(conn, current)?;
     super::schema_v17::apply_if_needed(conn, current)?;
     super::schema_v18::apply_if_needed(conn, current)?;
-    super::schema_v19::apply_if_needed(conn, current)
+    super::schema_v19::apply_if_needed(conn, current)?;
+    super::schema_v20::apply_if_needed(conn, current)
 }

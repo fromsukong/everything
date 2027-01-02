@@ -136,6 +136,8 @@ pub async fn run_extra_tool(
                     obsidian_path: opt_str(&args, "obsidianPath"),
                     review_cadence_days: args.get("reviewCadenceDays").and_then(Value::as_i64),
                     last_activity_at: opt_str(&args, "lastActivityAt"),
+                    start_date: opt_nullable_str(&args, "startDate")?,
+                    target_date: opt_nullable_str(&args, "targetDate")?,
                 },
             )
             .await

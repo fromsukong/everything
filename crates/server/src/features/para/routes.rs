@@ -7,8 +7,16 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use everything_domain::{ParaStatus, ParaType, TokenScope};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
+
+fn double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
 
 #[derive(Debug, Deserialize)]
 struct ListQuery {
@@ -30,6 +38,10 @@ struct UpsertBody {
     obsidian_path: Option<String>,
     review_cadence_days: Option<i64>,
     last_activity_at: Option<String>,
+    #[serde(default, deserialize_with = "double_option")]
+    start_date: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    target_date: Option<Option<String>>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -81,6 +93,8 @@ async fn upsert(
             obsidian_path: body.obsidian_path,
             review_cadence_days: body.review_cadence_days,
             last_activity_at: body.last_activity_at,
+            start_date: body.start_date,
+            target_date: body.target_date,
         },
     )
     .await?;

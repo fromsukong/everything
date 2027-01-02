@@ -45,6 +45,10 @@ pub struct ParaItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_reviewed_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     pub updated_at: String,
 }

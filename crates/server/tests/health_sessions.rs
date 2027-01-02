@@ -44,7 +44,7 @@ fn v4_migration_copies_legacy_sleep_nights_and_preserves_old_table()
     )?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 19);
+    assert_eq!(ver, 20);
 
     let (ext_id, awake): (String, i64) = conn.query_row(
         "SELECT external_id, awake_minutes FROM sleep_sessions WHERE id = 'leg-1'",
@@ -399,7 +399,7 @@ fn v13_migration_keeps_rows_and_frees_the_timestamp_for_replacements()
     db::migrations::apply(&conn)?;
 
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 19);
+    assert_eq!(ver, 20);
     assert_eq!(dump(&conn)?, before);
     let nights: i64 = conn.query_row("SELECT COUNT(*) FROM sleep_nights", [], |r| r.get(0))?;
     assert_eq!(nights, 1);

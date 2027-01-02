@@ -2,7 +2,7 @@ use crate::error::AppError;
 use crate::features::para::repo::{self, UpsertParaRow};
 use crate::state::AppState;
 use chrono::Utc;
-use everything_domain::{ParaItem, ParaStatus, ParaType};
+use everything_domain::{ParaItem, ParaStatus, ParaType, parse_iso_date};
 use uuid::Uuid;
 
 #[derive(Debug)]
@@ -19,6 +19,23 @@ pub struct UpsertParaInput {
     pub obsidian_path: Option<String>,
     pub review_cadence_days: Option<i64>,
     pub last_activity_at: Option<String>,
+    pub start_date: Option<Option<String>>,
+    pub target_date: Option<Option<String>>,
+}
+
+fn normalize_date_patch(
+    raw: Option<Option<String>>,
+    field: &str,
+) -> Result<Option<Option<String>>, AppError> {
+    match raw {
+        None => Ok(None),
+        Some(None) => Ok(Some(None)),
+        Some(Some(value)) => {
+            let parsed = parse_iso_date(&value)
+                .map_err(|msg| AppError::BadRequest(format!("{field}: {msg}")))?;
+            Ok(Some(Some(parsed.format("%Y-%m-%d").to_string())))
+        }
+    }
 }
 
 pub async fn list_items(state: &AppState, limit: i64) -> Result<Vec<ParaItem>, AppError> {
@@ -76,6 +93,8 @@ pub async fn upsert_item(
         }
         None => None,
     };
+    let start_date = normalize_date_patch(input.start_date, "startDate")?;
+    let target_date = normalize_date_patch(input.target_date, "targetDate")?;
     let generated_id = Uuid::new_v4().to_string();
     let now_iso = Utc::now().to_rfc3339();
     state
@@ -94,6 +113,8 @@ pub async fn upsert_item(
                 obsidian_path: input.obsidian_path.as_deref(),
                 review_cadence_days: input.review_cadence_days,
                 last_activity_at: input.last_activity_at.as_deref(),
+                start_date: start_date.as_ref().map(Option::as_deref),
+                target_date: target_date.as_ref().map(Option::as_deref),
             };
             repo::upsert(conn, &row, &now_iso)
         })

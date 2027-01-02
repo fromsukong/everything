@@ -37,7 +37,9 @@ pub fn visible_tools(token: &VerifiedToken) -> Vec<Value> {
                     "githubRepos": { "type": "array", "items": { "type": "string" } },
                     "obsidianPath": { "type": "string" },
                     "reviewCadenceDays": { "type": "integer", "minimum": 1, "maximum": 3650 },
-                    "lastActivityAt": { "type": "string" }
+                    "lastActivityAt": { "type": "string" },
+                    "startDate": { "type": ["string", "null"] },
+                    "targetDate": { "type": ["string", "null"] }
                 },
                 "additionalProperties": false
             }),

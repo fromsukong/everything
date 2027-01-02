@@ -72,9 +72,35 @@ pub(super) fn map_row(r: &Row<'_>) -> Result<ParaItem, rusqlite::Error> {
         review_cadence_days: r.get(11)?,
         last_activity_at: r.get(12)?,
         last_reviewed_at: r.get(13)?,
-        created_at: r.get(14)?,
-        updated_at: r.get(15)?,
+        start_date: r.get(14)?,
+        target_date: r.get(15)?,
+        created_at: r.get(16)?,
+        updated_at: r.get(17)?,
     })
+}
+
+pub(super) fn resolve_period<'a>(
+    start_patch: Option<Option<&'a str>>,
+    target_patch: Option<Option<&'a str>>,
+    existing_start: Option<&'a str>,
+    existing_target: Option<&'a str>,
+) -> Result<(Option<&'a str>, Option<&'a str>), AppError> {
+    let start = match start_patch {
+        None => existing_start,
+        Some(v) => v,
+    };
+    let target = match target_patch {
+        None => existing_target,
+        Some(v) => v,
+    };
+    if let (Some(s), Some(t)) = (start, target)
+        && t < s
+    {
+        return Err(AppError::BadRequest(
+            "targetDate must be on or after startDate".to_string(),
+        ));
+    }
+    Ok((start, target))
 }
 
 pub(super) fn map_constraint(err: rusqlite::Error) -> AppError {

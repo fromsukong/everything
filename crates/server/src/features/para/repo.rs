@@ -1,11 +1,13 @@
 use crate::error::AppError;
-use crate::features::para::mapper::{map_constraint, map_row, status_str, type_str};
+use crate::features::para::mapper::{
+    map_constraint, map_row, resolve_period, status_str, type_str,
+};
 use everything_domain::{ParaItem, ParaStatus, ParaType};
 use rusqlite::{Connection, OptionalExtension, params};
 
 const PARA_COLS: &str = "id, slug, title, type, original_type, status, parent_id, role, \
     drive_folder_id, github_repos_json, obsidian_path, review_cadence_days, last_activity_at, \
-    last_reviewed_at, created_at, updated_at";
+    last_reviewed_at, start_date, target_date, created_at, updated_at";
 
 #[derive(Debug)]
 pub struct UpsertParaRow<'a> {
@@ -22,6 +24,8 @@ pub struct UpsertParaRow<'a> {
     pub obsidian_path: Option<&'a str>,
     pub review_cadence_days: Option<i64>,
     pub last_activity_at: Option<&'a str>,
+    pub start_date: Option<Option<&'a str>>,
+    pub target_date: Option<Option<&'a str>>,
 }
 
 pub fn list(conn: &Connection, limit: i64) -> Result<Vec<ParaItem>, AppError> {
@@ -52,18 +56,32 @@ pub fn upsert(
         .transpose()
         .map_err(|err| AppError::Internal(format!("serialize github_repos failed: {err}")))?;
     let tx = conn.transaction()?;
-    let existing: Option<(String, Option<String>)> = if item.match_by_slug {
+    struct ExistingPara {
+        id: String,
+        deleted_at: Option<String>,
+        start_date: Option<String>,
+        target_date: Option<String>,
+    }
+    let map_existing = |r: &rusqlite::Row<'_>| -> rusqlite::Result<ExistingPara> {
+        Ok(ExistingPara {
+            id: r.get(0)?,
+            deleted_at: r.get(1)?,
+            start_date: r.get(2)?,
+            target_date: r.get(3)?,
+        })
+    };
+    let existing = if item.match_by_slug {
         tx.query_row(
-            "SELECT id, deleted_at FROM para_items WHERE slug = ?1",
+            "SELECT id, deleted_at, start_date, target_date FROM para_items WHERE slug = ?1",
             params![item.slug],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            map_existing,
         )
         .optional()?
     } else {
         tx.query_row(
-            "SELECT id, deleted_at FROM para_items WHERE id = ?1",
+            "SELECT id, deleted_at, start_date, target_date FROM para_items WHERE id = ?1",
             params![item.id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            map_existing,
         )
         .optional()?
     };
@@ -71,11 +89,13 @@ pub fn upsert(
     let status = item.status.map(status_str);
     let (target_id, created) = match existing {
         None => {
+            let (start_date, target_date) =
+                resolve_period(item.start_date, item.target_date, None, None)?;
             tx.execute(
                 "INSERT INTO para_items (id, slug, title, type, original_type, status, parent_id,
                     role, drive_folder_id, github_repos_json, obsidian_path, review_cadence_days,
-                    last_activity_at, last_reviewed_at, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, NULL, ?13, ?13)",
+                    last_activity_at, last_reviewed_at, start_date, target_date, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, NULL, ?13, ?14, ?15, ?15)",
                 params![
                     item.id,
                     item.slug,
@@ -89,14 +109,32 @@ pub fn upsert(
                     item.obsidian_path,
                     item.review_cadence_days.unwrap_or(14),
                     item.last_activity_at,
+                    start_date,
+                    target_date,
                     now_iso,
                 ],
             )
             .map_err(map_constraint)?;
             (item.id.to_string(), true)
         }
-        Some((_, Some(_))) => return Err(AppError::Conflict("para item is deleted".to_string())),
-        Some((existing_id, None)) => {
+        Some(ExistingPara {
+            deleted_at: Some(_),
+            ..
+        }) => {
+            return Err(AppError::Conflict("para item is deleted".to_string()));
+        }
+        Some(ExistingPara {
+            id: existing_id,
+            deleted_at: None,
+            start_date: existing_start,
+            target_date: existing_target,
+        }) => {
+            let (start_date, target_date) = resolve_period(
+                item.start_date,
+                item.target_date,
+                existing_start.as_deref(),
+                existing_target.as_deref(),
+            )?;
             tx.execute(
                 "UPDATE para_items SET slug = ?2, title = ?3, type = ?4,
                     status = COALESCE(?5, status), parent_id = COALESCE(?6, parent_id),
@@ -104,7 +142,8 @@ pub fn upsert(
                     github_repos_json = COALESCE(?9, github_repos_json),
                     obsidian_path = COALESCE(?10, obsidian_path),
                     review_cadence_days = COALESCE(?11, review_cadence_days),
-                    last_activity_at = COALESCE(?12, last_activity_at), updated_at = ?13
+                    last_activity_at = COALESCE(?12, last_activity_at),
+                    start_date = ?13, target_date = ?14, updated_at = ?15
                  WHERE id = ?1 AND deleted_at IS NULL",
                 params![
                     existing_id,
@@ -119,6 +158,8 @@ pub fn upsert(
                     item.obsidian_path,
                     item.review_cadence_days,
                     item.last_activity_at,
+                    start_date,
+                    target_date,
                     now_iso,
                 ],
             )
