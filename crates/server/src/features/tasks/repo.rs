@@ -1,14 +1,17 @@
 use crate::error::AppError;
 use crate::features::tasks::filter::StatusFilter;
+use crate::features::tasks::items_repo::{attach_items, insert_items, load_task_with_items};
 pub(super) use crate::features::tasks::mapper::{
     map_task_constraint, map_task_row, parse_status, status_str,
 };
-use everything_domain::{Task, TaskStatus};
+use everything_domain::{RepeatRule, Task, TaskStatus};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
+pub(super) const TASK_COL_COUNT: usize = 19;
 pub(super) const TASK_COLS: &str = "id, title, notes, status, priority, estimate_minutes, \
     para_item_id, due_date, rev, created_at, completed_at, \
-    external_source, external_id, external_url, updated_at";
+    external_source, external_id, external_url, updated_at, \
+    planned_date, planned_time, notify, repeat_rule";
 
 #[derive(Debug)]
 pub enum RevOutcome {
@@ -47,16 +50,20 @@ pub fn list(
         ],
         map_task_row,
     )?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+    let mut tasks = rows.collect::<Result<Vec<_>, _>>()?;
+    attach_items(conn, &mut tasks)?;
+    Ok(tasks)
 }
 
 pub fn get_by_id(conn: &Connection, id: &str) -> Result<Option<Task>, AppError> {
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT {TASK_COLS} FROM tasks WHERE id = ?1 AND deleted_at IS NULL LIMIT 1"
     ))?;
-    stmt.query_row(params![id], map_task_row)
-        .optional()
-        .map_err(AppError::from)
+    let mut task = stmt.query_row(params![id], map_task_row).optional()?;
+    if let Some(ref mut t) = task {
+        attach_items(conn, std::slice::from_mut(t))?;
+    }
+    Ok(task)
 }
 
 pub fn open_summary(conn: &Connection) -> Result<(Vec<Task>, i64, i64), AppError> {
@@ -66,9 +73,10 @@ pub fn open_summary(conn: &Connection) -> Result<(Vec<Task>, i64, i64), AppError
          ORDER BY priority ASC, due_date IS NULL, due_date ASC
          LIMIT 5"
     ))?;
-    let top_tasks = stmt
+    let mut top_tasks = stmt
         .query_map([], map_task_row)?
         .collect::<Result<Vec<_>, _>>()?;
+    attach_items(conn, &mut top_tasks)?;
     let inbox_count: i64 = conn.query_row(
         "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND status = 'inbox'",
         [],
@@ -85,28 +93,32 @@ pub fn open_summary(conn: &Connection) -> Result<(Vec<Task>, i64, i64), AppError
 pub fn insert_or_get(
     conn: &mut Connection,
     task: &Task,
+    repeat_anchor_day: Option<i64>,
+    items: &[(String, String)],
     check_existing: bool,
 ) -> Result<(Task, bool), AppError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if check_existing
-        && let Some(existing) = tx
-            .query_row(
-                &format!("SELECT {TASK_COLS} FROM tasks WHERE id = ?1"),
-                params![task.id],
-                map_task_row,
-            )
+        && tx
+            .query_row("SELECT 1 FROM tasks WHERE id = ?1", params![task.id], |r| {
+                r.get::<_, i64>(0)
+            })
             .optional()?
+            .is_some()
     {
+        let existing = load_task_with_items(&tx, &task.id)?;
         tx.commit()?;
         return Ok((existing, false));
     }
     let created_at = task.created_at.as_deref().unwrap_or(&task.updated_at);
+    let repeat_str = task.repeat.map(RepeatRule::as_str);
     tx.execute(
         "INSERT INTO tasks (
             id, title, notes, status, priority, estimate_minutes,
             para_item_id, due_date, rev, created_at, completed_at,
-            external_source, external_id, external_url, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12, ?13, ?14)",
+            external_source, external_id, external_url, updated_at,
+            planned_date, planned_time, notify, repeat_rule, repeat_anchor_day
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         params![
             task.id,
             task.title,
@@ -122,11 +134,18 @@ pub fn insert_or_get(
             task.external_id,
             task.external_url,
             task.updated_at,
+            task.planned_date,
+            task.planned_time,
+            i64::from(task.notify),
+            repeat_str,
+            repeat_anchor_day,
         ],
     )
     .map_err(map_task_constraint)?;
+    insert_items(&tx, &task.id, items, created_at)?;
+    let saved = load_task_with_items(&tx, &task.id)?;
     tx.commit()?;
-    Ok((task.clone(), true))
+    Ok((saved, true))
 }
 
 pub fn set_status_with_rev(

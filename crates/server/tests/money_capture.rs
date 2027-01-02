@@ -38,7 +38,7 @@ fn v5_migration_from_v4_creates_money_tables_and_preserves_existing_data()
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 5);
+    assert_eq!(ver, 6);
     let task_count: i64 = conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?;
     assert_eq!(task_count, 1);
 

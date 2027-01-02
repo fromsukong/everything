@@ -2,7 +2,10 @@ use crate::error::AppError;
 use crate::features::tasks::dto::{
     CompleteBody, CreateBody, ListQuery, PatchBody, RevBody, SyncExternalBody,
 };
-use crate::features::tasks::service::{self, CreateTaskInput, CreateTaskOptions, PatchTaskInput};
+use crate::features::tasks::items_routes;
+use crate::features::tasks::service::{
+    self, CreateTaskInput, CreateTaskOptions, NewItemInput, PatchTaskInput,
+};
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
 use axum::body::Bytes;
@@ -17,6 +20,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/tasks", get(list).post(create))
         .route("/tasks/sync-external", post(sync_external))
+        .merge(items_routes::router())
         .route("/tasks/{id}", get(get_one).patch(patch_one))
         .route("/tasks/{id}/complete", post(complete))
         .route("/tasks/{id}/reopen", post(reopen))
@@ -67,6 +71,18 @@ async fn create(
         CreateTaskOptions {
             id: body.id,
             status: body.status,
+            planned_date: body.planned_date,
+            planned_time: body.planned_time,
+            notify: body.notify,
+            repeat: body.repeat,
+            items: body
+                .items
+                .into_iter()
+                .map(|i| NewItemInput {
+                    id: i.id,
+                    title: i.title,
+                })
+                .collect(),
             external_source: body.external_source,
             external_id: body.external_id,
             external_url: body.external_url,
@@ -100,6 +116,10 @@ async fn patch_one(
             estimate_minutes: body.estimate_minutes,
             para_item_id: body.para_item_id,
             due_date: body.due_date,
+            planned_date: body.planned_date,
+            planned_time: body.planned_time,
+            notify: body.notify,
+            repeat: body.repeat,
         },
     )
     .await?;
@@ -117,8 +137,12 @@ async fn complete(
         let _: CompleteBody = serde_json::from_slice(&body)
             .map_err(|_| AppError::BadRequest("invalid JSON body".to_string()))?;
     }
-    let rev = service::complete_task(&state, &id).await?;
-    Ok(Json(json!({ "id": id, "status": "done", "rev": rev })))
+    let (rev, next_task_id) = service::complete_task_with_next(&state, &id).await?;
+    let mut payload = json!({ "id": id, "status": "done", "rev": rev });
+    if let (Some(next_id), Some(obj)) = (next_task_id, payload.as_object_mut()) {
+        obj.insert("nextTaskId".to_string(), json!(next_id));
+    }
+    Ok(Json(payload))
 }
 
 async fn reopen(

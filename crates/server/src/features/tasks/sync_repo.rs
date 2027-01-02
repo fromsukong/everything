@@ -1,6 +1,9 @@
 use crate::error::AppError;
+use crate::features::tasks::items_repo::attach_items;
 use crate::features::tasks::patch_repo::next_completed_at;
-use crate::features::tasks::repo::{TASK_COLS, map_task_constraint, map_task_row, status_str};
+use crate::features::tasks::repo::{
+    TASK_COL_COUNT, TASK_COLS, map_task_constraint, map_task_row, status_str,
+};
 use crate::features::tasks::sync_merge::{ExternalSnapshot, merge_fields};
 use everything_domain::{ExternalTaskUpsert, Task, TaskStatus};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -28,7 +31,13 @@ pub fn sync_external(
             .query_row(
                 &find_sql,
                 params![item.external_source, item.external_id],
-                |r| Ok((map_task_row(r)?, r.get(15)?, r.get(16)?)),
+                |r| {
+                    Ok((
+                        map_task_row(r)?,
+                        r.get(TASK_COL_COUNT)?,
+                        r.get(TASK_COL_COUNT + 1)?,
+                    ))
+                },
             )
             .optional()?;
         let Some((current, deleted_at, snap_raw)) = existing else {
@@ -127,6 +136,7 @@ pub fn sync_external(
             updated += 1;
         }
     }
+    attach_items(&tx, &mut tasks)?;
     tx.commit()?;
     Ok((accepted, updated, tasks))
 }

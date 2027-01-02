@@ -1,9 +1,10 @@
 use crate::error::AppError;
 use crate::features::tasks::patch_repo::{self, PatchOutcome, TaskPatch};
 use crate::features::tasks::sync_repo;
+use crate::features::tasks::validate::{validate_date_opt, validate_time_opt};
 use crate::state::AppState;
 use chrono::Utc;
-use everything_domain::{ExternalTaskUpsert, Task, TaskStatus};
+use everything_domain::{ExternalTaskUpsert, RepeatRule, Task, TaskStatus};
 
 const MAX_SYNC_BATCH: usize = 200;
 
@@ -17,6 +18,10 @@ pub struct PatchTaskInput {
     pub estimate_minutes: Option<Option<i64>>,
     pub para_item_id: Option<Option<String>>,
     pub due_date: Option<Option<String>>,
+    pub planned_date: Option<Option<String>>,
+    pub planned_time: Option<Option<String>>,
+    pub notify: Option<bool>,
+    pub repeat: Option<Option<RepeatRule>>,
 }
 
 #[derive(Debug)]
@@ -36,32 +41,30 @@ pub async fn patch_task(
             "expectedRev must be non-negative".to_string(),
         ));
     }
-    let title = match input.title {
-        Some(raw) => Some(validate_title(&raw)?),
-        None => None,
-    };
-    if let Some(priority) = input.priority
-        && !(1..=4).contains(&priority)
-    {
+    let title = input.title.map(|raw| validate_title(&raw)).transpose()?;
+    if input.priority.is_some_and(|p| !(1..=4).contains(&p)) {
         return Err(AppError::BadRequest(
             "priority must be between 1 and 4".to_string(),
         ));
     }
-    if let Some(Some(estimate)) = input.estimate_minutes
-        && estimate <= 0
-    {
+    if matches!(input.estimate_minutes, Some(Some(e)) if e <= 0) {
         return Err(AppError::BadRequest(
             "estimateMinutes must be positive".to_string(),
         ));
     }
-    let para_item_id = match input.para_item_id {
-        Some(inner) => Some(validate_non_empty(inner, "paraItemId")?),
-        None => None,
-    };
-    let due_date = match input.due_date {
-        Some(inner) => Some(validate_non_empty(inner, "dueDate")?),
-        None => None,
-    };
+    let para_item_id = input
+        .para_item_id
+        .map(|inner| validate_non_empty(inner, "paraItemId"))
+        .transpose()?;
+    let due_date = input
+        .due_date
+        .map(|inner| validate_date_opt(inner, "dueDate"))
+        .transpose()?;
+    let planned_date = input
+        .planned_date
+        .map(|inner| validate_date_opt(inner, "plannedDate"))
+        .transpose()?;
+    let planned_time = input.planned_time.map(validate_time_opt).transpose()?;
     let patch = TaskPatch {
         title,
         notes: input.notes,
@@ -70,6 +73,10 @@ pub async fn patch_task(
         estimate_minutes: input.estimate_minutes,
         para_item_id,
         due_date,
+        planned_date,
+        planned_time,
+        notify: input.notify,
+        repeat: input.repeat,
     };
     let id = id.to_string();
     let expected_rev = input.expected_rev;
@@ -86,6 +93,7 @@ pub async fn patch_task(
         PatchOutcome::RevisionMismatch(actual) => Err(AppError::Conflict(format!(
             "revision mismatch for task {id}: expected {expected_rev}, current {actual}"
         ))),
+        PatchOutcome::BadRequest(msg) => Err(AppError::BadRequest(msg)),
     }
 }
 

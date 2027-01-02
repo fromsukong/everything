@@ -1,6 +1,7 @@
 use everything_domain::{
-    BodyMetric, CalendarSource, DriveNodeMetadata, ExternalTaskUpsert, HealthSummary, SleepNight,
-    Task, TaskStatus, TokenScope, is_allowed_drive_node, local_day_bkk, sleep_night_bkk,
+    BodyMetric, CalendarSource, DriveNodeMetadata, ExternalTaskUpsert, HealthSummary, RepeatRule,
+    SleepNight, Task, TaskItem, TaskStatus, TokenScope, is_allowed_drive_node, local_day_bkk,
+    sleep_night_bkk,
 };
 use std::collections::HashMap;
 
@@ -131,6 +132,11 @@ fn task_external_fields_serde_roundtrip_and_skip_none() -> Result<(), serde_json
         estimate_minutes: Some(30),
         para_item_id: None,
         due_date: None,
+        planned_date: None,
+        planned_time: None,
+        notify: true,
+        repeat: None,
+        items: vec![],
         rev: 1,
         created_at: None,
         completed_at: None,
@@ -143,8 +149,51 @@ fn task_external_fields_serde_roundtrip_and_skip_none() -> Result<(), serde_json
     assert!(plain_value.get("externalSource").is_none());
     assert!(plain_value.get("externalId").is_none());
     assert!(plain_value.get("externalUrl").is_none());
+    assert_eq!(plain_value["notify"], true);
+    assert_eq!(plain_value["items"], serde_json::json!([]));
     let plain_roundtrip: Task = serde_json::from_value(plain_value)?;
     assert_eq!(plain_roundtrip, plain);
+
+    // Older payloads without planned/repeat/items fields still parse with defaults.
+    let legacy: Task = serde_json::from_value(serde_json::json!({
+        "id": "legacy-1",
+        "title": "Old task",
+        "notes": null,
+        "status": "todo",
+        "priority": 3,
+        "estimateMinutes": null,
+        "paraItemId": null,
+        "dueDate": null,
+        "rev": 0,
+        "updatedAt": "2027-01-01T00:00:00Z"
+    }))?;
+    assert_eq!(legacy.planned_date, None);
+    assert_eq!(legacy.planned_time, None);
+    assert!(legacy.notify);
+    assert_eq!(legacy.repeat, None);
+    assert!(legacy.items.is_empty());
+
+    let planned = Task {
+        planned_date: Some("2027-01-31".to_string()),
+        planned_time: Some("09:00".to_string()),
+        notify: false,
+        repeat: Some(RepeatRule::Monthly),
+        items: vec![TaskItem {
+            id: "item-1".to_string(),
+            title: "Apples".to_string(),
+            position: 0,
+            done: true,
+            done_at: Some("2027-01-01T01:00:00Z".to_string()),
+        }],
+        ..plain.clone()
+    };
+    let planned_val = serde_json::to_value(&planned)?;
+    assert_eq!(planned_val["plannedDate"], "2027-01-31");
+    assert_eq!(planned_val["plannedTime"], "09:00");
+    assert_eq!(planned_val["notify"], false);
+    assert_eq!(planned_val["repeat"], "monthly");
+    assert_eq!(planned_val["items"][0]["done"], true);
+    assert_eq!(serde_json::from_value::<Task>(planned_val)?, planned);
 
     let linked = Task {
         external_source: Some("github".to_string()),

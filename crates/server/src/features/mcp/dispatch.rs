@@ -96,6 +96,10 @@ pub async fn run_extra_tool(
                 estimate_minutes: opt_nullable_i64(&args, "estimateMinutes")?,
                 para_item_id: opt_nullable_str(&args, "paraItemId")?,
                 due_date: opt_nullable_str(&args, "dueDate")?,
+                planned_date: None,
+                planned_time: None,
+                notify: None,
+                repeat: None,
             };
             tasks::service::patch_task(state, &id, input)
                 .await

@@ -1,5 +1,10 @@
 pub use crate::health::{BodyMetric, HealthSummary, SleepNight};
+pub use crate::repeat::RepeatRule;
 use serde::{Deserialize, Serialize};
+
+const fn default_true() -> bool {
+    true
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -97,6 +102,17 @@ pub enum TaskStatus {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct TaskItem {
+    pub id: String,
+    pub title: String,
+    pub position: i64,
+    pub done: bool,
+    #[serde(default)]
+    pub done_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct Task {
     pub id: String,
     pub title: String,
@@ -106,6 +122,16 @@ pub struct Task {
     pub estimate_minutes: Option<i64>,
     pub para_item_id: Option<String>,
     pub due_date: Option<String>,
+    #[serde(default)]
+    pub planned_date: Option<String>,
+    #[serde(default)]
+    pub planned_time: Option<String>,
+    #[serde(default = "default_true")]
+    pub notify: bool,
+    #[serde(default)]
+    pub repeat: Option<RepeatRule>,
+    #[serde(default)]
+    pub items: Vec<TaskItem>,
     pub rev: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
