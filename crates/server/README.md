@@ -24,7 +24,7 @@ Primary server hosted on **`<oracle-vps>`** (`aarch64`, **Tailscale-only**). Bin
 - **Day bucketing & sleep:** Use **`Asia/Bangkok` (`+07:00`)** local day boundaries and a canonical **`sleep_night`** key so overnight sleep never splits across midnight UTC.
 - **Google OAuth:** Set OAuth consent screen to **"In production"** (prevents 7-day refresh-token expiry). Poll Calendar via 2-min `syncToken` inside Tailscale; Drive root ID is supplied via `PARA_DRIVE_ROOT_ID` (`drive.readonly`, metadata only).
 - **Tailscale:** Node key expiry disabled (`tag:everything`), access restricted by `ops/tailscale-acl.example.json`.
-- **Backups:** Nightly `VACUUM INTO` + `zstd` + `age` (public recipient only) via `ops/systemd/everything-backup.{service,timer}`, uploaded with a separate `drive.file` token to **`0 PARA/2 Area/Everything/backups`**. See `ops/backup-runbook.md`.
+- **Backups:** Nightly `VACUUM INTO` + `zstd` + `age` (public recipient only) via `ops/systemd/everything-backup.{service,timer}`, uploaded with a separate `drive.file` token to **`0 PARA/1 Project/Everything/backups`**. See `ops/backup-runbook.md`.
 
 ## Planned Modules (v1 Cutline & Deferred)
 

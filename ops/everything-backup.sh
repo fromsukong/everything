@@ -88,6 +88,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# rclone saves a refreshed token into its config. The systemd credential is
+# read-only, which logs an ERROR on every run, so rclone gets a private copy.
+install -m 0600 -- "$RCLONE_CONFIG" "$STAGE_DIR/rclone.conf"
+RCLONE_CONFIG="$STAGE_DIR/rclone.conf"
+
 ARCHIVE_NAME="everything-${STAMP}.db.zst.age"
 ARCHIVE_PATH="${STAGE_DIR}/${ARCHIVE_NAME}"
 

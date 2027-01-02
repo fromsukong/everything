@@ -30,7 +30,7 @@ See `docs/adr/` for decision rationale (`0001` is superseded by `0005`).
 
 - **Tailscale-only server:** `everything-server` listens strictly on **`127.0.0.1:8788`** behind **`tailscale serve`** (zero public inbound ports; prevents co-located Docker containers on bridge networks from reaching the API directly). Tag-based default-deny ACL (`ops/tailscale-acl.example.json`) allows only owner/agent-host tags to `:443`, with **key expiry disabled** on the `tag:everything` node.
 - **Google Drive (`0 PARA`):** Indexing uses **`drive.readonly`** + hard app-side ancestor allowlist rooted at **`PARA_DRIVE_ROOT_ID`** (env var, never hardcoded in public code). Built-in secret denylist skips `*.jks`, `*.keystore`, `*.key`, `*.pem`, `*recovery*`, `credentials*`, and `Password/` folders. Metadata only.
-- **Google Drive backups:** Uses a **separate `drive.file` OAuth token** restricted to uploading encrypted archives (`.db.zst.age`) to **`0 PARA/2 Area/Everything/backups`**.
+- **Google Drive backups:** Uses a **separate `drive.file` OAuth token** restricted to uploading encrypted archives (`.db.zst.age`) to **`0 PARA/1 Project/Everything/backups`**.
 - **Google OAuth status:** Set consent screen to **"In production"** so refresh tokens do not expire every 7 days.
 - **Google Calendar:** External / actual events (`Work`, `Personal`, `Family`, `Holidays`, `Detailed Hour`, `Time Block`), pulled incrementally via a **2-minute `syncToken` poll** inside Tailscale (zero public webhook needed). Optional one-way push of committed `plan_blocks` into `Time Block` only.
 - **Google Tasks:** **Not a backend.** `everything` SQLite is the source of truth for `tasks` and `plan_blocks`.
@@ -77,7 +77,7 @@ See `docs/adr/` for decision rationale (`0001` is superseded by `0005`).
 
 ### Phases
 - **Phase 0 (done):** Workspace, ADRs, `AGENTS.md`, `crates/domain`, `crates/server`, `apps/web` Svelte 5 shell, `apps/desktop` Tauri 2 config, `ops/` hardening templates, CI & ARM64 release workflow.
-- **Phase 1 (v1 backend & CLI):** Live `<oracle-vps>` Tailscale-only deploy (`127.0.0.1:8788` + `tailscale serve`), Google OAuth (`"In production"`), Calendar 2-min `syncToken` poll, PARA/Tasks CRUD, sleep/weight rollups, nightly backup timer to `0 PARA/2 Area/Everything/backups`, `ev` CLI wired live.
+- **Phase 1 (v1 backend & CLI):** Live `<oracle-vps>` Tailscale-only deploy (`127.0.0.1:8788` + `tailscale serve`), Google OAuth (`"In production"`), Calendar 2-min `syncToken` poll, PARA/Tasks CRUD, sleep/weight rollups, nightly backup timer to `0 PARA/1 Project/Everything/backups`, `ev` CLI wired live.
 - **Phase 2 (v1 UI):** Today dashboard, Macro/Micro Calendar, PARA Hub + staleness review, Tasks, Tauri Linux packaging.
 - **Phase 3 (v1 mobile):** Android Kotlin/Compose app (Room outbox + read-only snapshot, WorkManager sync, Health Connect sleep/weight with `sleep_night`); Digital Wellbeing for wind-down.
 - **Post-v1 (optional):** Finance integration (reuse `traj` or defer), Linux window/git/AI telemetry collectors, CRM / social modules, isolated public-site migrations.

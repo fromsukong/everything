@@ -115,8 +115,8 @@ rclone lsf --config /tmp/everything-rclone.conf everything-drive:
 ```
 
 Now open the Google Drive web UI and drag that newly created `backups` folder
-into `0 PARA/2 Area/Everything/`. Moving a folder in Drive does not change its
-folder ID, so rclone keeps writing to `0 PARA/2 Area/Everything/backups`.
+into `0 PARA/1 Project/Everything/`. Moving a folder in Drive does not change its
+folder ID, so rclone keeps writing to `0 PARA/1 Project/Everything/backups`.
 
 ### 3. Run the setup script on the server
 
@@ -152,7 +152,7 @@ ls -lh /var/backups/everything/
 
 When off-site backup is active, you should see both `Backup created:` and
 `Off-site backup uploaded and verified:` lines in the journal, and a new
-`everything-<timestamp>.db.zst.age` file under `0 PARA/2 Area/Everything/backups`
+`everything-<timestamp>.db.zst.age` file under `0 PARA/1 Project/Everything/backups`
 in Google Drive.
 
 ## Restore procedure (from local snapshot)
@@ -193,7 +193,7 @@ Decrypt on your own trusted computer so the private `age` key never touches
 `<oracle-vps>`.
 
 1. Download the desired `everything-<timestamp>.db.zst.age` from Google Drive
-   (`0 PARA/2 Area/Everything/backups`), either from the web UI or via rclone:
+   (`0 PARA/1 Project/Everything/backups`), either from the web UI or via rclone:
 
    ```bash
    rclone ls --config <rclone.conf> everything-drive:
