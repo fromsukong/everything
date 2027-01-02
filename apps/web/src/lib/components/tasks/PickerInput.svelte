@@ -2,7 +2,7 @@
   import type { HTMLInputAttributes } from 'svelte/elements';
 
   interface Props extends Omit<HTMLInputAttributes, 'type' | 'value' | 'class'> {
-    type: 'date' | 'time';
+    type: 'date';
     value: string;
   }
 
@@ -33,10 +33,6 @@
 
   input[type='date'] {
     min-width: 118px;
-  }
-
-  input[type='time'] {
-    min-width: 88px;
   }
 
   .unset {

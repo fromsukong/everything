@@ -6,16 +6,24 @@
   import {
     addDays,
     addMonths,
+    bkkPartsFromMs,
     buildMonthGrid,
     formatBkkIsoFromDateAndTime,
     formatIsoClockHHMM,
+    formatIsoDateKey,
     formatPeriodTitle,
     minutesToHHMM,
     nowBkkDateKey,
     nowBkkMinutes,
+    parseBkkIsoMs,
     startOfWeekMonday,
     visibleRangeForView,
   } from '$lib/bkk';
+  import {
+    computeBlockLengthMinutes,
+    formatClock24,
+    lengthFromStartEndStrings,
+  } from '$lib/time';
   import ActualPopover from '$lib/components/ActualPopover.svelte';
   import BlockPopover from '$lib/components/BlockPopover.svelte';
   import MonthGrid from '$lib/components/MonthGrid.svelte';
@@ -377,7 +385,7 @@
       existing: null,
       date,
       startTime,
-      endTime,
+      durationMinutes: lengthFromStartEndStrings(startTime, endTime),
       title: prefillTask?.title ?? '',
       taskId: prefillTask?.id ?? null,
       paraItemId: defaultPara,
@@ -386,7 +394,35 @@
     };
   }
 
-  function openEditPopover(
+  function openEditPopoverFromBlock(
+    block: PlanBlockOccurrence,
+    anchor: PopoverAnchor,
+  ): void {
+    selectedBlock = block;
+    actualSelection = null;
+    const startMs = parseBkkIsoMs(block.startIso);
+    const startParts = startMs !== null ? bkkPartsFromMs(startMs) : null;
+    const date = startParts ? startParts.dateKey : block.date.slice(0, 10);
+    const startTime = startParts
+      ? formatClock24(startParts.minutesOfDay)
+      : formatIsoClockHHMM(block.startIso);
+    const durationMinutes = computeBlockLengthMinutes(block.startIso, block.endIso) ?? 60;
+    popover = {
+      mode: 'edit',
+      anchor,
+      existing: block,
+      date,
+      startTime,
+      durationMinutes,
+      title: block.title,
+      taskId: block.taskId,
+      paraItemId: block.paraItemId,
+      repeat: block.repeat ?? 'once',
+      scope: 'this',
+    };
+  }
+
+  function openEditPopoverProposed(
     block: PlanBlockOccurrence,
     startMin: number,
     endMin: number,
@@ -401,7 +437,7 @@
       existing: block,
       date: overrideDate ?? block.date.slice(0, 10),
       startTime: minutesToHHMM(startMin),
-      endTime: minutesToHHMM(endMin, true),
+      durationMinutes: Math.max(15, endMin - startMin),
       title: block.title,
       taskId: block.taskId,
       paraItemId: block.paraItemId,
@@ -412,13 +448,29 @@
 
   function handlePopoverSave(next: PopoverState): void {
     const repeat = next.repeat === 'once' ? null : next.repeat;
+    let preserveExactBounds = false;
+    if (next.existing) {
+      const origStartMs = parseBkkIsoMs(next.existing.startIso);
+      const origStartParts = origStartMs !== null ? bkkPartsFromMs(origStartMs) : null;
+      const origDate = origStartParts ? origStartParts.dateKey : next.existing.date.slice(0, 10);
+      const origStartTime = origStartParts
+        ? formatClock24(origStartParts.minutesOfDay)
+        : formatIsoClockHHMM(next.existing.startIso);
+      const origDuration = computeBlockLengthMinutes(next.existing.startIso, next.existing.endIso);
+      preserveExactBounds =
+        next.date === origDate &&
+        next.startTime === origStartTime &&
+        next.durationMinutes === origDuration;
+    }
     const muts = buildBlockSaveMutations(next.existing, next.scope, {
       title: next.title,
       taskId: next.taskId,
       paraItemId: next.paraItemId,
       date: next.date,
       startTime: next.startTime,
-      endTime: next.endTime,
+      endTime: '',
+      durationMinutes: next.durationMinutes,
+      preserveExactBounds,
       repeat,
     });
     void executeMutations(muts);
@@ -437,7 +489,7 @@
     anchor: PopoverAnchor,
   ): void {
     if (block.repeat !== null) {
-      openEditPopover(block, startMin, endMin, anchor, newDate);
+      openEditPopoverProposed(block, startMin, endMin, anchor, newDate);
       return;
     }
     const startIso = formatBkkIsoFromDateAndTime(newDate, minutesToHHMM(startMin));
@@ -456,7 +508,7 @@
     anchor: PopoverAnchor,
   ): void {
     if (block.repeat !== null) {
-      openEditPopover(block, startMin, newEndMin, anchor);
+      openEditPopoverProposed(block, startMin, newEndMin, anchor);
       return;
     }
     const dateKey = block.date.slice(0, 10);
@@ -525,15 +577,13 @@
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBlock) {
       e.preventDefault();
       if (selectedBlock.repeat !== null) {
-        const startClock = formatIsoClockHHMM(selectedBlock.startIso);
-        const endClock = formatIsoClockHHMM(selectedBlock.endIso);
         popover = {
           mode: 'edit',
           anchor: { x: Math.round(window.innerWidth * 0.4), y: 180 },
           existing: selectedBlock,
-          date: selectedBlock.date.slice(0, 10),
-          startTime: startClock,
-          endTime: endClock === '00:00' ? '24:00' : endClock,
+          date: formatIsoDateKey(selectedBlock.startIso),
+          startTime: formatIsoClockHHMM(selectedBlock.startIso),
+          durationMinutes: computeBlockLengthMinutes(selectedBlock.startIso, selectedBlock.endIso) ?? 60,
           title: selectedBlock.title,
           taskId: selectedBlock.taskId,
           paraItemId: selectedBlock.paraItemId,
@@ -712,7 +762,8 @@
           {selectedBlockKey}
           {draggedTask}
           onRequestCreate={openCreatePopover}
-          onSelectBlock={openEditPopover}
+          onSelectBlock={(block, _startMin, _endMin, anchor) =>
+            openEditPopoverFromBlock(block, anchor)}
           onCommitMove={handleCommitMove}
           onCommitResize={handleCommitResize}
           onDropTask={handleDropTask}

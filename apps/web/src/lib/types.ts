@@ -112,6 +112,10 @@ export interface BlockDraft {
   date: string;
   startTime: string;
   endTime: string;
+  /** Exact length in minutes (1..=1440). Overrides `endTime` so overnight and 24 h blocks stay intact. */
+  durationMinutes?: number;
+  /** When editing unchanged bounds, keep the server's exact timestamps verbatim (including seconds). */
+  preserveExactBounds?: boolean;
   repeat: BlockRepeatRule | null;
 }
 
@@ -132,7 +136,7 @@ export interface PopoverState {
   existing: PlanBlockOccurrence | null;
   date: string;
   startTime: string;
-  endTime: string;
+  durationMinutes: number;
   title: string;
   taskId: string | null;
   paraItemId: string | null;

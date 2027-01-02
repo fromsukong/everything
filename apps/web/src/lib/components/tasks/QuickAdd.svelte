@@ -3,6 +3,7 @@
   import type { CreateTaskRequest } from '$lib/api';
   import { addDays } from '$lib/bkk';
   import { parseQuickAdd, relativeDateLabel } from '$lib/tasks/rules';
+  import TimeField24 from '../TimeField24.svelte';
   import PickerInput from './PickerInput.svelte';
 
   interface Props {
@@ -22,16 +23,22 @@
   let planDate = $state('');
   let dueDate = $state('');
   let time = $state('');
+  let timeText = $state('');
+  let timeValid = $state(true);
+  let timeError = $state('');
   let repeat = $state<TaskRepeat | ''>('');
   let notify = $state(true);
   let open = $state(false);
   let input = $state<HTMLInputElement | null>(null);
   let form = $state<HTMLFormElement | null>(null);
+  let timeField = $state<{ reset: (next?: string) => void } | null>(null);
 
   const projectId = $derived(pickedProject ?? spaceProjectId ?? '');
   const draft = $derived(parseQuickAdd(text, todayKey, planDate || null));
   const planned = $derived(draft?.plannedDate ?? (planDate || (repeat ? todayKey : null)));
-  const hasOptions = $derived(Boolean(planDate || dueDate || time || repeat || !notify));
+  const hasOptions = $derived(
+    Boolean(planDate || dueDate || time || timeText.trim() || repeat || !notify),
+  );
 
   // A space change starts over from that space.
   $effect(() => {
@@ -43,18 +50,31 @@
     input?.focus();
   }
 
-  function reset(): void {
-    text = '';
+  function resetOptions(): void {
     planDate = '';
     dueDate = '';
     time = '';
+    timeText = '';
+    timeValid = true;
+    timeError = '';
+    timeField?.reset('');
     repeat = '';
     notify = true;
+  }
+
+  function reset(): void {
+    text = '';
+    resetOptions();
   }
 
   function handleSubmit(event: SubmitEvent): void {
     event.preventDefault();
     if (!draft) return;
+    if (timeText.trim() && !timeValid) {
+      timeError = 'Enter a valid 24-hour reminder time (HH:mm).';
+      return;
+    }
+    timeError = '';
     onAdd({
       id: crypto.randomUUID(),
       title: draft.title,
@@ -134,7 +154,24 @@
       </label>
       <label class="option">
         <span>Remind at</span>
-        <PickerInput type="time" value={time} oninput={(e) => (time = e.currentTarget.value)} />
+        <TimeField24
+          bind:this={timeField}
+          compact
+          value={time}
+          invalid={Boolean(timeText.trim()) && !timeValid}
+          onValueChange={(next, meta) => {
+            timeText = meta.text;
+            timeValid = meta.valid;
+            time = meta.valid ? next : '';
+            if (meta.valid) timeError = '';
+          }}
+          onCommit={(next) => {
+            time = next;
+            timeText = next;
+            timeValid = true;
+            timeError = '';
+          }}
+        />
       </label>
       <label class="option">
         <span>Repeat</span>
@@ -150,11 +187,15 @@
         <span>Alert on phone</span>
       </label>
       {#if hasOptions}
-        <button type="button" class="quick" onclick={() => { planDate = ''; dueDate = ''; time = ''; repeat = ''; notify = true; }}>
+        <button type="button" class="quick" onclick={resetOptions}>
           Reset
         </button>
       {/if}
     </div>
+  {/if}
+
+  {#if timeError}
+    <p class="time-err" role="alert">{timeError}</p>
   {/if}
 
   {#if draft && (planned || draft.items.length > 0 || draft.title !== text.trim())}
@@ -282,5 +323,15 @@
   .preview strong {
     color: var(--text-secondary);
     font-weight: 600;
+  }
+
+  .time-err {
+    margin: 0;
+    padding: 4px 8px;
+    font-size: 12px;
+    color: var(--danger);
+    background: var(--danger-soft);
+    border: 1px solid var(--danger-border);
+    border-radius: 8px;
   }
 </style>

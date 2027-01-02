@@ -6,8 +6,10 @@ import type {
 } from './types';
 import {
   addDays,
+  formatBkkIso,
   formatBkkIsoFromDateAndTime,
   formatIsoDateKey,
+  parseBkkIsoMs,
   parseTimeHHMM,
   minutesToHHMM,
 } from './bkk';
@@ -175,6 +177,26 @@ function buildEndIso(dateKey: string, startMin: number, endMin: number): string 
   return formatBkkIsoFromDateAndTime(dateKey, minutesToHHMM(effectiveEnd));
 }
 
+function resolveExactBounds(
+  existing: PlanBlockOccurrence,
+  anchor: 'occurrence' | 'series',
+): { startIso: string; endIso: string } | null {
+  if (anchor === 'occurrence') {
+    return { startIso: existing.startIso, endIso: existing.endIso };
+  }
+  const occStartMs = parseBkkIsoMs(existing.startIso);
+  const occEndMs = parseBkkIsoMs(existing.endIso);
+  const seriesStartMs = existing.seriesStartIso ? parseBkkIsoMs(existing.seriesStartIso) : occStartMs;
+  if (occStartMs === null || occEndMs === null || seriesStartMs === null || occEndMs <= occStartMs) {
+    return null;
+  }
+  const durationMs = occEndMs - occStartMs;
+  return {
+    startIso: existing.seriesStartIso || existing.startIso,
+    endIso: formatBkkIso(seriesStartMs + durationMs),
+  };
+}
+
 /**
  * Builds the exact ordered API mutations for creating or editing a block:
  * - New block -> [create]
@@ -192,9 +214,17 @@ export function buildBlockSaveMutations(
   if (!title) return [];
 
   const startMin = parseTimeHHMM(draft.startTime);
-  const rawEndMin = parseTimeHHMM(draft.endTime);
-  if (startMin === null || rawEndMin === null) return [];
-  const endMin = rawEndMin > startMin ? rawEndMin : startMin + QUARTER_MIN;
+  const hasDuration =
+    draft.durationMinutes !== undefined &&
+    Number.isFinite(draft.durationMinutes) &&
+    draft.durationMinutes > 0;
+  const rawEndMin = hasDuration ? null : parseTimeHHMM(draft.endTime);
+  if (startMin === null || (!hasDuration && rawEndMin === null)) return [];
+  const endMin = hasDuration
+    ? startMin + Math.round(draft.durationMinutes ?? 60)
+    : rawEndMin !== null && rawEndMin > startMin
+      ? rawEndMin
+      : startMin + QUARTER_MIN;
 
   const taskId = draft.taskId && draft.taskId.trim().length > 0 ? draft.taskId.trim() : null;
   const paraItemId =
@@ -229,7 +259,9 @@ export function buildBlockSaveMutations(
 
   const isRepeating = existing.repeat !== null;
   if (!isRepeating) {
-    const bounds = buildBounds(draft.date);
+    const bounds =
+      (draft.preserveExactBounds ? resolveExactBounds(existing, 'occurrence') : null) ??
+      buildBounds(draft.date);
     if (!bounds) return [];
     return [
       {
@@ -248,7 +280,9 @@ export function buildBlockSaveMutations(
   }
 
   if (scope === 'this') {
-    const bounds = buildBounds(draft.date);
+    const bounds =
+      (draft.preserveExactBounds ? resolveExactBounds(existing, 'occurrence') : null) ??
+      buildBounds(draft.date);
     if (!bounds) return [];
     const occDate = existing.date.slice(0, 10);
     return [
@@ -274,7 +308,10 @@ export function buildBlockSaveMutations(
     : existing.seriesStartIso
       ? formatIsoDateKey(existing.seriesStartIso)
       : existing.date.slice(0, 10);
-  const bounds = buildBounds(anchorDate);
+  const bounds =
+    (draft.preserveExactBounds
+      ? resolveExactBounds(existing, ruleChanged ? 'occurrence' : 'series')
+      : null) ?? buildBounds(anchorDate);
   if (!bounds) return [];
 
   return [

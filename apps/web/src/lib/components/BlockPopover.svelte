@@ -1,6 +1,20 @@
 <script lang="ts">
   import type { ParaItem, Task } from '@everything/api-contract';
+  import {
+    LENGTH_PRESETS,
+    MAX_BLOCK_MINUTES,
+    MIN_BLOCK_MINUTES,
+    TIME_STEP_MINUTES,
+    computeEndFromStartAndLength,
+    formatClock24,
+    normalizeClock24,
+    parseClock24,
+    parseLengthFields,
+    splitLengthMinutes,
+    stepLengthMinutes,
+  } from '$lib/time';
   import type { BlockEditScope, PopoverState, RepeatChoice } from '$lib/types';
+  import TimeField24 from './TimeField24.svelte';
 
   interface Props {
     popover: PopoverState;
@@ -19,21 +33,45 @@
   let paraItemId = $state<string>('');
   let date = $state('');
   let startTime = $state('09:00');
-  let endTime = $state('10:00');
+  let startText = $state('09:00');
+  let startValid = $state(true);
+  let hoursText = $state('1');
+  let minutesText = $state('0');
+  let origDurationMinutes = $state(60);
   let repeat = $state<RepeatChoice>('once');
   let scope = $state<BlockEditScope>('this');
   let validationError = $state('');
   let titleInput = $state<HTMLInputElement | null>(null);
 
   const isRepeatingEdit = $derived(popover.mode === 'edit' && popover.existing?.repeat !== null);
+  const allowUnchangedLength = $derived(popover.mode === 'edit' ? origDurationMinutes : undefined);
+  const parsedLength = $derived(parseLengthFields(hoursText, minutesText, allowUnchangedLength));
+  const activeLength = $derived(parsedLength.ok ? parsedLength.minutes : null);
+  const effectiveStart = $derived(startValid ? (normalizeClock24(startText) ?? startTime) : '');
+  const endPreview = $derived(
+    effectiveStart && activeLength !== null
+      ? computeEndFromStartAndLength(date, effectiveStart, activeLength)
+      : null,
+  );
+  const canDecrease = $derived(
+    activeLength === null ? true : activeLength > MIN_BLOCK_MINUTES,
+  );
+  const canIncrease = $derived(
+    activeLength === null ? true : activeLength < MAX_BLOCK_MINUTES,
+  );
 
   $effect(() => {
+    const split = splitLengthMinutes(popover.durationMinutes);
     title = popover.title;
     taskId = popover.taskId ?? '';
     paraItemId = popover.paraItemId ?? '';
     date = popover.date;
     startTime = popover.startTime;
-    endTime = popover.endTime;
+    startText = popover.startTime;
+    startValid = true;
+    hoursText = String(split.hours);
+    minutesText = String(split.minutes);
+    origDurationMinutes = popover.durationMinutes;
     repeat = popover.repeat;
     scope = popover.scope;
     validationError = '';
@@ -47,8 +85,8 @@
   });
 
   const popoverStyle = $derived.by(() => {
-    const width = 340;
-    const estHeight = isRepeatingEdit ? 430 : 380;
+    const width = 360;
+    const estHeight = isRepeatingEdit ? 500 : 450;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     let left = popover.anchor.x + 12;
@@ -58,6 +96,33 @@
     const top = Math.max(66, Math.min(vh - estHeight - 16, popover.anchor.y - 24));
     return `left: ${Math.round(left)}px; top: ${Math.round(top)}px;`;
   });
+
+  function setLengthMinutes(total: number): void {
+    const clamped = Math.max(MIN_BLOCK_MINUTES, Math.min(MAX_BLOCK_MINUTES, Math.round(total)));
+    const split = splitLengthMinutes(clamped);
+    hoursText = String(split.hours);
+    minutesText = String(split.minutes);
+    validationError = '';
+  }
+
+  function stepLength(dir: 1 | -1): void {
+    const base = activeLength ?? origDurationMinutes;
+    setLengthMinutes(stepLengthMinutes(base, dir, TIME_STEP_MINUTES));
+  }
+
+  function handleHoursKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const dir = event.key === 'ArrowUp' ? 1 : -1;
+    const base = activeLength ?? origDurationMinutes;
+    setLengthMinutes(base + dir * 60);
+  }
+
+  function handleMinutesKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    stepLength(event.key === 'ArrowUp' ? 1 : -1);
+  }
 
   function handleTaskPick(nextTaskId: string): void {
     taskId = nextTaskId;
@@ -78,18 +143,32 @@
       validationError = 'Enter a title or pick a task.';
       return;
     }
-    if (endTime <= startTime) {
-      validationError = 'End time must be after start time.';
+    if (!date) {
+      validationError = 'Pick a date.';
       return;
     }
+    const startMins = parseClock24(startText);
+    if (startMins === null) {
+      startValid = false;
+      validationError = 'Enter a valid 24-hour start time (HH:mm).';
+      return;
+    }
+    const normalizedStart = formatClock24(startMins);
+    if (!parsedLength.ok) {
+      validationError = parsedLength.error;
+      return;
+    }
+    startTime = normalizedStart;
+    startText = normalizedStart;
+    startValid = true;
     onSave({
       ...popover,
       title: title.trim(),
       taskId: taskId || null,
       paraItemId: paraItemId || null,
       date,
-      startTime,
-      endTime,
+      startTime: normalizedStart,
+      durationMinutes: parsedLength.minutes,
       repeat,
       scope,
     });
@@ -110,124 +189,214 @@
     aria-modal="true"
     aria-label={popover.mode === 'create' ? 'Create time block' : 'Edit time block'}
   >
-  <form class="popover-form" onsubmit={handleSubmit}>
-    <div class="popover-head">
-      <span class="popover-heading">
-        {popover.mode === 'create' ? 'New time block' : 'Edit time block'}
-      </span>
-      <button type="button" class="close-btn" aria-label="Close" onclick={onClose}>×</button>
-    </div>
-
-    {#if isRepeatingEdit}
-      <fieldset class="scope-box">
-        <legend>Repeating block</legend>
-        <label class={['scope-opt', { active: scope === 'this' }]}>
-          <input type="radio" name="repeat-scope" value="this" bind:group={scope} />
-          <span>This event</span>
-        </label>
-        <label class={['scope-opt', { active: scope === 'all' }]}>
-          <input type="radio" name="repeat-scope" value="all" bind:group={scope} />
-          <span>All events</span>
-        </label>
-      </fieldset>
-    {/if}
-
-    <input
-      bind:this={titleInput}
-      class="title-input"
-      type="text"
-      bind:value={title}
-      placeholder="Add title"
-      aria-label="Title"
-      maxlength="200"
-    />
-
-    <div class="field">
-      <label for="bp-task">Open task</label>
-      <select
-        id="bp-task"
-        value={taskId}
-        onchange={(e) => handleTaskPick(e.currentTarget.value)}
-      >
-        <option value="">None</option>
-        {#each openTasks as task (task.id)}
-          <option value={task.id}>{task.title}</option>
-        {/each}
-      </select>
-    </div>
-
-    <div class="field-row">
-      <div class="field">
-        <label for="bp-date">Date</label>
-        <input id="bp-date" type="date" bind:value={date} required />
+    <form class="popover-form" novalidate onsubmit={handleSubmit}>
+      <div class="popover-head">
+        <span class="popover-heading">
+          {popover.mode === 'create' ? 'New time block' : 'Edit time block'}
+        </span>
+        <button type="button" class="close-btn" aria-label="Close" onclick={onClose}>×</button>
       </div>
+
+      {#if isRepeatingEdit}
+        <fieldset class="scope-box">
+          <legend>Repeating block</legend>
+          <label class={['scope-opt', { active: scope === 'this' }]}>
+            <input type="radio" name="repeat-scope" value="this" bind:group={scope} />
+            <span>This event</span>
+          </label>
+          <label class={['scope-opt', { active: scope === 'all' }]}>
+            <input type="radio" name="repeat-scope" value="all" bind:group={scope} />
+            <span>All events</span>
+          </label>
+        </fieldset>
+      {/if}
+
+      <input
+        bind:this={titleInput}
+        class="title-input"
+        type="text"
+        bind:value={title}
+        placeholder="Add title"
+        aria-label="Title"
+        maxlength="200"
+      />
+
       <div class="field">
-        <label for="bp-repeat">Repeat</label>
-        <select id="bp-repeat" bind:value={repeat}>
-          <option value="once">Once</option>
-          <option value="daily">Daily</option>
-          <option value="weekdays">Weekdays</option>
-          <option value="weekly">Weekly</option>
+        <label for="bp-task">Open task</label>
+        <select
+          id="bp-task"
+          value={taskId}
+          onchange={(e) => handleTaskPick(e.currentTarget.value)}
+        >
+          <option value="">None</option>
+          {#each openTasks as task (task.id)}
+            <option value={task.id}>{task.title}</option>
+          {/each}
         </select>
       </div>
-    </div>
 
-    <div class="field-row">
-      <div class="field">
-        <label for="bp-start">Start (+07:00)</label>
-        <input id="bp-start" class="tabular" type="time" step="900" bind:value={startTime} required />
+      <div class="field-row">
+        <div class="field">
+          <label for="bp-date">Date</label>
+          <input id="bp-date" type="date" bind:value={date} required />
+        </div>
+        <div class="field">
+          <label for="bp-start">Start (+07:00)</label>
+          <TimeField24
+            id="bp-start"
+            value={startTime}
+            required
+            invalid={!startValid}
+            onValueChange={(next, meta) => {
+              startText = meta.text;
+              startValid = meta.valid;
+              if (meta.valid && next) {
+                startTime = next;
+                validationError = '';
+              }
+            }}
+            onCommit={(next) => {
+              startTime = next;
+              startText = next;
+              startValid = true;
+            }}
+          />
+        </div>
       </div>
-      <div class="field">
-        <label for="bp-end">End (+07:00)</label>
-        <input id="bp-end" class="tabular" type="time" step="900" bind:value={endTime} required />
+
+      <fieldset class="length-group">
+        <div class="length-head">
+          <legend>Length</legend>
+          <span class={['ends-hint', 'tabular', { muted: !endPreview }]} aria-live="polite">
+            {endPreview ? endPreview.label : 'Ends —'}
+          </span>
+        </div>
+
+        <div class="chip-row" role="group" aria-label="Quick length presets">
+          {#each LENGTH_PRESETS as preset (preset.minutes)}
+            <button
+              type="button"
+              class={['chip', { active: activeLength === preset.minutes }]}
+              aria-pressed={activeLength === preset.minutes}
+              onclick={() => setLengthMinutes(preset.minutes)}
+            >
+              {preset.label}
+            </button>
+          {/each}
+        </div>
+
+        <div class="stepper-row">
+          <button
+            type="button"
+            class="step-btn"
+            aria-label="Decrease length by 15 minutes"
+            disabled={!canDecrease}
+            onclick={() => stepLength(-1)}
+          >
+            −
+          </button>
+          <div class="num-unit">
+            <input
+              id="bp-len-h"
+              class="num-input tabular"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="24"
+              step="1"
+              aria-label="Length hours"
+              aria-invalid={!parsedLength.ok ? 'true' : undefined}
+              bind:value={hoursText}
+              oninput={() => (validationError = '')}
+              onkeydown={handleHoursKeydown}
+            />
+            <label for="bp-len-h">h</label>
+          </div>
+          <div class="num-unit">
+            <input
+              id="bp-len-m"
+              class="num-input tabular"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="59"
+              step="15"
+              aria-label="Length minutes"
+              aria-invalid={!parsedLength.ok ? 'true' : undefined}
+              bind:value={minutesText}
+              oninput={() => (validationError = '')}
+              onkeydown={handleMinutesKeydown}
+            />
+            <label for="bp-len-m">min</label>
+          </div>
+          <button
+            type="button"
+            class="step-btn"
+            aria-label="Increase length by 15 minutes"
+            disabled={!canIncrease}
+            onclick={() => stepLength(1)}
+          >
+            +
+          </button>
+        </div>
+      </fieldset>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="bp-repeat">Repeat</label>
+          <select id="bp-repeat" bind:value={repeat}>
+            <option value="once">Once</option>
+            <option value="daily">Daily</option>
+            <option value="weekdays">Weekdays</option>
+            <option value="weekly">Weekly</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="bp-para">Project or area</label>
+          <select id="bp-para" bind:value={paraItemId}>
+            <option value="">Personal (none)</option>
+            {#if projects.length > 0}
+              <optgroup label="Projects">
+                {#each projects as p (p.id)}
+                  <option value={p.id}>{p.title}</option>
+                {/each}
+              </optgroup>
+            {/if}
+            {#if areas.length > 0}
+              <optgroup label="Areas">
+                {#each areas as a (a.id)}
+                  <option value={a.id}>{a.title}</option>
+                {/each}
+              </optgroup>
+            {/if}
+          </select>
+        </div>
       </div>
-    </div>
 
-    <div class="field">
-      <label for="bp-para">Project or area</label>
-      <select id="bp-para" bind:value={paraItemId}>
-        <option value="">Personal (none)</option>
-        {#if projects.length > 0}
-          <optgroup label="Projects">
-            {#each projects as p (p.id)}
-              <option value={p.id}>{p.title}</option>
-            {/each}
-          </optgroup>
-        {/if}
-        {#if areas.length > 0}
-          <optgroup label="Areas">
-            {#each areas as a (a.id)}
-              <option value={a.id}>{a.title}</option>
-            {/each}
-          </optgroup>
-        {/if}
-      </select>
-    </div>
-
-    {#if validationError}
-      <p class="err-msg" role="alert">{validationError}</p>
-    {/if}
-
-    <div class="actions">
-      {#if popover.mode === 'edit' && popover.existing}
-        <button
-          type="button"
-          class="delete-btn"
-          onclick={() => {
-            if (popover.existing) onDelete(popover.existing, scope);
-          }}
-        >
-          Delete
-        </button>
-      {:else}
-        <span></span>
+      {#if validationError}
+        <p class="err-msg" role="alert">{validationError}</p>
       {/if}
-      <div class="right-actions">
-        <button type="button" class="ghost-btn" onclick={onClose}>Cancel</button>
-        <button type="submit" class="save-btn">Save</button>
+
+      <div class="actions">
+        {#if popover.mode === 'edit' && popover.existing}
+          <button
+            type="button"
+            class="delete-btn"
+            onclick={() => {
+              if (popover.existing) onDelete(popover.existing, scope);
+            }}
+          >
+            Delete
+          </button>
+        {:else}
+          <span></span>
+        {/if}
+        <div class="right-actions">
+          <button type="button" class="ghost-btn" onclick={onClose}>Cancel</button>
+          <button type="submit" class="save-btn">Save</button>
+        </div>
       </div>
-    </div>
-  </form>
+    </form>
   </div>
 </div>
 
@@ -241,7 +410,7 @@
 
   .popover {
     position: fixed;
-    width: 340px;
+    width: 360px;
     max-width: calc(100vw - 24px);
     background: var(--surface);
     border: 1px solid var(--border);
@@ -373,8 +542,137 @@
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--surface-subtle);
+    color: var(--text);
     font-size: 13px;
     min-width: 0;
+  }
+
+  .length-group {
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    border-radius: 10px;
+    padding: 8px 10px 10px;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .length-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .length-head legend {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    padding: 0;
+  }
+
+  .ends-hint {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .ends-hint.muted {
+    color: var(--text-muted);
+  }
+
+  .chip-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .chip {
+    height: 28px;
+    padding: 0 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .chip:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .chip.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  .stepper-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .step-btn {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+
+  .step-btn:hover:not(:disabled) {
+    background: var(--surface-hover);
+  }
+
+  .step-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .num-unit {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .num-unit label {
+    font-size: 12px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .num-input {
+    width: 100%;
+    min-width: 0;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    text-align: right;
+    box-sizing: border-box;
+  }
+
+  .num-input[aria-invalid='true'] {
+    border-color: var(--danger);
+    background: var(--danger-soft);
   }
 
   .err-msg {
