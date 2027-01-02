@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100"
+    tools:ignore="UnusedResources">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16 25.34 A42 42 0 0 1 24 17.02 L24 82.98 A42 42 0 0 1 16 74.66 Z M29 13.63 A42 42 0 0 1 37 10.06 L37 89.94 A42 42 0 0 1 29 86.37 Z M42 8.77 A42 42 0 0 1 50 8.00 L50 92.00 A42 42 0 0 1 42 91.23 Z M56 8.43 A42 42 0 0 1 56 91.57 L56 81.43 A32 32 0 0 0 56 18.57 Z" />
+</vector>

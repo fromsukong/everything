@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>everything</title>
+  <style>
+    .bg { fill: #090909; }
+    .fg { fill: #FAFAFA; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #FAFAFA; }
+      .fg { fill: #090909; }
+    }
+  </style>
+  <rect class="bg" width="100" height="100" rx="22" />
+  <path class="fg" d="M16 25.34 A42 42 0 0 1 24 17.02 L24 82.98 A42 42 0 0 1 16 74.66 Z M29 13.63 A42 42 0 0 1 37 10.06 L37 89.94 A42 42 0 0 1 29 86.37 Z M42 8.77 A42 42 0 0 1 50 8.00 L50 92.00 A42 42 0 0 1 42 91.23 Z M56 8.43 A42 42 0 0 1 56 91.57 L56 81.43 A32 32 0 0 0 56 18.57 Z" />
+</svg>
