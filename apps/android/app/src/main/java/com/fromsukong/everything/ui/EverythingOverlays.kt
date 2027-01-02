@@ -3,6 +3,7 @@ package com.fromsukong.everything.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.fromsukong.everything.calendar.writableCalendarsForSpace
 import com.fromsukong.everything.domain.isTaskClosed
 import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.ui.components.AppsSheetContent
@@ -97,6 +98,13 @@ internal fun EverythingOverlays(
             it.status.equals("active", ignoreCase = true) &&
                 (it.type.equals("project", ignoreCase = true) || it.type.equals("area", ignoreCase = true))
         }
+        val writableCalendars = writableCalendarsForSpace(
+            calendars = state.deviceCalendars,
+            space = state.effectiveSpace,
+            calendarSpaceMap = state.calendarSpaceIds,
+            activeProjectIds = state.activeProjectIds,
+        )
+        val rememberedCalendarId = state.lastEventCalendarBySpace[state.effectiveSpace.storageKey]
         SheetOverlayFrame(
             onDismiss = actions.onDismissBlockSheet,
             modifier = Modifier.fillMaxSize(),
@@ -108,6 +116,16 @@ internal fun EverythingOverlays(
                 today = state.todayBkk,
                 onSave = { scope, draft -> actions.onSaveBlock(sheet.existing, scope, draft) },
                 onRemove = { scope -> sheet.existing?.let { actions.onRemoveBlock(it, scope) } },
+                writableCalendars = writableCalendars,
+                rememberedCalendarId = rememberedCalendarId,
+                onModeSelect = { mode ->
+                    if (mode == BlockSheetMode.EVENT && !state.writeCalendarPermissionGranted) {
+                        actions.onRequestWriteCalendarPermission()
+                    } else {
+                        actions.onBlockSheetModeChange(mode)
+                    }
+                },
+                onCreateEvent = actions.onCreateCalendarEvent,
             )
         }
     }

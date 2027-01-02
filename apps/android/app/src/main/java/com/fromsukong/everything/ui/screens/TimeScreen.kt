@@ -29,6 +29,7 @@ import com.fromsukong.everything.calendar.formatMonthHeading
 import com.fromsukong.everything.calendar.keyCalendarIdsInSpace
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.PlanBlockDto
+import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildAgendaDays
 import com.fromsukong.everything.domain.buildDaySchedule
@@ -53,6 +54,7 @@ fun TimeScreen(
     onOpenSettings: () -> Unit = {},
     onEventClick: (DeviceCalendarEvent) -> Unit = {},
     onBlockClick: (PlanBlockDto) -> Unit = {},
+    onBlockMoveOrResize: (PlanBlockDto, LocalDate, DragTimeRange) -> Unit = { _, _, _ -> },
     onEmptySlotClick: (LocalDate, LocalTime) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
@@ -137,6 +139,7 @@ fun TimeScreen(
                 onJumpToday = { onTimeDateChange(today) },
                 onEventClick = onEventClick,
                 onBlockClick = onBlockClick,
+                onBlockMoveOrResize = { block, range -> onBlockMoveOrResize(block, selectedDate, range) },
                 onEmptySlotClick = { time -> onEmptySlotClick(selectedDate, time) },
                 modifier = Modifier.weight(1f),
             )

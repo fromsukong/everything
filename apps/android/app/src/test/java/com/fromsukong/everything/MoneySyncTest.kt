@@ -139,6 +139,8 @@ class MoneySyncTest {
             ),
         )
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-01"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
 
         val outcome = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth, nowMs = now)
 
@@ -161,6 +163,8 @@ class MoneySyncTest {
         assertEquals(externalId, body.items.single().externalId)
         assertEquals("/v1/tasks", server.takeRequest().path)
         assertEquals("/v1/today", server.takeRequest().path)
+        assertEquals("/v1/tasks?limit=200", server.takeRequest().path)
+        assertTrue(server.takeRequest().path.orEmpty().startsWith("/v1/blocks?"))
     }
 
     @Test

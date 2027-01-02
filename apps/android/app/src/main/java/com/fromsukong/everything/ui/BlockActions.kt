@@ -34,9 +34,16 @@ internal const val SNAPSHOT_BLOCKS_KEY = "blocks"
 internal const val BLOCK_WINDOW_PAST_DAYS = 7L
 internal const val BLOCK_WINDOW_FUTURE_DAYS = 28L
 
+enum class BlockSheetMode(val label: String) {
+    BLOCK("Block"),
+    EVENT("Event"),
+}
+
 data class BlockSheetState(
     val existing: PlanBlockDto? = null,
     val initialDraft: BlockDraft,
+    val mode: BlockSheetMode = BlockSheetMode.BLOCK,
+    val writePermissionDeniedMessage: String? = null,
 )
 
 fun blockWindowRange(today: LocalDate): Pair<LocalDate, LocalDate> =
@@ -47,14 +54,16 @@ internal suspend fun refreshBlocksSnapshot(
     dao: OutboxDao,
     config: ServerConfig,
     nowMs: Long = System.currentTimeMillis(),
-) {
+): Boolean {
     val today = Instant.ofEpochMilli(nowMs).atZone(BangkokZone).toLocalDate()
     val (from, to) = blockWindowRange(today)
+    var updated = false
     api.listBlocks(config, from = from.toString(), to = to.toString())
         .onSuccess { res ->
             dao.upsertSnapshot(
                 SnapshotEntity(SNAPSHOT_BLOCKS_KEY, EverythingJson.encodeToString(res), nowMs),
             )
+            updated = true
         }
         .onFailure { err ->
             if (err is HttpStatusException && (err.code == 403 || err.code == 404)) {
@@ -62,8 +71,10 @@ internal suspend fun refreshBlocksSnapshot(
                 dao.upsertSnapshot(
                     SnapshotEntity(SNAPSHOT_BLOCKS_KEY, EverythingJson.encodeToString(empty), nowMs),
                 )
+                updated = true
             }
         }
+    return updated
 }
 
 internal suspend fun enqueueBlockMutations(

@@ -25,6 +25,7 @@ class DeviceCalendarReader(private val context: Context) {
                 CalendarContract.Calendars.ACCOUNT_NAME,
                 CalendarContract.Calendars.CALENDAR_COLOR,
                 CalendarContract.Calendars.VISIBLE,
+                CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
             )
             val results = mutableListOf<DeviceCalendarInfo>()
             appContext.contentResolver.query(
@@ -39,6 +40,7 @@ class DeviceCalendarReader(private val context: Context) {
                 val accountIdx = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)
                 val colorIdx = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_COLOR)
                 val visibleIdx = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.VISIBLE)
+                val accessIdx = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(nameIdx)?.trim().orEmpty().ifEmpty { "Calendar" }
                     results.add(
@@ -48,6 +50,7 @@ class DeviceCalendarReader(private val context: Context) {
                             accountName = cursor.getString(accountIdx)?.trim().orEmpty(),
                             color = cursor.getInt(colorIdx),
                             visible = cursor.getInt(visibleIdx) == 1,
+                            accessLevel = cursor.getInt(accessIdx),
                         ),
                     )
                 }

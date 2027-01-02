@@ -31,12 +31,17 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.calendar.EventRepeat
+import com.fromsukong.everything.calendar.NewCalendarEventDraft
+import com.fromsukong.everything.calendar.defaultEventCalendarId
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.formatDurationMinutes
 import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.parseBlockRepeatRule
+import com.fromsukong.everything.ui.BlockSheetMode
 import com.fromsukong.everything.ui.BlockSheetState
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import java.time.LocalDate
@@ -55,28 +60,37 @@ fun BlockSheetContent(
     today: LocalDate,
     onSave: (BlockEditScope, BlockDraft) -> Unit,
     onRemove: (BlockEditScope) -> Unit,
+    writableCalendars: List<DeviceCalendarInfo> = emptyList(),
+    rememberedCalendarId: Long? = null,
+    onModeSelect: (BlockSheetMode) -> Unit = {},
+    onCreateEvent: (NewCalendarEventDraft) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val context = LocalContext.current
     val existing = sheet.existing
     val isEditing = existing != null
+    val isEventMode = !isEditing && sheet.mode == BlockSheetMode.EVENT
     val isRepeatingExisting = existing != null && parseBlockRepeatRule(existing.repeat) != null
     val hasSeriesStart = !existing?.seriesStartIso.isNullOrBlank()
 
+    val draftKey = sheet.initialDraft
     var scope by remember(existing?.id, existing?.date) { mutableStateOf(BlockEditScope.THIS_DAY) }
-    var title by remember(sheet) { mutableStateOf(sheet.initialDraft.title) }
-    var taskId by remember(sheet) { mutableStateOf(sheet.initialDraft.taskId) }
-    var paraItemId by remember(sheet) { mutableStateOf(sheet.initialDraft.paraItemId) }
-    var date by remember(sheet) { mutableStateOf(sheet.initialDraft.date) }
-    var startTime by remember(sheet) { mutableStateOf(sheet.initialDraft.startTime) }
-    var durationMinutes by remember(sheet) { mutableIntStateOf(sheet.initialDraft.durationMinutes) }
-    var repeat by remember(sheet) { mutableStateOf(parseBlockRepeatRule(sheet.initialDraft.repeat)) }
+    var title by remember(existing?.id, draftKey) { mutableStateOf(draftKey.title) }
+    var taskId by remember(existing?.id, draftKey) { mutableStateOf(draftKey.taskId) }
+    var paraItemId by remember(existing?.id, draftKey) { mutableStateOf(draftKey.paraItemId) }
+    var date by remember(existing?.id, draftKey) { mutableStateOf(draftKey.date) }
+    var startTime by remember(existing?.id, draftKey) { mutableStateOf(draftKey.startTime) }
+    var durationMinutes by remember(existing?.id, draftKey) { mutableIntStateOf(draftKey.durationMinutes) }
+    var repeat by remember(existing?.id, draftKey) { mutableStateOf(parseBlockRepeatRule(draftKey.repeat)) }
+    var selectedCalendarId by remember(existing?.id, draftKey, writableCalendars, rememberedCalendarId) {
+        mutableStateOf(defaultEventCalendarId(writableCalendars, rememberedCalendarId))
+    }
     var showTaskPicker by remember { mutableStateOf(false) }
 
-    val isEveryTimeEdit = isRepeatingExisting && scope == BlockEditScope.EVERY_TIME
-    val isThisDayEdit = isRepeatingExisting && scope == BlockEditScope.THIS_DAY
-    val canEditTime = !isEveryTimeEdit || hasSeriesStart
-    val canSave = title.trim().isNotEmpty()
+    val isEveryTimeEdit = !isEventMode && isRepeatingExisting && scope == BlockEditScope.EVERY_TIME
+    val isThisDayEdit = !isEventMode && isRepeatingExisting && scope == BlockEditScope.THIS_DAY
+    val canEditTime = isEventMode || !isEveryTimeEdit || hasSeriesStart
+    val canSave = title.trim().isNotEmpty() && (!isEventMode || selectedCalendarId != null)
 
     val openStartPicker: () -> Unit = {
         TimePickerDialog(
@@ -118,10 +132,25 @@ fun BlockSheetContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = if (isEditing) "EDIT BLOCK" else "NEW BLOCK",
+                text = when {
+                    isEditing -> "EDIT BLOCK"
+                    isEventMode -> "NEW EVENT"
+                    else -> "NEW BLOCK"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.muted,
             )
+
+            if (!isEditing) {
+                BlockModeToggle(mode = sheet.mode, onSelect = onModeSelect)
+                sheet.writePermissionDeniedMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.warn,
+                    )
+                }
+            }
 
             if (isRepeatingExisting) {
                 BlockScopeToggle(scope = scope, onSelect = { scope = it })
@@ -135,7 +164,11 @@ fun BlockSheetContent(
                 decorationBox = { inner ->
                     Box(modifier = Modifier.fillMaxWidth()) {
                         if (title.isEmpty()) {
-                            Text("What are you blocking time for?", style = MaterialTheme.typography.titleLarge, color = colors.muted)
+                            Text(
+                                text = if (isEventMode) "Event title" else "What are you blocking time for?",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.muted,
+                            )
                         }
                         inner()
                     }
@@ -143,7 +176,7 @@ fun BlockSheetContent(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (openTasks.isNotEmpty()) {
+            if (!isEventMode && openTasks.isNotEmpty()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -198,10 +231,26 @@ fun BlockSheetContent(
                         onClick = openStartPicker,
                     )
                 }
-                BlockParaChipPicker(
-                    paraChoices = paraChoices,
-                    selectedParaId = paraItemId,
-                    onSelect = { paraItemId = it },
+                if (isEventMode) {
+                    CalendarChipPicker(
+                        calendars = writableCalendars,
+                        selectedCalendarId = selectedCalendarId,
+                        onSelect = { selectedCalendarId = it },
+                    )
+                } else {
+                    BlockParaChipPicker(
+                        paraChoices = paraChoices,
+                        selectedParaId = paraItemId,
+                        onSelect = { paraItemId = it },
+                    )
+                }
+            }
+
+            if (isEventMode && writableCalendars.isEmpty()) {
+                Text(
+                    text = "No writable calendar in this space.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
                 )
             }
 
@@ -253,18 +302,32 @@ fun BlockSheetContent(
                 color = if (canSave) colors.accent else colors.muted,
                 modifier = Modifier
                     .clickable(enabled = canSave) {
-                        onSave(
-                            scope,
-                            BlockDraft(
-                                title = title.trim(),
-                                taskId = taskId,
-                                paraItemId = paraItemId,
-                                date = date,
-                                startTime = startTime,
-                                durationMinutes = durationMinutes,
-                                repeat = if (isThisDayEdit) null else repeat,
-                            ),
-                        )
+                        if (isEventMode) {
+                            val calId = selectedCalendarId ?: return@clickable
+                            onCreateEvent(
+                                NewCalendarEventDraft(
+                                    title = title.trim(),
+                                    date = date,
+                                    startTime = startTime,
+                                    durationMinutes = durationMinutes,
+                                    repeat = EventRepeat.fromWireValue(repeat),
+                                    calendarId = calId,
+                                ),
+                            )
+                        } else {
+                            onSave(
+                                scope,
+                                BlockDraft(
+                                    title = title.trim(),
+                                    taskId = taskId,
+                                    paraItemId = paraItemId,
+                                    date = date,
+                                    startTime = startTime,
+                                    durationMinutes = durationMinutes,
+                                    repeat = if (isThisDayEdit) null else repeat,
+                                ),
+                            )
+                        }
                     }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )

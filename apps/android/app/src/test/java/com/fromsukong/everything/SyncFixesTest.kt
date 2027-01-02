@@ -135,6 +135,8 @@ class SyncFixesTest {
             ),
         )
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-01"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
 
         val outcome1 = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth)
         assertEquals(1, outcome1.flushedCount)
@@ -144,6 +146,8 @@ class SyncFixesTest {
         assertEquals("/v1/tasks", req1.path)
         seenIds.add(EverythingJson.decodeFromString<CreateTaskRequest>(req1.body.readUtf8()).id)
         server.takeRequest() // /v1/today
+        server.takeRequest() // /v1/tasks?limit=200
+        server.takeRequest() // /v1/blocks
 
         // Replay the exact same queued payload; server responds 200 with existing row.
         dao.insertIgnore(queued.copy(id = 0L))
@@ -153,6 +157,8 @@ class SyncFixesTest {
             ),
         )
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-01"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
 
         val outcome2 = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth)
         assertEquals(1, outcome2.flushedCount)
@@ -219,6 +225,8 @@ class SyncFixesTest {
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
         server.enqueue(MockResponse().setResponseCode(409).setBody("""{"error":"archived"}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-01"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
 
         val outcome = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth, nowMs = now + 10)
         assertEquals(1, outcome.flushedCount)
@@ -278,6 +286,8 @@ class SyncFixesTest {
         )
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"task-undo","status":"done","rev":2}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-01"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
         val outcome = SyncWorker.syncNow(
             context,
             api,
@@ -320,6 +330,8 @@ class SyncFixesTest {
             ),
         )
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-01"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
 
         val outcome = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth, nowMs = now + 5)
         assertEquals(1, outcome.flushedCount)

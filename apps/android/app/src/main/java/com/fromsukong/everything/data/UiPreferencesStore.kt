@@ -11,6 +11,7 @@ data class UiPreferences(
     val pinnedSlot2: String = DEFAULT_PINNED_SLOT_2,
     val keyCalendarIds: Set<Long> = emptySet(),
     val calendarSpaceIds: Map<Long, String> = emptyMap(),
+    val lastEventCalendarBySpace: Map<String, Long> = emptyMap(),
     val hasPromptedKeyCalendars: Boolean = false,
     val timeMode: String = DEFAULT_TIME_MODE,
 ) {
@@ -47,6 +48,13 @@ class UiPreferencesStore(context: Context) {
                     ?.toMap()
             }
             .orEmpty()
+        val rawLastEventCals = prefs.getString(KEY_LAST_EVENT_CALENDARS, null)
+        val parsedLastEventCals = rawLastEventCals
+            ?.takeIf { it.isNotBlank() }
+            ?.let { raw ->
+                runCatching { EverythingJson.decodeFromString<Map<String, Long>>(raw) }.getOrNull()
+            }
+            .orEmpty()
         return UiPreferences(
             selectedSpace = resolvedSpace,
             pinnedSlot1 = prefs.getString(KEY_PINNED_SLOT_1, UiPreferences.DEFAULT_PINNED_SLOT_1)
@@ -55,6 +63,7 @@ class UiPreferencesStore(context: Context) {
                 ?.takeIf { it.isNotBlank() } ?: UiPreferences.DEFAULT_PINNED_SLOT_2,
             keyCalendarIds = parsedCalendarIds,
             calendarSpaceIds = parsedCalendarSpaces,
+            lastEventCalendarBySpace = parsedLastEventCals,
             hasPromptedKeyCalendars = prefs.getBoolean(KEY_HAS_PROMPTED_CALENDARS, false),
             timeMode = prefs.getString(KEY_TIME_MODE, UiPreferences.DEFAULT_TIME_MODE)
                 ?.takeIf { it == "key" || it == "all" } ?: UiPreferences.DEFAULT_TIME_MODE,
@@ -95,6 +104,14 @@ class UiPreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_HAS_PROMPTED_CALENDARS, true).apply()
     }
 
+    fun setLastEventCalendar(space: SpaceSelection, calendarId: Long) {
+        val current = load().lastEventCalendarBySpace.toMutableMap()
+        current[space.storageKey] = calendarId
+        prefs.edit()
+            .putString(KEY_LAST_EVENT_CALENDARS, EverythingJson.encodeToString(current))
+            .apply()
+    }
+
     fun setTimeMode(mode: String) {
         prefs.edit().putString(KEY_TIME_MODE, mode).apply()
     }
@@ -106,6 +123,7 @@ class UiPreferencesStore(context: Context) {
         private const val KEY_PINNED_SLOT_2 = "pinned_slot_2"
         private const val KEY_CALENDAR_IDS = "key_calendar_ids"
         private const val KEY_CALENDAR_SPACES = "calendar_space_map"
+        private const val KEY_LAST_EVENT_CALENDARS = "last_event_calendar_by_space"
         private const val KEY_HAS_PROMPTED_CALENDARS = "has_prompted_key_calendars"
         private const val KEY_TIME_MODE = "time_mode"
     }

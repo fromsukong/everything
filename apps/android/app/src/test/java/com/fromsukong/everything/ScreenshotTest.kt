@@ -20,6 +20,7 @@ import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.ui.AppDestination
+import com.fromsukong.everything.ui.BlockSheetMode
 import com.fromsukong.everything.ui.BlockSheetState
 import com.fromsukong.everything.ui.CaptureKind
 import com.fromsukong.everything.ui.EverythingApp
@@ -99,10 +100,10 @@ class ScreenshotTest {
         Instant.parse(String.format("2027-01-%02dT00:00:00Z", day)).toEpochMilli()
 
     private val demoCalendars = listOf(
-        DeviceCalendarInfo(1L, "Work", "account-a", 0xFFE0762B.toInt(), true),
-        DeviceCalendarInfo(2L, "Focus", "account-a", 0xFF3B6FE0.toInt(), true),
-        DeviceCalendarInfo(3L, "Health", "account-b", 0xFF2F9E6A.toInt(), true),
-        DeviceCalendarInfo(4L, "Routine", "account-b", 0xFF8B5CD6.toInt(), true),
+        DeviceCalendarInfo(1L, "Work", "account-a", 0xFFE0762B.toInt(), true, android.provider.CalendarContract.Calendars.CAL_ACCESS_OWNER),
+        DeviceCalendarInfo(2L, "Focus", "account-a", 0xFF3B6FE0.toInt(), true, android.provider.CalendarContract.Calendars.CAL_ACCESS_OWNER),
+        DeviceCalendarInfo(3L, "Health", "account-b", 0xFF2F9E6A.toInt(), true, android.provider.CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR),
+        DeviceCalendarInfo(4L, "Routine", "account-b", 0xFF8B5CD6.toInt(), true, android.provider.CalendarContract.Calendars.CAL_ACCESS_READ),
     )
 
     private val demoEvents = listOf(
@@ -327,6 +328,30 @@ class ScreenshotTest {
             timeTab = TimeTab.AGENDA,
             timeMode = TimeMode.KEY,
             selectedSpace = SpaceSelection.Personal,
+        ),
+    )
+
+    @Test
+    fun blockSheetEventMode() = capture(
+        "block_sheet_event_mode",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TIME,
+            timeTab = TimeTab.DAY,
+            selectedSpace = SpaceSelection.Personal,
+            writeCalendarPermissionGranted = true,
+            lastEventCalendarBySpace = mapOf("personal" to 2L),
+            blockSheet = BlockSheetState(
+                existing = null,
+                mode = BlockSheetMode.EVENT,
+                initialDraft = BlockDraft(
+                    title = "Team standup",
+                    date = LocalDate.of(2027, 1, 1),
+                    startTime = LocalTime.of(14, 0),
+                    durationMinutes = 30,
+                    repeat = "weekdays",
+                ),
+            ),
         ),
     )
 }

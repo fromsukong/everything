@@ -57,6 +57,11 @@ class MainActivity : ComponentActivity() {
                 ) { granted ->
                     viewModel.onCalendarPermissionResult(granted)
                 }
+                val writeCalendarPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    viewModel.onWriteCalendarPermissionResult(granted)
+                }
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission(),
                 ) { granted ->
@@ -100,6 +105,12 @@ class MainActivity : ComponentActivity() {
                         onOpenNewBlock = viewModel::openNewBlockSheet,
                         onOpenBlockForTask = viewModel::openBlockForTask,
                         onOpenExistingBlock = viewModel::openExistingBlockSheet,
+                        onBlockMoveOrResize = viewModel::moveOrResizeBlock,
+                        onBlockSheetModeChange = viewModel::setBlockSheetMode,
+                        onCreateCalendarEvent = viewModel::createCalendarEvent,
+                        onRequestWriteCalendarPermission = {
+                            writeCalendarPermissionLauncher.launch(Manifest.permission.WRITE_CALENDAR)
+                        },
                         onDismissBlockSheet = viewModel::closeBlockSheet,
                         onSaveBlock = viewModel::saveBlock,
                         onRemoveBlock = viewModel::removeBlock,

@@ -35,6 +35,7 @@ import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.domain.DaySchedule
 import com.fromsukong.everything.domain.DayTimelineItem
+import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.defaultDayScrollHour
 import com.fromsukong.everything.domain.layoutOverlappingItems
 import com.fromsukong.everything.domain.snapMinutesToHalfHour
@@ -45,6 +46,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val HourHeightDp = 60.dp
 private val GutterWidthDp = 58.dp
@@ -60,6 +62,7 @@ internal fun TimeDayView(
     onJumpToday: () -> Unit,
     onEventClick: (DeviceCalendarEvent) -> Unit,
     onBlockClick: (PlanBlockDto) -> Unit,
+    onBlockMoveOrResize: (PlanBlockDto, DragTimeRange) -> Unit = { _, _ -> },
     onEmptySlotClick: (LocalTime) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -220,14 +223,17 @@ internal fun TimeDayView(
                                 .height(heightDp),
                             onClick = { onEventClick(item.event) },
                         )
-                        is DayTimelineItem.BlockItem -> TimelineBlockCard(
+                        is DayTimelineItem.BlockItem -> DraggableTimelineBlock(
                             block = item.block,
                             projectLabel = item.projectLabel,
-                            modifier = Modifier
-                                .offset(x = leftDp, y = topDp)
-                                .width(colWidth)
-                                .height(heightDp),
+                            origStartMin = startMin.roundToInt(),
+                            origEndMin = endMin.roundToInt(),
+                            leftDp = leftDp,
+                            colWidth = colWidth,
+                            hourHeightDp = HourHeightDp,
+                            hourHeightPx = hourHeightPx,
                             onClick = { onBlockClick(item.block) },
+                            onMoveOrResize = { range -> onBlockMoveOrResize(item.block, range) },
                         )
                     }
                 }

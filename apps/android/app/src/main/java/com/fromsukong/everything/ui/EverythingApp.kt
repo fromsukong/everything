@@ -19,11 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
+import com.fromsukong.everything.calendar.NewCalendarEventDraft
 import com.fromsukong.everything.data.PatchTaskOutboxPayload
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
+import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.SpaceSelection
 import java.time.LocalDate
 import java.time.LocalTime
@@ -52,6 +54,10 @@ data class EverythingAppActions(
     val onOpenNewBlock: (LocalDate, LocalTime) -> Unit = { _, _ -> },
     val onOpenBlockForTask: (TaskDto) -> Unit = {},
     val onOpenExistingBlock: (PlanBlockDto) -> Unit = {},
+    val onBlockMoveOrResize: (PlanBlockDto, LocalDate, DragTimeRange) -> Unit = { _, _, _ -> },
+    val onBlockSheetModeChange: (BlockSheetMode) -> Unit = {},
+    val onCreateCalendarEvent: (NewCalendarEventDraft) -> Unit = {},
+    val onRequestWriteCalendarPermission: () -> Unit = {},
     val onDismissBlockSheet: () -> Unit = {},
     val onSaveBlock: (PlanBlockDto?, BlockEditScope, BlockDraft) -> Unit = { _, _, _ -> },
     val onRemoveBlock: (PlanBlockDto, BlockEditScope) -> Unit = { _, _ -> },
@@ -254,6 +260,7 @@ private fun ActiveDestinationContent(
             onOpenSettings = actions.onOpenSettings,
             onEventClick = actions.onEventClick,
             onBlockClick = actions.onOpenExistingBlock,
+            onBlockMoveOrResize = actions.onBlockMoveOrResize,
             onEmptySlotClick = actions.onOpenNewBlock,
         )
         AppDestination.BODY -> BodyScreen(

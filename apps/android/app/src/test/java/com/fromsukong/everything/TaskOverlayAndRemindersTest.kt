@@ -340,6 +340,8 @@ class TaskOverlayAndRemindersTest {
         server.enqueue(MockResponse().setResponseCode(409).setBody("""{"error":"conflict"}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody(taskJson3))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-02"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
 
         val outcome = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth, nowMs = now + 10)
         assertEquals(2, outcome.flushedCount)
@@ -397,6 +399,8 @@ class TaskOverlayAndRemindersTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(okTask))
         server.enqueue(MockResponse().setResponseCode(200).setBody(okTask))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-02"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
 
         val outcome = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth, nowMs = now + 10)
         assertEquals(3, outcome.flushedCount)

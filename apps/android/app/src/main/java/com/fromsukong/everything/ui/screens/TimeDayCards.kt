@@ -123,19 +123,30 @@ internal fun TimelineBlockCard(
     block: PlanBlockDto,
     projectLabel: String?,
     modifier: Modifier,
+    isDragging: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
     val accent = block.paraItemId?.let(::spaceColorFor) ?: colors.accent
-    val fill = lerp(colors.bg, accent, if (colors.isDark) 0.36f else 0.22f)
+    val fillAlpha = when {
+        isDragging && colors.isDark -> 0.48f
+        isDragging -> 0.34f
+        colors.isDark -> 0.36f
+        else -> 0.22f
+    }
+    val fill = lerp(colors.bg, accent, fillAlpha)
+    val shape = RoundedCornerShape(8.dp)
     val isRepeat = parseBlockRepeatRule(block.repeat) != null
     val label = if (isRepeat) "${block.title} \u21BB" else block.title
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(shape)
             .background(fill)
+            .then(
+                if (isDragging) Modifier.border(1.5.dp, accent, shape) else Modifier,
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 4.dp),
+            .padding(start = 7.dp, end = 7.dp, top = 4.dp, bottom = 10.dp),
     ) {
         Text(
             text = label,

@@ -15,17 +15,23 @@ import androidx.core.content.ContextCompat
 import com.fromsukong.everything.MainActivity
 import com.fromsukong.everything.R
 import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.BlocksListResponse
 import com.fromsukong.everything.data.EverythingDatabase
 import com.fromsukong.everything.data.EverythingJson
+import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TasksListResponse
 import com.fromsukong.everything.data.TodayResponse
+import com.fromsukong.everything.domain.applyPendingOutboxToBlocks
 import com.fromsukong.everything.domain.applyPendingOutboxToTasks
 import com.fromsukong.everything.domain.isTaskClosed
 import com.fromsukong.everything.domain.isTaskGitHubSynced
+import com.fromsukong.everything.domain.parseBkkDateTime
 import com.fromsukong.everything.domain.taskDeadlineDate
 import com.fromsukong.everything.domain.taskPlannedDate
+import com.fromsukong.everything.ui.SNAPSHOT_BLOCKS_KEY
 import com.fromsukong.everything.ui.SNAPSHOT_TASKS_KEY
+import com.fromsukong.everything.ui.blockWindowRange
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 
@@ -69,15 +75,18 @@ object ReminderScheduler {
     suspend fun rescheduleFromDatabase(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
+        dao: com.fromsukong.everything.data.OutboxDao = EverythingDatabase.getInstance(context.applicationContext).outboxDao(),
     ) {
         val appContext = context.applicationContext
-        val tasks = loadCurrentTasks(appContext)
-        rescheduleAll(appContext, tasks, nowMs)
+        val tasks = loadCurrentTasks(appContext, dao)
+        val blocks = loadCurrentBlocks(appContext, nowMs, dao)
+        rescheduleAll(appContext, tasks, blocks, nowMs)
     }
 
     fun rescheduleAll(
         context: Context,
         tasks: List<TaskDto>,
+        blocks: List<PlanBlockDto> = emptyList(),
         nowMs: Long = System.currentTimeMillis(),
     ) {
         val appContext = context.applicationContext
@@ -87,11 +96,12 @@ object ReminderScheduler {
         val delivered = store.loadDeliveredKeys()
         val previous = store.loadScheduled()
         val next = planReminders(
-            tasks,
+            tasks = tasks,
             nowMs = nowMs,
             deliveredKeys = delivered,
             zone = BangkokZone,
             scheduledKeys = previous.mapTo(HashSet()) { it.key },
+            blocks = blocks,
         )
         val nextKeys = next.mapTo(HashSet()) { it.key }
         val openTaskIds = tasks
@@ -114,6 +124,7 @@ object ReminderScheduler {
         tasks.filter(::isTaskClosed).forEach { closed ->
             nm.cancel(notificationIdFor(closed.id, ReminderKind.PLAN))
             nm.cancel(notificationIdFor(closed.id, ReminderKind.DEADLINE))
+            nm.cancel(notificationIdFor(closed.id, ReminderKind.BLOCK_END))
         }
 
         next.forEach { alarm ->
@@ -156,6 +167,16 @@ object ReminderScheduler {
                 val expectedDate = taskDeadlineDate(task, BangkokZone)?.toString()
                 expectedDate == targetDate && isTodayInZone(targetDate, nowMs, BangkokZone)
             }
+            ReminderKind.BLOCK_END -> {
+                val blocks = loadCurrentBlocks(appContext, nowMs)
+                blocks.any { b ->
+                    b.taskId == task.id &&
+                        parseBkkDateTime(b.endIso)?.let { endDt ->
+                            endDt.toLocalDate().toString() == targetDate &&
+                                formatHhMm(endDt.toLocalTime()) == targetTime
+                        } == true
+                }
+            }
         }
         if (!stillMatches) return
         if (!hasNotificationPermission(appContext)) return
@@ -183,7 +204,7 @@ object ReminderScheduler {
             .setContentIntent(openTaskPi)
 
         when (kind) {
-            ReminderKind.PLAN -> {
+            ReminderKind.PLAN, ReminderKind.BLOCK_END -> {
                 val doneIntent = Intent(appContext, ReminderReceiver::class.java).apply {
                     action = ACTION_REMINDER_DONE
                     putExtra(EXTRA_TASK_ID, task.id)
@@ -208,8 +229,13 @@ object ReminderScheduler {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
 
+                val titleRes = if (kind == ReminderKind.BLOCK_END) {
+                    R.string.notification_block_end_title
+                } else {
+                    R.string.notification_plan_title
+                }
                 builder
-                    .setContentTitle(appContext.getString(R.string.notification_plan_title, task.title))
+                    .setContentTitle(appContext.getString(titleRes, task.title))
                     .addAction(0, appContext.getString(R.string.notification_action_done), donePi)
                     .addAction(0, appContext.getString(R.string.notification_action_tomorrow), tomorrowPi)
                     .addAction(0, appContext.getString(R.string.notification_action_pick_day), openTaskPi)
@@ -236,8 +262,10 @@ object ReminderScheduler {
         }
     }
 
-    internal suspend fun loadCurrentTasks(context: Context): List<TaskDto> {
-        val dao = EverythingDatabase.getInstance(context.applicationContext).outboxDao()
+    internal suspend fun loadCurrentTasks(
+        context: Context,
+        dao: com.fromsukong.everything.data.OutboxDao = EverythingDatabase.getInstance(context.applicationContext).outboxDao(),
+    ): List<TaskDto> {
         val tasksSnap = dao.getSnapshot(SNAPSHOT_TASKS_KEY)
         val baseTasks = tasksSnap?.let {
             runCatching { EverythingJson.decodeFromString<TasksListResponse>(it.payloadJson).tasks }.getOrNull()
@@ -246,6 +274,21 @@ object ReminderScheduler {
         }.orEmpty()
         val pending = dao.observePendingRows().first()
         return applyPendingOutboxToTasks(baseTasks, pending)
+    }
+
+    internal suspend fun loadCurrentBlocks(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        dao: com.fromsukong.everything.data.OutboxDao = EverythingDatabase.getInstance(context.applicationContext).outboxDao(),
+    ): List<PlanBlockDto> {
+        val blocksSnap = dao.getSnapshot(SNAPSHOT_BLOCKS_KEY)
+        val baseBlocks = blocksSnap?.let {
+            runCatching { EverythingJson.decodeFromString<BlocksListResponse>(it.payloadJson).blocks }.getOrNull()
+        }.orEmpty()
+        val pending = dao.observePendingRows().first()
+        val today = Instant.ofEpochMilli(nowMs).atZone(BangkokZone).toLocalDate()
+        val (fromDate, toDate) = blockWindowRange(today)
+        return applyPendingOutboxToBlocks(baseBlocks, pending, fromDate, toDate)
     }
 
     fun cancelNotification(context: Context, notificationId: Int) {

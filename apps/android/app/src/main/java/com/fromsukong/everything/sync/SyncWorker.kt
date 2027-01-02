@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.fromsukong.everything.data.AddTaskItemOutboxPayload
 import com.fromsukong.everything.data.CompleteTaskOutboxPayload
 import com.fromsukong.everything.data.CreateBlockRequest
@@ -43,6 +44,8 @@ import com.fromsukong.everything.money.MoneyStatementOutboxPayload
 import com.fromsukong.everything.money.PostMoneyNotificationsRequest
 import com.fromsukong.everything.money.StatementImport
 import com.fromsukong.everything.reminders.ReminderScheduler
+import com.fromsukong.everything.ui.SNAPSHOT_TASKS_KEY
+import com.fromsukong.everything.ui.refreshBlocksSnapshot
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -58,6 +61,7 @@ data class SyncOutcome(
     val errorMessage: String? = null,
     val healthError: String? = null,
     val refreshedToday: Boolean = false,
+    val refreshedLists: Boolean = false,
 )
 
 class SyncWorker(
@@ -67,7 +71,8 @@ class SyncWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val outcome = syncNow(applicationContext)
+            val isPeriodic = inputData.getBoolean(KEY_REFRESH_LISTS, false)
+            val outcome = syncNow(applicationContext, forceRefreshLists = isPeriodic)
             if (outcome.shouldRetry) Result.retry() else Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -78,6 +83,7 @@ class SyncWorker(
         const val PERIODIC_WORK_NAME = "everything_periodic_sync"
         const val ONE_TIME_WORK_NAME = "everything_one_time_sync"
         const val DELAYED_COMPLETE_WORK_NAME = "everything_delayed_complete_sync"
+        const val KEY_REFRESH_LISTS = "refresh_lists"
         private const val PERIODIC_INTERVAL_MINUTES = 30L
         private const val BACKOFF_DELAY_SECONDS = 30L
         private const val MAX_BATCH_SIZE = 50
@@ -93,6 +99,7 @@ class SyncWorker(
                 PERIODIC_INTERVAL_MINUTES,
                 TimeUnit.MINUTES,
             )
+                .setInputData(workDataOf(KEY_REFRESH_LISTS to true))
                 .setConstraints(constraints)
                 .setBackoffCriteria(
                     BackoffPolicy.EXPONENTIAL,
@@ -158,6 +165,7 @@ class SyncWorker(
             configStore: ServerConfigStore = ServerConfigStore(context.applicationContext),
             healthReader: HealthConnectReader = HealthConnectReader(context.applicationContext),
             nowMs: Long = System.currentTimeMillis(),
+            forceRefreshLists: Boolean = false,
         ): SyncOutcome = syncMutex.withLock {
             val config = configStore.load()
             if (!config.isConfigured) {
@@ -223,8 +231,14 @@ class SyncWorker(
                 }
             }
 
-            if (refreshedToday) {
-                runCatching { ReminderScheduler.rescheduleFromDatabase(context, nowMs) }
+            val shouldRefreshLists = forceRefreshLists || flush.sentTaskOrBlock
+            var refreshedLists = false
+            if (!authFailed && shouldRefreshLists) {
+                refreshedLists = refreshTasksAndBlocksSnapshots(api, dao, config, nowMs)
+            }
+
+            if (refreshedToday || refreshedLists) {
+                runCatchingNonCancellation { ReminderScheduler.rescheduleFromDatabase(context, nowMs, dao) }
             }
 
             SyncOutcome(
@@ -234,7 +248,48 @@ class SyncWorker(
                 errorMessage = errorMessage,
                 healthError = healthError,
                 refreshedToday = refreshedToday,
+                refreshedLists = refreshedLists,
             )
+        }
+
+        private fun isTaskOrBlockOutboxKind(kind: String): Boolean =
+            kind == OutboxKind.CREATE_TASK ||
+                kind == OutboxKind.COMPLETE_TASK ||
+                kind == OutboxKind.RESCHEDULE_TASK ||
+                kind == OutboxKind.PATCH_TASK ||
+                kind == OutboxKind.ADD_TASK_ITEM ||
+                kind == OutboxKind.SET_TASK_ITEM_DONE ||
+                kind == OutboxKind.REMOVE_TASK_ITEM ||
+                kind == OutboxKind.CREATE_BLOCK ||
+                kind == OutboxKind.PATCH_BLOCK ||
+                kind == OutboxKind.REMOVE_BLOCK ||
+                kind == OutboxKind.SKIP_BLOCK
+
+        /**
+         * Best-effort refresh of tasks and blocks snapshots. Any failure is ignored so
+         * background sync of today/health/money is never marked failed.
+         */
+        private suspend fun refreshTasksAndBlocksSnapshots(
+            api: EverythingApi,
+            dao: OutboxDao,
+            config: ServerConfig,
+            nowMs: Long,
+        ): Boolean {
+            var anyRefreshed = false
+            runCatchingNonCancellation {
+                api.listTasks(config, limit = 200).onSuccess { res ->
+                    dao.upsertSnapshot(
+                        SnapshotEntity(SNAPSHOT_TASKS_KEY, EverythingJson.encodeToString(res), nowMs),
+                    )
+                    anyRefreshed = true
+                }
+            }
+            runCatchingNonCancellation {
+                if (refreshBlocksSnapshot(api, dao, config, nowMs)) {
+                    anyRefreshed = true
+                }
+            }
+            return anyRefreshed
         }
 
         private suspend fun ingestHealthConnect(
@@ -331,6 +386,7 @@ class SyncWorker(
             val shouldRetry: Boolean,
             val authFailed: Boolean,
             val lastError: String?,
+            val sentTaskOrBlock: Boolean,
         )
 
         private suspend fun flushOutbox(
@@ -345,6 +401,7 @@ class SyncWorker(
             var shouldRetry = false
             var authFailed = false
             var lastError: String? = null
+            var sentTaskOrBlock = false
 
             for (entry in pending) {
                 val isMoney = entry.kind == OutboxKind.MONEY_NOTIFICATION ||
@@ -356,6 +413,9 @@ class SyncWorker(
                         statementSha(entry)?.let { sha -> StatementImport.deleteStoredStatement(filesDir, sha) }
                     }
                     flushed += 1
+                    if (isTaskOrBlockOutboxKind(entry.kind)) {
+                        sentTaskOrBlock = true
+                    }
                 }.onFailure { err ->
                     when {
                         entry.kind == OutboxKind.COMPLETE_TASK &&
@@ -363,6 +423,7 @@ class SyncWorker(
                             (err.isNotFound || err.isConflict) -> {
                             // Task was deleted or archived on server; drop silently.
                             dao.deleteById(entry.id)
+                            sentTaskOrBlock = true
                         }
 
                         (entry.kind == OutboxKind.PATCH_BLOCK ||
@@ -372,6 +433,7 @@ class SyncWorker(
                             err.isNotFound -> {
                             // Block was deleted on server; drop silently.
                             dao.deleteById(entry.id)
+                            sentTaskOrBlock = true
                         }
 
                         isMoney && err is HttpStatusException && err.code == 403 -> {
@@ -410,7 +472,7 @@ class SyncWorker(
                     break
                 }
             }
-            return FlushResult(flushed, shouldRetry, authFailed, lastError)
+            return FlushResult(flushed, shouldRetry, authFailed, lastError, sentTaskOrBlock)
         }
 
         private fun statementSha(entry: OutboxEntity): String? =

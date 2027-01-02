@@ -1,11 +1,14 @@
 package com.fromsukong.everything.reminders
 
 import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.domain.isTaskClosed
 import com.fromsukong.everything.domain.isTaskGitHubSynced
+import com.fromsukong.everything.domain.parseBkkDateTime
 import com.fromsukong.everything.domain.taskDeadlineDate
 import com.fromsukong.everything.domain.taskPlannedDate
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -15,6 +18,7 @@ const val DEFAULT_PLAN_REMINDER_HOUR = 20
 const val DEFAULT_PLAN_REMINDER_MINUTE = 0
 const val DEADLINE_REMINDER_HOUR = 8
 const val DEADLINE_REMINDER_MINUTE = 0
+const val BLOCK_END_HORIZON_DAYS = 7L
 
 /** How long after its time an already scheduled alarm is kept when Android delivers it late. */
 const val LATE_ALARM_GRACE_MS = 12 * 60 * 60 * 1000L
@@ -23,6 +27,7 @@ const val LATE_ALARM_GRACE_MS = 12 * 60 * 60 * 1000L
 enum class ReminderKind {
     PLAN,
     DEADLINE,
+    BLOCK_END,
 }
 
 @Serializable
@@ -40,6 +45,8 @@ data class PlannedAlarm(
  * - Open, non-GitHub tasks with `notify == true` and `plannedDate` trigger at
  *   `plannedTime` (default 20:00 in [zone]).
  * - Open, non-GitHub tasks with `dueDate` trigger at 08:00 on the deadline date in [zone].
+ * - Blocks linked to an open, non-GitHub task trigger at the block's end time (`BLOCK_END`)
+ *   when ending within the next [BLOCK_END_HORIZON_DAYS] days.
  * - Never schedules new alarms in the past (`triggerAtMs <= nowMs`). An alarm already in
  *   [scheduledKeys] that has not fired yet is kept for [LATE_ALARM_GRACE_MS], so a sync
  *   between its time and its late delivery does not cancel it.
@@ -52,8 +59,10 @@ fun planReminders(
     deliveredKeys: Set<String> = emptySet(),
     zone: ZoneId = BangkokZone,
     scheduledKeys: Set<String> = emptySet(),
+    blocks: List<PlanBlockDto> = emptyList(),
 ): List<PlannedAlarm> {
     val planned = LinkedHashMap<String, PlannedAlarm>()
+    val openTasksById = LinkedHashMap<String, TaskDto>()
 
     fun isDue(key: String, triggerAtMs: Long): Boolean =
         key !in deliveredKeys &&
@@ -62,6 +71,7 @@ fun planReminders(
 
     for (task in tasks) {
         if (isTaskClosed(task) || isTaskGitHubSynced(task)) continue
+        openTasksById.putIfAbsent(task.id, task)
 
         if (task.notify) {
             val planDate = taskPlannedDate(task, zone)
@@ -102,6 +112,28 @@ fun planReminders(
                     targetTime = timeStr,
                 )
             }
+        }
+    }
+
+    val horizonMs = nowMs + Duration.ofDays(BLOCK_END_HORIZON_DAYS).toMillis()
+    for (block in blocks) {
+        val taskId = block.taskId?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+        if (!openTasksById.containsKey(taskId)) continue
+        val endDt = parseBkkDateTime(block.endIso)?.withZoneSameInstant(zone) ?: continue
+        val triggerAtMs = endDt.toInstant().toEpochMilli()
+        if (triggerAtMs > horizonMs) continue
+        val dateStr = endDt.toLocalDate().toString()
+        val timeStr = formatHhMm(endDt.toLocalTime())
+        val key = reminderKey(taskId, ReminderKind.BLOCK_END, dateStr, timeStr)
+        if (isDue(key, triggerAtMs)) {
+            planned[key] = PlannedAlarm(
+                key = key,
+                taskId = taskId,
+                kind = ReminderKind.BLOCK_END,
+                triggerAtMs = triggerAtMs,
+                targetDate = dateStr,
+                targetTime = timeStr,
+            )
         }
     }
 

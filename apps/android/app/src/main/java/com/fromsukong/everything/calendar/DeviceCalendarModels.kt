@@ -6,6 +6,7 @@ data class DeviceCalendarInfo(
     val accountName: String,
     val color: Int,
     val visible: Boolean,
+    val accessLevel: Int = 0,
 )
 
 data class DeviceCalendarEvent(

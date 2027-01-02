@@ -139,6 +139,8 @@ class BlockSyncTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"skipped":true}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"deleted":true}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-10"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
 
         val outcome = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth, nowMs = now + 10)
         assertEquals(4, outcome.flushedCount)
@@ -159,6 +161,8 @@ class BlockSyncTest {
         assertEquals("POST", rRemove.method)
         assertEquals("/v1/blocks/b1/remove", rRemove.path)
         server.takeRequest() // /v1/today
+        server.takeRequest() // /v1/tasks?limit=200
+        server.takeRequest() // /v1/blocks
 
         // 404 on patch / skip / remove drops silently without dead rows or retry
         dao.insertIgnore(OutboxEntity(idempotencyKey = "b:p404", kind = OutboxKind.PATCH_BLOCK, payloadJson = EverythingJson.encodeToString(
@@ -174,6 +178,8 @@ class BlockSyncTest {
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-10"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
 
         val dropOutcome = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth, nowMs = now + 30)
         assertFalse(dropOutcome.shouldRetry)

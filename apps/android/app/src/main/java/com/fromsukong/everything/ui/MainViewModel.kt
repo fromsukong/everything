@@ -5,6 +5,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fromsukong.everything.calendar.DeviceCalendarReader
+import com.fromsukong.everything.calendar.DeviceCalendarWriter
+import com.fromsukong.everything.calendar.NewCalendarEventDraft
 import com.fromsukong.everything.data.BlocksListResponse
 import com.fromsukong.everything.data.CreateTaskItemDto
 import com.fromsukong.everything.data.EverythingApi
@@ -23,11 +25,14 @@ import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.data.UiPreferencesStore
 import com.fromsukong.everything.data.isAllowedServerUrl
 import com.fromsukong.everything.data.normalizeBaseUrl
+import com.fromsukong.everything.domain.BlockDateRange
 import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
+import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.SpaceSelection
-import com.fromsukong.everything.domain.applyPendingOutboxToBlocks
 import com.fromsukong.everything.domain.applyPendingOutboxToTasks
+import com.fromsukong.everything.domain.buildBlockDragDraft
+import com.fromsukong.everything.domain.mergeBlocksWithOutbox
 import com.fromsukong.everything.domain.parseChecklistDraft
 import com.fromsukong.everything.domain.parseQuickCaptureDate
 import com.fromsukong.everything.domain.resolveStoredSpace
@@ -61,6 +66,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val api = EverythingApi()
     private val healthReader = HealthConnectReader(appContext)
     private val calendarReader = DeviceCalendarReader(appContext)
+    private val calendarWriter = DeviceCalendarWriter(appContext)
+    private val blockWindowLoader = BlockWindowLoader()
     private val captureSelection = CaptureSelection(appContext)
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
@@ -96,9 +103,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             config = configStore.load(),
             healthAvailability = healthReader.availability(),
             calendarPermissionGranted = calendarReader.hasPermission(),
+            writeCalendarPermissionGranted = calendarWriter.hasWritePermission(),
             notificationPermissionGranted = ReminderScheduler.hasNotificationPermission(appContext),
             keyCalendarIds = prefs.keyCalendarIds,
             calendarSpaceIds = prefs.calendarSpaceIds,
+            lastEventCalendarBySpace = prefs.lastEventCalendarBySpace,
             hasPromptedKeyCalendars = prefs.hasPromptedKeyCalendars,
             selectedSpace = prefs.selectedSpace,
             pinnedSlot1 = AppDestination.fromId(prefs.pinnedSlot1, AppDestination.TASKS),
@@ -182,7 +191,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun applyTaskOverlayAndReschedule() {
         val overlaid = applyPendingOutboxToTasks(syncedTasks, pendingOutboxRows)
         val (fromDate, toDate) = blockWindowRange(_uiState.value.todayBkk)
-        val overlaidBlocks = applyPendingOutboxToBlocks(syncedBlocks, pendingOutboxRows, fromDate, toDate)
+        val overlaidBlocks = mergeBlocksWithOutbox(syncedBlocks, BlockDateRange(fromDate, toDate), blockWindowLoader.snapshot(), pendingOutboxRows)
         val openTargetId = pendingOpenTaskId
         _uiState.update { s ->
             val currentSelectedId = s.selectedTask?.id
@@ -197,7 +206,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             s.copy(allTasks = overlaid, blocks = overlaidBlocks, selectedTask = nextSelected)
         }
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { ReminderScheduler.rescheduleAll(appContext, overlaid) }
+            // Read both lists from the database: on start one of the in-memory copies may still be
+            // empty, and planning from it would drop a reminder that is due but not yet delivered.
+            runCatching { ReminderScheduler.rescheduleFromDatabase(appContext) }
         }
     }
 
@@ -283,8 +294,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshCalendars() {
         viewModelScope.launch(Dispatchers.IO) {
             val snap = readCalendarWindow(calendarReader)
-            _uiState.update { it.copy(calendarPermissionGranted = snap.permissionGranted, deviceCalendars = snap.calendars, calendarEvents = snap.events, nowInstant = snap.now) }
+            val canWrite = calendarWriter.hasWritePermission()
+            _uiState.update { it.copy(calendarPermissionGranted = snap.permissionGranted, writeCalendarPermissionGranted = canWrite, deviceCalendars = snap.calendars, calendarEvents = snap.events, nowInstant = snap.now) }
         }
+    }
+
+    fun onWriteCalendarPermissionResult(granted: Boolean) {
+        val hasWrite = granted && calendarWriter.hasWritePermission()
+        _uiState.update { s ->
+            val nextSheet = s.blockSheet?.let {
+                if (hasWrite) it.copy(mode = BlockSheetMode.EVENT, writePermissionDeniedMessage = null)
+                else it.copy(mode = BlockSheetMode.BLOCK, writePermissionDeniedMessage = "Calendar write permission is needed to create events.")
+            }
+            s.copy(writeCalendarPermissionGranted = hasWrite, blockSheet = nextSheet)
+        }
+        if (hasWrite) refreshCalendars()
     }
 
     fun onCalendarPermissionResult(granted: Boolean) {
@@ -312,7 +336,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTimeMode(mode: TimeMode) { uiPrefs.setTimeMode(mode.id); _uiState.update { it.copy(timeMode = mode) } }
     fun setTimeTab(tab: TimeTab) { _uiState.update { it.copy(timeTab = tab) } }
-    fun setTimeDate(date: java.time.LocalDate) { _uiState.update { it.copy(timeSelectedDate = date) } }
+    fun setTimeDate(date: java.time.LocalDate) {
+        _uiState.update { it.copy(timeSelectedDate = date) }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (blockWindowLoader.fetchIfNeeded(date, _uiState.value.todayBkk, _uiState.value.config, api)) {
+                applyTaskOverlayAndReschedule()
+            }
+        }
+    }
     fun openNewBlockSheet(date: java.time.LocalDate, startTime: java.time.LocalTime) {
         _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForNewBlock(date, startTime, 60, it.effectiveSpace.projectIdOrNull))) }
     }
@@ -321,6 +352,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun openExistingBlockSheet(block: PlanBlockDto) {
         _uiState.update { it.copy(blockSheet = BlockSheetState(block, draftForExistingBlock(block))) }
+    }
+    fun setBlockSheetMode(mode: BlockSheetMode) {
+        _uiState.update { s -> s.copy(blockSheet = s.blockSheet?.copy(mode = mode, writePermissionDeniedMessage = null)) }
+    }
+    fun moveOrResizeBlock(block: PlanBlockDto, date: java.time.LocalDate, range: DragTimeRange) {
+        saveBlock(block, BlockEditScope.THIS_DAY, buildBlockDragDraft(block, date, range))
+    }
+    fun createCalendarEvent(draft: NewCalendarEventDraft) {
+        val space = _uiState.value.effectiveSpace
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { calendarWriter.insertEvent(draft) }
+            result.onSuccess {
+                uiPrefs.setLastEventCalendar(space, draft.calendarId)
+                _uiState.update { s ->
+                    s.copy(
+                        blockSheet = null,
+                        lastEventCalendarBySpace = s.lastEventCalendarBySpace + (space.storageKey to draft.calendarId),
+                        transientMessage = "Event saved",
+                    )
+                }
+                refreshCalendars()
+            }.onFailure {
+                _uiState.update { it.copy(transientMessage = "Could not create event") }
+            }
+        }
     }
     fun closeBlockSheet() { _uiState.update { it.copy(blockSheet = null) } }
     fun saveBlock(existing: PlanBlockDto?, scope: BlockEditScope, draft: BlockDraft) {
@@ -477,6 +533,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!outcome.authFailed && !outcome.shouldRetry) {
                 withContext(Dispatchers.IO) {
                     refreshSecondarySnapshots(api, dao, config)
+                    val s = _uiState.value
+                    if (blockWindowLoader.refreshForDateIfOutsideWindow(s.effectiveTimeDate, s.todayBkk, config, api)) {
+                        applyTaskOverlayAndReschedule()
+                    }
                     runCatching { ReminderScheduler.rescheduleFromDatabase(appContext) }
                 }
             }
