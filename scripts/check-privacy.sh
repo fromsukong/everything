@@ -60,7 +60,8 @@ scan_pattern() {
   fi
   if [[ -n "$hits" ]]; then
     echo "FAIL [$label]:"
-    echo "$hits" | head -n 20
+    # File and line only: the match itself must not end up in a public CI log.
+    printf '%s\n' "$hits" | cut -d: -f1,2 | head -n 20
     FAIL=1
   fi
 }
@@ -108,7 +109,7 @@ if [[ "$MODE" == "push" && -n "$RANGE" ]]; then
     PUSH_HITS="$(printf '%s\n' "$DIFF_OUT" | grep -nE "$PUSH_PATTERN" | grep -vE '100\.64\.0\.0/10|100\.(64\.0\.10|127\.255\.254)' || true)"
     if [[ -n "$PUSH_HITS" ]]; then
       echo "FAIL [push-history]: sensitive pattern found in commits $RANGE"
-      printf '%s\n' "$PUSH_HITS" | head -n 20
+      echo "Find them with: git log -p $RANGE (matches are not printed here)"
       FAIL=1
     fi
   fi
