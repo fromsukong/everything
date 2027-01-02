@@ -1,5 +1,7 @@
 package com.fromsukong.everything
 
+import android.Manifest
+import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -49,6 +51,13 @@ import kotlinx.serialization.encodeToString
 import okhttp3.OkHttpClient
 import com.fromsukong.everything.data.TrackedEventEntity
 import com.fromsukong.everything.tracking.ActivityUploader
+import com.fromsukong.everything.tracking.ExerciseItem
+import com.fromsukong.everything.tracking.ExerciseTotals
+import com.fromsukong.everything.tracking.HealthActivityPermissions
+import com.fromsukong.everything.tracking.HeartRateBucket
+import com.fromsukong.everything.tracking.PhoneEventRules
+import com.fromsukong.everything.tracking.PhoneSourceCollector
+import com.fromsukong.everything.tracking.StepsBucket
 import com.fromsukong.everything.tracking.NotificationDeduper
 import com.fromsukong.everything.tracking.RawUsageEvent
 import com.fromsukong.everything.tracking.TrackingPrefs
@@ -60,6 +69,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -67,6 +77,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -613,6 +624,65 @@ class RealServerE2ETest {
         assertTrue(ids.indexOf(first.id) < ids.indexOf(second.id))
         val titles = stored.mapNotNull { it.getValue("data").jsonObject["title"]?.jsonPrimitive?.content }
         assertEquals(1, titles.count { it == "Example $run" })
+    }
+
+    @Test
+    fun everyPhoneSourceKindUploadsAndReadsBackFromRealServer() = runTest {
+        configStore.save(testUrl, testToken, deviceId)
+        val dao = db.trackedEventDao()
+        val nowMs = System.currentTimeMillis()
+        val minute = 60_000L
+        TrackingPrefs(context).setEnabled(true, nowMs - 24L * 60L * minute)
+        shadowOf(context as Application).grantPermissions(
+            Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.READ_SMS,
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
+        )
+        val phone = FakePhone()
+        phone.call(nowMs - 5 * minute, type = 3, name = "Example Person")
+        // Thai, quotes and line breaks: the server must measure the same bytes the phone did.
+        phone.sms(nowMs - 4 * minute, "OTP 482913 \"ตัวอย่าง\"\n" + "ข้อความ".repeat(900))
+        phone.photo(nowMs - 3 * minute)
+        val bucket = PhoneEventRules.floorToBucket(nowMs - 180 * minute)
+        val health = FakeHealthActivity(
+            granted = setOf(
+                HealthActivityPermissions.STEPS,
+                HealthActivityPermissions.HEART_RATE,
+                HealthActivityPermissions.EXERCISE,
+                HealthActivityPermissions.DISTANCE,
+                HealthActivityPermissions.ENERGY,
+            ),
+        ).apply {
+            stepBuckets = listOf(StepsBucket(bucket, bucket + PhoneEventRules.BUCKET_MS, 321L))
+            heartBuckets = listOf(HeartRateBucket(bucket, bucket + PhoneEventRules.BUCKET_MS, 61L, 74L, 96L, 12L))
+            sessions = listOf(ExerciseItem("e2e-$nowMs", bucket, bucket + 10 * minute, "running", "Example run"))
+            totals = ExerciseTotals(distanceM = 1_500.0, energyKcal = 120.0)
+        }
+
+        assertEquals(6, PhoneSourceCollector(context, dao, health).collect(nowMs))
+        val queued = dao.listOldest(20)
+        val result = ActivityUploader.uploadPending(api, configStore.load(), dao, TrackingPrefs(context))
+
+        assertEquals(false, result.failed)
+        assertEquals(6, result.uploadedCount)
+        val stored = queued.map { it.occurredAtMs }.distinctBy { TrackingRules.formatOccurredAtBkk(it).take(10) }
+            .flatMap(::activityEventsOn)
+            .associateBy { it.getValue("id").jsonPrimitive.content }
+        // A rejected event leaves the queue too, so only reading each one back proves it was kept.
+        val byKind = queued.associate { row ->
+            val event = requireNotNull(stored[row.id]) { "the server did not keep the ${row.kind} event" }
+            assertEquals(row.kind, event.getValue("kind").jsonPrimitive.content)
+            val data = event.getValue("data").jsonObject
+            assertEquals(EverythingJson.parseToJsonElement(row.payload).jsonObject, data)
+            row.kind to data
+        }
+        assertEquals(setOf("steps", "heart_rate", "exercise", "call", "sms", "media"), byKind.keys)
+        assertEquals("321", byKind.getValue("steps").getValue("count").jsonPrimitive.content)
+        assertEquals("missed", byKind.getValue("call").getValue("direction").jsonPrimitive.content)
+        val body = byKind.getValue("sms").getValue("body").jsonPrimitive.content
+        assertTrue(body.startsWith("OTP •••• "))
+        assertFalse("482913" in body)
     }
 
     private fun activityEventsOn(timeMs: Long): List<JsonObject> {
