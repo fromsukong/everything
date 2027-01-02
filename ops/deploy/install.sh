@@ -32,6 +32,8 @@ install -m 0755 -o root -g root "$REPO_ROOT/ops/deploy/update.sh" \
   /usr/local/lib/everything/update.sh
 install -m 0755 -o root -g root "$REPO_ROOT/ops/everything-backup.sh" \
   /usr/local/lib/everything/everything-backup.sh
+install -m 0755 -o root -g root "$REPO_ROOT/ops/backup-setup.sh" \
+  /usr/local/lib/everything/backup-setup.sh
 
 # Systemd units.
 install -m 0644 -o root -g root "$REPO_ROOT/ops/systemd/everything-server.service" \

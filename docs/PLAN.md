@@ -42,7 +42,7 @@ See `docs/adr/` for decision rationale (`0001` is superseded by `0005`).
 - **Gmail:** Baseline rules live in **native Gmail filters XML**. Any future agent integration is strictly **read + label only** (never send/delete).
 - **Phone wind-down:** Handled by Android **Digital Wellbeing** rather than custom lockout logic.
 - **Auth & secrets:** Scoped SHA-256-hashed bearer tokens for devices and external agent hosts (e.g., `MausBot` on `<homeserver>` via `/mcp`). Production secrets provisioned via `systemd-creds` (`LoadCredentialEncrypted=`).
-- **Backups:** Target is nightly `VACUUM INTO` (never raw `.db` without `-wal`) + `zstd` + **`age` public recipient only**, uploaded off-host, with **2 offline copies** of the private `age` key. **Today** only daily local snapshots exist (`ops/everything-backup.sh`, keep 14, `/var/backups/everything/`) and there is no off-server copy; see `ops/backup-runbook.md`.
+- **Backups:** Nightly consistent SQLite snapshot (never raw `.db` without `-wal`) + `zstd` + **`age` public recipient only**, uploaded off-host, with **2 offline copies** of the private `age` key. **Built:** `ops/everything-backup.sh` (local keep 14, remote keep 30) and `ops/backup-setup.sh` are implemented; off-site upload is active only after `ops/backup-setup.sh` has been run on the server. See `ops/backup-runbook.md`.
 
 ---
 

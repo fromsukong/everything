@@ -68,9 +68,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shellcheck ops scripts
-        run: shellcheck ops/deploy/update.sh ops/deploy/install.sh ops/deploy/test-update.sh ops/everything-backup.sh
+        run: shellcheck ops/deploy/update.sh ops/deploy/install.sh ops/deploy/test-update.sh ops/everything-backup.sh ops/backup-setup.sh ops/test-backup.sh
       - name: Test pull-based deploy script
         run: bash ops/deploy/test-update.sh
+      - name: Test backup script
+        run: bash ops/test-backup.sh
 
   release-server:
     needs: [rust-and-arch, web-and-contract, android, deploy-scripts]

@@ -64,8 +64,9 @@ tried again on the next run.
 
 Retention: the newest 5 `server-*` release directories, the newest 14
 pre-deploy snapshots (`predeploy-*.db`) and, separately, the newest 14 daily
-backups (`everything-*.db`). Backups are local only; see
-[../backup-runbook.md](../backup-runbook.md) — there is no off-server copy yet.
+backups (`everything-*.db`). Off-site encrypted Drive upload (keep 30) is
+built; it is active only after `ops/backup-setup.sh` has been run on the server
+— see [../backup-runbook.md](../backup-runbook.md).
 
 Changes to `ops/` are not auto-deployed: run `install.sh` again to pick them up.
 
@@ -148,5 +149,6 @@ prints the token once; only its SHA-256 hash is stored in SQLite.
 
 ```bash
 bash ops/deploy/test-update.sh
-shellcheck ops/deploy/update.sh ops/deploy/install.sh ops/deploy/test-update.sh ops/everything-backup.sh
+bash ops/test-backup.sh
+shellcheck ops/deploy/update.sh ops/deploy/install.sh ops/deploy/test-update.sh ops/everything-backup.sh ops/backup-setup.sh ops/test-backup.sh
 ```
