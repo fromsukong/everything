@@ -1,8 +1,15 @@
+pub mod blocks;
 pub mod drive_guard;
 pub mod health;
 pub mod models;
 pub mod money;
 pub mod repeat;
+
+pub use blocks::{
+    BlockRepeatRule, MAX_BLOCK_DURATION_SECS, MAX_BLOCK_RANGE_DAYS, PlanBlockOccurrence,
+    PlanBlockSeries, bkk_offset, expand_block_series, expand_blocks, format_bkk_iso,
+    normalize_bkk_iso, normalize_block_bounds,
+};
 
 pub use drive_guard::{DriveNodeMetadata, is_allowed_drive_node, is_denied_drive_entry};
 pub use health::{

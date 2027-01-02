@@ -12,7 +12,7 @@ use tokio::net::{TcpListener, TcpStream};
 fn v3_migration_and_seed_are_idempotent() -> Result<(), Box<dyn std::error::Error>> {
     let mut conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 6);
+    assert_eq!(version, 7);
 
     let first = seed::seed_defaults(&mut conn)?;
     assert_eq!(first, 5);
@@ -44,11 +44,17 @@ fn v3_migration_and_seed_are_idempotent() -> Result<(), Box<dyn std::error::Erro
             id TEXT PRIMARY KEY, device_id TEXT NOT NULL, metric TEXT NOT NULL,
             value_num REAL NOT NULL, unit TEXT NOT NULL, measured_at TEXT NOT NULL, source TEXT NOT NULL
          );
+         CREATE TABLE plan_blocks (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, task_id TEXT, para_item_id TEXT,
+            start_iso TEXT NOT NULL, end_iso TEXT NOT NULL, google_event_id TEXT,
+            rev INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, updated_at TEXT NOT NULL,
+            CHECK (end_iso > start_iso)
+         );
          PRAGMA user_version = 2;",
     )?;
     db::migrations::apply(&v2)?;
     let upgraded: i64 = v2.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(upgraded, 6);
+    assert_eq!(upgraded, 7);
     v2.execute(
         "INSERT INTO tasks (id, title, status, priority, rev, created_at, updated_at,
             external_source, external_id, external_url)

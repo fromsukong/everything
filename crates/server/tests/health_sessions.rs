@@ -34,11 +34,17 @@ fn v4_migration_copies_legacy_sleep_nights_and_preserves_old_table()
             'leg-1', 'manual', '2026-12-20', '2026-12-19T16:00:00Z', '2026-12-20T00:00:00Z',
             480, 90, 100, 'manual', '2026-12-20T00:05:00Z'
          );
+         CREATE TABLE plan_blocks (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, task_id TEXT, para_item_id TEXT,
+            start_iso TEXT NOT NULL, end_iso TEXT NOT NULL, google_event_id TEXT,
+            rev INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, updated_at TEXT NOT NULL,
+            CHECK (end_iso > start_iso)
+         );
          PRAGMA user_version = 3;",
     )?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 6);
+    assert_eq!(ver, 7);
 
     let (ext_id, awake): (String, i64) = conn.query_row(
         "SELECT external_id, awake_minutes FROM sleep_sessions WHERE id = 'leg-1'",

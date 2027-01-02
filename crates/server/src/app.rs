@@ -1,4 +1,4 @@
-use crate::features::{calendar, health, mcp, money, para, tasks, today};
+use crate::features::{blocks, calendar, health, mcp, money, para, tasks, today};
 use crate::middleware::auth::require_auth;
 use crate::state::AppState;
 use axum::Router;
@@ -29,6 +29,7 @@ pub fn build_router(state: AppState) -> Router {
     let cors = build_cors(&state.allowed_origins);
 
     let v1 = Router::new()
+        .merge(blocks::routes::router())
         .merge(para::routes::router())
         .merge(calendar::routes::router())
         .merge(tasks::routes::router())

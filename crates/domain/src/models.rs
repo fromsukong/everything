@@ -1,3 +1,4 @@
+pub use crate::blocks::BlockRepeatRule;
 pub use crate::health::{BodyMetric, HealthSummary, SleepNight};
 pub use crate::repeat::RepeatRule;
 use serde::{Deserialize, Serialize};
@@ -171,6 +172,8 @@ pub struct PlanBlock {
     pub para_item_id: Option<String>,
     pub start_iso: String,
     pub end_iso: String,
+    #[serde(default)]
+    pub repeat: Option<BlockRepeatRule>,
     pub rev: i64,
     pub updated_at: String,
 }

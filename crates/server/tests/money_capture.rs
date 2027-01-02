@@ -33,12 +33,18 @@ fn v5_migration_from_v4_creates_money_tables_and_preserves_existing_data()
          );
          INSERT INTO tasks (id, title, status, priority, rev, created_at, updated_at)
          VALUES ('t-prev', 'Existing task', 'todo', 3, 0, '2026-12-20T00:00:00Z', '2026-12-20T00:00:00Z');
+         CREATE TABLE plan_blocks (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, task_id TEXT, para_item_id TEXT,
+            start_iso TEXT NOT NULL, end_iso TEXT NOT NULL, google_event_id TEXT,
+            rev INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, updated_at TEXT NOT NULL,
+            CHECK (end_iso > start_iso)
+         );
          PRAGMA user_version = 4;",
     )?;
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 6);
+    assert_eq!(ver, 7);
     let task_count: i64 = conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?;
     assert_eq!(task_count, 1);
 

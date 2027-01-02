@@ -23,13 +23,19 @@ fn v6_migration_from_v5_keeps_existing_rows_and_is_idempotent()
          );
          INSERT INTO tasks (id, title, status, priority, rev, created_at, updated_at)
          VALUES ('t-v5', 'Existing v5 task', 'todo', 2, 3, '2026-12-20T00:00:00Z', '2026-12-20T00:00:00Z');
+         CREATE TABLE plan_blocks (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, task_id TEXT, para_item_id TEXT,
+            start_iso TEXT NOT NULL, end_iso TEXT NOT NULL, google_event_id TEXT,
+            rev INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, updated_at TEXT NOT NULL,
+            CHECK (end_iso > start_iso)
+         );
          PRAGMA user_version = 5;",
     )?;
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
 
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 6);
+    assert_eq!(ver, 7);
 
     let (title, notify, planned_date, planned_time, repeat_rule, anchor): (
         String,
