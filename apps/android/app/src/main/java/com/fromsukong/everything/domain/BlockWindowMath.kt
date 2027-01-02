@@ -1,5 +1,6 @@
 package com.fromsukong.everything.domain
 
+import com.fromsukong.everything.data.BlockPlaceDto
 import com.fromsukong.everything.data.OutboxEntity
 import com.fromsukong.everything.data.PlanBlockDto
 import java.time.LocalDate
@@ -66,6 +67,7 @@ fun mergeBlocksWithOutbox(
     extraRanges: Map<BlockDateRange, List<PlanBlockDto>>,
     pendingOutbox: List<OutboxEntity>,
     contactNamesById: Map<String, String> = emptyMap(),
+    placesById: Map<String, BlockPlaceDto> = emptyMap(),
 ): List<PlanBlockDto> {
     val combined = LinkedHashMap<String, PlanBlockDto>()
 
@@ -76,9 +78,9 @@ fun mergeBlocksWithOutbox(
         }
     }
 
-    addAll(applyPendingOutboxToBlocks(cachedBlocks, pendingOutbox, cachedRange.from, cachedRange.to, contactNamesById))
+    addAll(applyPendingOutboxToBlocks(cachedBlocks, pendingOutbox, cachedRange.from, cachedRange.to, contactNamesById, placesById))
     for ((range, blocks) in extraRanges) {
-        addAll(applyPendingOutboxToBlocks(blocks, pendingOutbox, range.from, range.to, contactNamesById))
+        addAll(applyPendingOutboxToBlocks(blocks, pendingOutbox, range.from, range.to, contactNamesById, placesById))
     }
 
     return combined.values.sortedWith(compareBy<PlanBlockDto> { it.startIso }.thenBy { it.id })

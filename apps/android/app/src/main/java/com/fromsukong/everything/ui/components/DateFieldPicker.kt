@@ -15,6 +15,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -54,6 +55,7 @@ fun MondayFirstDatePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (LocalDate) -> Unit,
     onClear: (() -> Unit)? = null,
+    minDate: LocalDate? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     val baseConfig = LocalConfiguration.current
@@ -65,7 +67,22 @@ fun MondayFirstDatePickerDialog(
         val initialMillis = remember(initialDate) {
             localDateToUtcMidnightMillis(initialDate)
         }
-        val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        val minMillis = remember(minDate) {
+            minDate?.let(::localDateToUtcMidnightMillis)
+        }
+        val selectableDates = remember(minDate, minMillis) {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    minMillis == null || utcTimeMillis >= minMillis
+
+                override fun isSelectableYear(year: Int): Boolean =
+                    minDate == null || year >= minDate.year
+            }
+        }
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = if (minMillis != null && initialMillis < minMillis) minMillis else initialMillis,
+            selectableDates = selectableDates,
+        )
         DatePickerDialog(
             onDismissRequest = onDismiss,
             confirmButton = {
@@ -73,7 +90,9 @@ fun MondayFirstDatePickerDialog(
                     onClick = {
                         val millis = state.selectedDateMillis
                         if (millis != null) {
-                            onConfirm(utcMidnightMillisToLocalDate(millis))
+                            val picked = utcMidnightMillisToLocalDate(millis)
+                            val clamped = if (minDate != null && picked.isBefore(minDate)) minDate else picked
+                            onConfirm(clamped)
                         } else {
                             onDismiss()
                         }

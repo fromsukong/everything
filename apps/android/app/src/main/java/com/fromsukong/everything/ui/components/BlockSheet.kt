@@ -37,13 +37,17 @@ import com.fromsukong.everything.calendar.defaultEventCalendarId
 import com.fromsukong.everything.data.BlockPersonDto
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.TaskDto
+import com.fromsukong.everything.data.TriState
 import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.clampLengthMinutes
 import com.fromsukong.everything.domain.isQuickLengthPreset
+import com.fromsukong.everything.domain.parseBkkDateTime
 import com.fromsukong.everything.domain.parseBlockRepeatRule
+import com.fromsukong.everything.domain.parseIsoDateOrNull
 import com.fromsukong.everything.domain.stepLengthMinutes
 import com.fromsukong.everything.money.ContactDto
+import com.fromsukong.everything.places.PlaceDto
 import com.fromsukong.everything.ui.BlockSheetMode
 import com.fromsukong.everything.ui.BlockSheetState
 import com.fromsukong.everything.ui.EverythingThemeTokens
@@ -71,6 +75,9 @@ fun BlockSheetContent(
     onCreateContact: suspend (name: String, clientId: String) -> Result<ContactDto> = { _, _ ->
         Result.failure(IllegalStateException("Not available"))
     },
+    places: List<PlaceDto> = emptyList(),
+    placesSupported: Boolean = true,
+    onOpenInMaps: (String) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val existing = sheet.existing
@@ -96,6 +103,17 @@ fun BlockSheetContent(
     }
     var showStartPicker by remember { mutableStateOf(false) }
     var repeat by remember(existing?.id, draftKey) { mutableStateOf(parseBlockRepeatRule(draftKey.repeat)) }
+    val initialRepeatUntil = remember(existing?.id, draftKey) {
+        (draftKey.repeatUntil as? TriState.Value)?.value?.trim()?.takeIf { it.length >= 10 }?.take(10)
+            ?: existing?.repeatUntil?.trim()?.takeIf { it.length >= 10 }?.take(10)
+    }
+    var repeatUntil by remember(existing?.id, draftKey) { mutableStateOf(initialRepeatUntil) }
+    var showRepeatEndPicker by remember { mutableStateOf(false) }
+    val initialPlaceId = remember(existing?.id, draftKey) {
+        (draftKey.placeId as? TriState.Value)?.value?.trim()?.takeIf { it.isNotEmpty() }
+            ?: existing?.place?.id?.trim()?.takeIf { it.isNotEmpty() }
+    }
+    var selectedPlaceId by remember(existing?.id, draftKey) { mutableStateOf(initialPlaceId) }
     var selectedCalendarId by remember(existing?.id, draftKey, writableCalendars, rememberedCalendarId) {
         mutableStateOf(defaultEventCalendarId(writableCalendars, rememberedCalendarId))
     }
@@ -116,7 +134,17 @@ fun BlockSheetContent(
     val isEveryTimeEdit = !isEventMode && isRepeatingExisting && scope == BlockEditScope.EVERY_TIME
     val isThisDayEdit = !isEventMode && isRepeatingExisting && scope == BlockEditScope.THIS_DAY
     val canEditTime = isEventMode || !isEveryTimeEdit || hasSeriesStart
-    val canSave = title.trim().isNotEmpty() && (!isEventMode || selectedCalendarId != null)
+    val effectiveSeriesStartDate = remember(existing, date, repeat, isEveryTimeEdit) {
+        if (isEveryTimeEdit && repeat == parseBlockRepeatRule(existing?.repeat)) {
+            existing?.seriesStartIso?.takeIf { it.isNotBlank() }?.let(::parseBkkDateTime)?.toLocalDate() ?: date
+        } else {
+            date
+        }
+    }
+    val parsedRepeatUntil = parseIsoDateOrNull(repeatUntil)
+    val repeatEndInvalid = !isEventMode && !isThisDayEdit && repeat != null &&
+        parsedRepeatUntil != null && parsedRepeatUntil.isBefore(effectiveSeriesStartDate)
+    val canSave = title.trim().isNotEmpty() && (!isEventMode || selectedCalendarId != null) && !repeatEndInvalid
 
     val openStartPicker: () -> Unit = {
         showStartPicker = true
@@ -233,6 +261,16 @@ fun BlockSheetContent(
                 )
             }
 
+            if (!isEventMode && (placesSupported || places.isNotEmpty() || existing?.place != null)) {
+                BlockPlaceRow(
+                    places = places,
+                    selectedPlaceId = selectedPlaceId,
+                    fallbackPlace = existing?.place,
+                    onSelectPlace = { selectedPlaceId = it },
+                    onOpenInMaps = onOpenInMaps,
+                )
+            }
+
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -243,7 +281,13 @@ fun BlockSheetContent(
                         selectedIso = date.toString(),
                         today = today,
                         onSelect = { raw ->
-                            raw?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }?.let { date = it }
+                            raw?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }?.let { nextDate ->
+                                date = nextDate
+                                val curUntil = parseIsoDateOrNull(repeatUntil)
+                                if (curUntil != null && curUntil.isBefore(nextDate)) {
+                                    repeatUntil = nextDate.toString()
+                                }
+                            }
                         },
                     )
                 }
@@ -307,7 +351,23 @@ fun BlockSheetContent(
             }
 
             if (!isThisDayEdit) {
-                BlockRepeatRow(selected = repeat, onSelect = { repeat = it })
+                BlockRepeatRow(
+                    selected = repeat,
+                    onSelect = { next ->
+                        repeat = next
+                        if (next == null) {
+                            repeatUntil = null
+                        }
+                    },
+                )
+                if (!isEventMode && repeat != null) {
+                    BlockRepeatEndsRow(
+                        repeatUntilIso = repeatUntil,
+                        minDate = effectiveSeriesStartDate,
+                        onSelectNever = { repeatUntil = null },
+                        onPickDate = { showRepeatEndPicker = true },
+                    )
+                }
             }
         }
 
@@ -357,6 +417,23 @@ fun BlockSheetContent(
                                 ),
                             )
                         } else {
+                            val effectiveRepeat = if (isThisDayEdit) null else repeat
+                            val currentRepeatUntil = repeatUntil
+                            val currentPlaceId = selectedPlaceId
+                            val repeatUntilPatch: TriState<String> = when {
+                                isThisDayEdit -> TriState.Absent
+                                effectiveRepeat == null -> {
+                                    if (initialRepeatUntil != null) TriState.Clear else TriState.Absent
+                                }
+                                currentRepeatUntil == initialRepeatUntil -> TriState.Absent
+                                currentRepeatUntil == null -> TriState.Clear
+                                else -> TriState.Value(currentRepeatUntil)
+                            }
+                            val placeIdPatch: TriState<String> = when {
+                                currentPlaceId == initialPlaceId -> TriState.Absent
+                                currentPlaceId == null -> TriState.Clear
+                                else -> TriState.Value(currentPlaceId)
+                            }
                             onSave(
                                 scope,
                                 BlockDraft(
@@ -366,8 +443,10 @@ fun BlockSheetContent(
                                     date = date,
                                     startTime = startTime,
                                     durationMinutes = finalDuration,
-                                    repeat = if (isThisDayEdit) null else repeat,
+                                    repeat = effectiveRepeat,
                                     contactIds = contactIds,
+                                    repeatUntil = repeatUntilPatch,
+                                    placeId = placeIdPatch,
                                 ),
                             )
                         }
@@ -385,6 +464,32 @@ fun BlockSheetContent(
             onConfirm = { picked ->
                 startTime = picked
                 showStartPicker = false
+            },
+        )
+    }
+
+    if (showRepeatEndPicker) {
+        val currentUntil = parseIsoDateOrNull(repeatUntil)
+        val initialPick = if (currentUntil != null && !currentUntil.isBefore(effectiveSeriesStartDate)) {
+            currentUntil
+        } else {
+            effectiveSeriesStartDate.plusDays(7)
+        }
+        MondayFirstDatePickerDialog(
+            initialDate = initialPick,
+            minDate = effectiveSeriesStartDate,
+            onDismiss = { showRepeatEndPicker = false },
+            onConfirm = { picked ->
+                repeatUntil = picked.toString()
+                showRepeatEndPicker = false
+            },
+            onClear = if (repeatUntil != null) {
+                {
+                    repeatUntil = null
+                    showRepeatEndPicker = false
+                }
+            } else {
+                null
             },
         )
     }

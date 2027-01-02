@@ -214,6 +214,7 @@ data class MainUiState(
     val profileError: String? = null,
     val profileSaving: Boolean = false,
     val places: PlacesUiState = PlacesUiState(),
+    val routines: RoutinesUiState = RoutinesUiState(),
     val career: CareerViewDto? = null,
     val careerLoading: Boolean = false,
     val careerError: String? = null,

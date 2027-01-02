@@ -210,6 +210,16 @@ internal fun draftForExistingBlock(block: PlanBlockDto): BlockDraft {
         durationMinutes = durationMins,
         repeat = block.repeat,
         contactIds = block.people.map { it.contactId },
+        repeatUntil = block.repeatUntil
+            ?.trim()
+            ?.takeIf { it.length >= 10 }
+            ?.let { com.fromsukong.everything.data.TriState.Value(it.take(10)) }
+            ?: com.fromsukong.everything.data.TriState.Absent,
+        placeId = block.place?.id
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { com.fromsukong.everything.data.TriState.Value(it) }
+            ?: com.fromsukong.everything.data.TriState.Absent,
     )
 }
 

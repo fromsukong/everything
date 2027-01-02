@@ -49,6 +49,7 @@ import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.defaultDayScrollHour
 import com.fromsukong.everything.domain.layoutOverlappingItems
 import com.fromsukong.everything.domain.snapMinutesToHalfHour
+import com.fromsukong.everything.routines.RoutineBand
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.components.HairlineDivider
 import java.time.Instant
@@ -76,6 +77,7 @@ internal fun TimeDayView(
     onBlockMoveOrResize: (PlanBlockDto, DragTimeRange) -> Unit = { _, _ -> },
     onEmptySlotClick: (LocalTime) -> Unit,
     onScrolledChange: (Boolean) -> Unit = {},
+    routineBands: List<RoutineBand> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
@@ -222,6 +224,15 @@ internal fun TimeDayView(
                     },
             ) {
                 val trackWidth = maxWidth - GutterWidthDp - 12.dp
+
+                routineBands.forEach { band ->
+                    RoutineBandBackground(
+                        band = band,
+                        hourHeightDp = HourHeightDp,
+                        gutterWidthDp = GutterWidthDp,
+                        trackWidth = trackWidth,
+                    )
+                }
 
                 for (hour in 0..23) {
                     val topDp = HourHeightDp * hour

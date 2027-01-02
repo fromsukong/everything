@@ -130,6 +130,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ProfileController(_uiState, viewModelScope, dao, photoStore = ProfilePhotoStore(appContext))
     }
     internal val places by lazy { PlacesController(_uiState, viewModelScope, dao) }
+    internal val routines by lazy { RoutinesController(_uiState, viewModelScope, dao) }
     internal val career by lazy { CareerController(_uiState, viewModelScope, dao) }
     internal val projects by lazy { ProjectsController(_uiState, viewModelScope, dao, api) }
     private val captureSelection = CaptureSelection(appContext)
@@ -173,6 +174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         goals.loadCached()
         profile.loadCached()
         places.loadCached()
+        routines.loadCached()
         career.loadCached()
         viewModelScope.launch {
             val cached = loadCachedMoneyMonth(dao)
@@ -311,12 +313,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val overlaid = applyPendingOutboxToTasks(syncedTasks, pendingOutboxRows)
         val (fromDate, toDate) = blockWindowRange(_uiState.value.todayBkk)
         val contactNamesById = _uiState.value.moneyOwes.contacts.associate { it.id to it.name }
+        val placesById = _uiState.value.places.items.associate { place ->
+            place.id to com.fromsukong.everything.data.BlockPlaceDto(
+                id = place.id,
+                name = place.name,
+                mapsUrl = place.mapsUrl,
+                lat = place.lat,
+                lng = place.lng,
+            )
+        }
         val overlaidBlocks = mergeBlocksWithOutbox(
             syncedBlocks,
             BlockDateRange(fromDate, toDate),
             blockWindowLoader.snapshot(),
             pendingOutboxRows,
             contactNamesById,
+            placesById,
         )
         val openTargetId = pendingOpenTaskId
         _uiState.update { s ->
@@ -366,7 +378,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 owes.refreshContacts()
                 owes.loadContactDetail(top.contactId)
             }
-            NavRoute.Time -> eventPeople.refresh()
+            NavRoute.Time -> {
+                eventPeople.refresh()
+                places.refresh()
+                routines.refresh()
+            }
+            NavRoute.Routines -> routines.refresh()
             NavRoute.Tasks -> refreshDoneTasks()
             NavRoute.Habits -> habits.refresh()
             NavRoute.Goals -> {
@@ -623,7 +640,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 owes.refreshContacts()
                 owes.loadContactDetail(route.contactId)
             }
-            NavRoute.Time -> eventPeople.refresh()
+            NavRoute.Time -> {
+                eventPeople.refresh()
+                places.refresh()
+                routines.refresh()
+            }
+            NavRoute.Routines -> routines.refresh()
             NavRoute.Tasks -> refreshDoneTasks()
             NavRoute.Habits -> habits.refresh()
             NavRoute.Goals -> {
@@ -778,16 +800,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun openNewBlockSheet(date: java.time.LocalDate, startTime: java.time.LocalTime) {
+        if (_uiState.value.places.items.isEmpty() && _uiState.value.places.supported) places.refresh()
         _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForNewBlock(date, startTime, 60, null))) }
     }
     fun openNewBlockForPara(paraItemId: String) {
         val (date, startTime) = com.fromsukong.everything.widget.defaultNewBlockStart(_uiState.value.nowInstant)
+        if (_uiState.value.places.items.isEmpty() && _uiState.value.places.supported) places.refresh()
         _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForNewBlock(date, startTime, 60, paraItemId))) }
     }
     fun openBlockForTask(task: TaskDto) {
+        if (_uiState.value.places.items.isEmpty() && _uiState.value.places.supported) places.refresh()
         _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForTask(task, it.todayBkk, it.nowInstant))) }
     }
     fun openExistingBlockSheet(block: PlanBlockDto) {
+        if (_uiState.value.places.items.isEmpty() && _uiState.value.places.supported) places.refresh()
         _uiState.update { it.copy(blockSheet = BlockSheetState(block, draftForExistingBlock(block))) }
     }
     fun setBlockSheetMode(mode: BlockSheetMode) {

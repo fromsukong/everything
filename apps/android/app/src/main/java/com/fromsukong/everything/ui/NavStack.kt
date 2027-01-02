@@ -66,6 +66,10 @@ sealed interface NavRoute {
         override val id: String = "places"
     }
 
+    data object Routines : NavRoute {
+        override val id: String = "routines"
+    }
+
     data class ContactDetail(val contactId: String) : NavRoute {
         override val id: String = "contact:$contactId"
     }

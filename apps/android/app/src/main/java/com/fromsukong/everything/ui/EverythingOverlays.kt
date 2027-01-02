@@ -28,6 +28,7 @@ import com.fromsukong.everything.ui.components.ProfileEditSheetContent
 import com.fromsukong.everything.ui.components.ParaEditSheetContent
 import com.fromsukong.everything.ui.components.PurposeEditSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
+import com.fromsukong.everything.ui.components.RoutineSheetContent
 import com.fromsukong.everything.ui.components.SheetOverlayFrame
 import com.fromsukong.everything.ui.components.TaskDetailSheetContent
 
@@ -94,6 +95,9 @@ internal fun EverythingOverlays(
                 onCreateEvent = actions.onCreateCalendarEvent,
                 contacts = state.moneyOwes.contacts,
                 onCreateContact = actions.onCreateContact,
+                places = state.places.items,
+                placesSupported = state.places.supported,
+                onOpenInMaps = actions.onOpenInMaps,
             )
         }
     }
@@ -351,6 +355,20 @@ internal fun EverythingOverlays(
                 onCreateContact = actions.onCreateContact,
                 onSave = actions.onSavePlace,
                 onDelete = actions.onDeletePlace,
+            )
+        }
+    }
+
+    state.routines.sheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissRoutineSheet,
+            modifier = Modifier.fillMaxSize(),
+            clearFocusOnNonTextTap = true,
+        ) {
+            RoutineSheetContent(
+                sheet = sheet,
+                onSave = actions.onSaveRoutine,
+                onDelete = actions.onDeleteRoutine,
             )
         }
     }

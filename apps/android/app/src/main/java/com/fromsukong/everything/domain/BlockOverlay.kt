@@ -2,6 +2,7 @@ package com.fromsukong.everything.domain
 
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.BlockPersonDto
+import com.fromsukong.everything.data.BlockPlaceDto
 import com.fromsukong.everything.data.CreateBlockRequest
 import com.fromsukong.everything.data.EverythingJson
 import com.fromsukong.everything.data.OutboxEntity
@@ -65,6 +66,8 @@ fun expandBlockSeriesLocal(
     from: LocalDate,
     to: LocalDate,
     people: List<BlockPersonDto> = emptyList(),
+    repeatUntil: String? = null,
+    place: BlockPlaceDto? = null,
 ): List<PlanBlockDto> {
     if (to.isBefore(from)) return emptyList()
     val startBkk = parseBkkDateTime(startIso)?.truncatedTo(ChronoUnit.SECONDS) ?: return emptyList()
@@ -88,10 +91,12 @@ fun expandBlockSeriesLocal(
                     startIso = seriesStartStr,
                     endIso = formatBkkIso(endBkk),
                     repeat = null,
+                    repeatUntil = null,
                     date = startBkk.toLocalDate().toString(),
                     rev = rev,
                     seriesStartIso = seriesStartStr,
                     people = people,
+                    place = place,
                 ),
             )
         } else {
@@ -99,15 +104,19 @@ fun expandBlockSeriesLocal(
         }
     }
 
+    val cleanUntil = repeatUntil?.trim()?.takeIf { it.length >= 10 }?.take(10)
+    val untilDate = cleanUntil?.let(::parseIsoDateOrNull)
+    val effectiveTo = if (untilDate != null && untilDate.isBefore(to)) untilDate else to
+
     val firstDate = startBkk.toLocalDate()
     val startTime = startBkk.toLocalTime()
     val lookBack = from.minusDays(1)
     val scanFrom = if (lookBack.isAfter(firstDate)) lookBack else firstDate
-    if (scanFrom.isAfter(to)) return emptyList()
+    if (scanFrom.isAfter(effectiveTo)) return emptyList()
 
     val out = mutableListOf<PlanBlockDto>()
     var cursor = scanFrom
-    while (!cursor.isAfter(to)) {
+    while (!cursor.isAfter(effectiveTo)) {
         val dateStr = cursor.toString()
         if (repeatRuleMatches(normRepeat, firstDate, cursor) && dateStr !in skippedDates) {
             val occStart = ZonedDateTime.of(cursor, startTime, BangkokZone)
@@ -122,10 +131,12 @@ fun expandBlockSeriesLocal(
                         startIso = formatBkkIso(occStart),
                         endIso = formatBkkIso(occEnd),
                         repeat = normRepeat,
+                        repeatUntil = cleanUntil,
                         date = dateStr,
                         rev = rev,
                         seriesStartIso = seriesStartStr,
                         people = people,
+                        place = place,
                     ),
                 )
             }
@@ -145,6 +156,7 @@ fun applyPendingOutboxToBlocks(
     rangeFrom: LocalDate,
     rangeTo: LocalDate,
     contactNamesById: Map<String, String> = emptyMap(),
+    placesById: Map<String, BlockPlaceDto> = emptyMap(),
 ): List<PlanBlockDto> {
     if (pendingEntries.isEmpty()) return baseBlocks
     val relevant = pendingEntries.filter {
@@ -162,8 +174,8 @@ fun applyPendingOutboxToBlocks(
 
     for (entry in relevant) {
         when (entry.kind) {
-            OutboxKind.CREATE_BLOCK -> applyCreate(current, entry.payloadJson, rangeFrom, rangeTo, contactNamesById)
-            OutboxKind.PATCH_BLOCK -> applyPatch(current, entry.payloadJson, pendingSkips, rangeFrom, rangeTo, contactNamesById)
+            OutboxKind.CREATE_BLOCK -> applyCreate(current, entry.payloadJson, rangeFrom, rangeTo, contactNamesById, placesById)
+            OutboxKind.PATCH_BLOCK -> applyPatch(current, entry.payloadJson, pendingSkips, rangeFrom, rangeTo, contactNamesById, placesById)
             OutboxKind.REMOVE_BLOCK -> {
                 val payload = runCatching {
                     EverythingJson.decodeFromString<RemoveBlockOutboxPayload>(entry.payloadJson)
@@ -192,12 +204,21 @@ private fun resolveOutboxPeople(
     .distinct()
     .map { id -> BlockPersonDto(contactId = id, name = contactNamesById[id]?.trim().orEmpty()) }
 
+private fun resolveOutboxPlace(
+    placeId: String?,
+    placesById: Map<String, BlockPlaceDto>,
+): BlockPlaceDto? {
+    val clean = placeId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return placesById[clean] ?: BlockPlaceDto(id = clean)
+}
+
 private fun applyCreate(
     current: MutableList<PlanBlockDto>,
     payloadJson: String,
     rangeFrom: LocalDate,
     rangeTo: LocalDate,
     contactNamesById: Map<String, String>,
+    placesById: Map<String, BlockPlaceDto>,
 ) {
     val payload = runCatching {
         EverythingJson.decodeFromString<CreateBlockRequest>(payloadJson)
@@ -217,6 +238,8 @@ private fun applyCreate(
             from = rangeFrom,
             to = rangeTo,
             people = resolveOutboxPeople(payload.contactIds, contactNamesById),
+            repeatUntil = payload.repeatUntil,
+            place = resolveOutboxPlace(payload.placeId, placesById),
         ),
     )
 }
@@ -228,6 +251,7 @@ private fun applyPatch(
     rangeFrom: LocalDate,
     rangeTo: LocalDate,
     contactNamesById: Map<String, String>,
+    placesById: Map<String, BlockPlaceDto>,
 ) {
     val payload = runCatching {
         EverythingJson.decodeFromString<PatchBlockOutboxPayload>(payloadJson)
@@ -241,10 +265,20 @@ private fun applyPatch(
     val newParaId = if (payload.setParaItemId) payload.paraItemId else sample.paraItemId
     val oldRepeat = parseBlockRepeatRule(sample.repeat)
     val newRepeat = if (payload.setRepeat) parseBlockRepeatRule(payload.repeat) else oldRepeat
+    val newRepeatUntil = when {
+        newRepeat == null -> null
+        payload.setRepeatUntil -> payload.repeatUntil?.trim()?.takeIf { it.isNotEmpty() }?.take(10)
+        else -> sample.repeatUntil
+    }
     val newPeople = if (payload.setContactIds) {
         resolveOutboxPeople(payload.contactIds.orEmpty(), contactNamesById)
     } else {
         sample.people
+    }
+    val newPlace = if (payload.setPlaceId) {
+        resolveOutboxPlace(payload.placeId, placesById)
+    } else {
+        sample.place
     }
 
     val oldSeriesStart = parseBkkDateTime(sample.seriesStartIso ?: sample.startIso) ?: return
@@ -263,6 +297,7 @@ private fun applyPatch(
 
     val canPatchInPlace = oldRepeat != null &&
         newRepeat == oldRepeat &&
+        newRepeatUntil == sample.repeatUntil &&
         newSeriesStart.toLocalDate() == oldSeriesStart.toLocalDate()
 
     if (canPatchInPlace) {
@@ -280,8 +315,10 @@ private fun applyPatch(
                 paraItemId = newParaId,
                 startIso = formatBkkIso(nextOccStart),
                 endIso = formatBkkIso(nextOccEnd),
+                repeatUntil = newRepeatUntil,
                 seriesStartIso = newSeriesStartIso,
                 people = newPeople,
+                place = newPlace,
             )
         }
         return
@@ -302,6 +339,8 @@ private fun applyPatch(
             from = rangeFrom,
             to = rangeTo,
             people = newPeople,
+            repeatUntil = newRepeatUntil,
+            place = newPlace,
         ),
     )
 }

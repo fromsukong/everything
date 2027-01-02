@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,14 +28,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.data.BlockPlaceDto
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.domain.BlockEditScope
+import com.fromsukong.everything.domain.formatDisplayDate
+import com.fromsukong.everything.domain.parseIsoDateOrNull
+import com.fromsukong.everything.places.PlaceDto
+import com.fromsukong.everything.places.safeMapOpenUri
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.spaceColorFor
+import java.time.LocalDate
 
 @Composable
 internal fun BlockScopeToggle(scope: BlockEditScope, onSelect: (BlockEditScope) -> Unit) {
@@ -154,6 +166,150 @@ internal fun BlockRepeatRow(selected: String?, onSelect: (String?) -> Unit) {
                 "weekly" to "Weekly",
             ).forEach { (value, text) ->
                 TaskMetaChip(label = text, active = selected == value, onClick = { onSelect(value) })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BlockRepeatEndsRow(
+    repeatUntilIso: String?,
+    minDate: LocalDate,
+    onSelectNever: () -> Unit,
+    onPickDate: () -> Unit,
+) {
+    val colors = EverythingThemeTokens.colors
+    val parsedUntil = parseIsoDateOrNull(repeatUntilIso)
+    val dateLabel = parsedUntil?.let(::formatDisplayDate) ?: "Pick date"
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("ENDS", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TaskMetaChip(
+                label = "Never",
+                active = parsedUntil == null,
+                onClick = onSelectNever,
+                modifier = Modifier.testTag("block_repeat_ends_never"),
+            )
+            TaskMetaChip(
+                label = if (parsedUntil != null) "On $dateLabel" else "On date",
+                active = parsedUntil != null,
+                onClick = onPickDate,
+                modifier = Modifier.testTag("block_repeat_ends_date"),
+            )
+        }
+        if (parsedUntil != null && parsedUntil.isBefore(minDate)) {
+            Text(
+                text = "End date must be on or after ${formatDisplayDate(minDate)}.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.warn,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BlockPlaceRow(
+    places: List<PlaceDto>,
+    selectedPlaceId: String?,
+    fallbackPlace: BlockPlaceDto?,
+    onSelectPlace: (String?) -> Unit,
+    onOpenInMaps: (String) -> Unit,
+) {
+    val colors = EverythingThemeTokens.colors
+    var expanded by remember { mutableStateOf(false) }
+    val selectedFromList = places.firstOrNull { it.id == selectedPlaceId }
+    val selectedFallback = fallbackPlace?.takeIf { it.id == selectedPlaceId }
+    val selectedName = selectedFromList?.name?.takeIf { it.isNotBlank() }
+        ?: selectedFallback?.name?.takeIf { it.isNotBlank() }
+        ?: "None"
+    val mapUri = when {
+        selectedFromList != null -> safeMapOpenUri(selectedFromList.mapsUrl, selectedFromList.lat, selectedFromList.lng)
+        selectedFallback != null -> safeMapOpenUri(selectedFallback.mapsUrl, selectedFallback.lat, selectedFallback.lng)
+        else -> null
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("PLACE", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                TaskMetaChip(
+                    label = if (selectedPlaceId != null) selectedName else "None",
+                    active = selectedPlaceId != null,
+                    showChevron = true,
+                    onClick = { expanded = true },
+                    modifier = Modifier.testTag("block_place_chip"),
+                )
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    containerColor = colors.sheet,
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "None",
+                                color = if (selectedPlaceId == null) colors.accent else colors.ink,
+                            )
+                        },
+                        onClick = {
+                            onSelectPlace(null)
+                            expanded = false
+                        },
+                    )
+                    if (selectedFallback != null && selectedFromList == null) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    selectedFallback.name.ifBlank { "Saved place" },
+                                    color = colors.accent,
+                                )
+                            },
+                            onClick = {
+                                onSelectPlace(selectedFallback.id)
+                                expanded = false
+                            },
+                        )
+                    }
+                    places.forEach { place ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = place.name,
+                                    color = if (selectedPlaceId == place.id) colors.accent else colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            onClick = {
+                                onSelectPlace(place.id)
+                                expanded = false
+                            },
+                        )
+                    }
+                }
+            }
+            if (mapUri != null) {
+                Text(
+                    text = "Open in Maps",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = colors.accent,
+                    modifier = Modifier
+                        .testTag("block_open_in_maps")
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.accentSoft)
+                        .semantics { contentDescription = "Open in Maps" }
+                        .clickable(role = Role.Button) { onOpenInMaps(mapUri) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
             }
         }
     }

@@ -61,6 +61,8 @@ import com.fromsukong.everything.places.PutPlaceRequest
 import com.fromsukong.everything.profile.PutProfileRequest
 import com.fromsukong.everything.para.ColorPatch
 import com.fromsukong.everything.periods.DatePatch
+import com.fromsukong.everything.routines.PutRoutineRequest
+import com.fromsukong.everything.routines.RoutineDto
 import com.fromsukong.everything.tracking.PhoneSource
 import com.fromsukong.everything.ui.components.BottomNavBar
 import com.fromsukong.everything.ui.screens.AccountScreen
@@ -75,6 +77,7 @@ import com.fromsukong.everything.ui.screens.ParaDetailScreen
 import com.fromsukong.everything.ui.screens.ParaScreen
 import com.fromsukong.everything.ui.screens.PeaceOfMindScreen
 import com.fromsukong.everything.ui.screens.PlacesScreen
+import com.fromsukong.everything.ui.screens.RoutinesScreen
 import com.fromsukong.everything.ui.screens.SettingsScreen
 import com.fromsukong.everything.ui.screens.TasksScreen
 import com.fromsukong.everything.ui.screens.TimeScreen
@@ -168,6 +171,12 @@ data class EverythingAppActions(
     val onDismissPlaceSheet: () -> Unit = {},
     val onSavePlace: (PutPlaceRequest) -> Unit = {},
     val onDeletePlace: () -> Unit = {},
+    val onRefreshRoutines: () -> Unit = {},
+    val onAddRoutine: () -> Unit = {},
+    val onEditRoutine: (RoutineDto) -> Unit = {},
+    val onDismissRoutineSheet: () -> Unit = {},
+    val onSaveRoutine: (PutRoutineRequest) -> Unit = {},
+    val onDeleteRoutine: () -> Unit = {},
     val onRefreshCareer: () -> Unit = {},
     val onAddCareerRole: () -> Unit = {},
     val onOpenCareerRole: (CareerRoleDto) -> Unit = {},
@@ -297,6 +306,7 @@ fun EverythingApp(
         state.showProfileEditSheet ||
         state.showPurposeEditSheet ||
         state.places.sheet != null ||
+        state.routines.sheet != null ||
         state.careerPaySheet != null ||
         state.careerRoleSheet != null ||
         state.paraEditSheet != null ||
@@ -322,6 +332,7 @@ fun EverythingApp(
             state.showProfileEditSheet -> actions.onDismissProfileEdit()
             state.showPurposeEditSheet -> actions.onDismissPurposeEdit()
             state.places.sheet != null -> actions.onDismissPlaceSheet()
+            state.routines.sheet != null -> actions.onDismissRoutineSheet()
             state.careerPaySheet != null -> actions.onDismissCareerPaySheet()
             state.careerRoleSheet != null -> actions.onDismissCareerRoleSheet()
             state.paraEditSheet != null -> actions.onDismissParaEditSheet()
@@ -464,6 +475,7 @@ private fun NavRouteContent(
                 onEmptySlotClick = actions.onOpenNewBlock,
                 summaryExpanded = SummaryCardKey.TIME in state.expandedSummaryCards,
                 onSummaryToggle = { expanded -> actions.onSummaryToggle(SummaryCardKey.TIME, expanded) },
+                onOpenRoutines = { actions.onNavigate(NavRoute.Routines) },
                 modifier = contentMod,
             )
         }
@@ -558,6 +570,13 @@ private fun NavRouteContent(
             onCopyCoordinates = { coords -> actions.onCopyText("Coordinates", coords) },
             onOpenInMaps = actions.onOpenInMaps,
             onRefresh = actions.onRefreshPlaces,
+        )
+        NavRoute.Routines -> RoutinesScreen(
+            state = state,
+            onBack = actions.onBack,
+            onAddRoutine = actions.onAddRoutine,
+            onEditRoutine = actions.onEditRoutine,
+            onRefresh = actions.onRefreshRoutines,
         )
         is NavRoute.ContactDetail -> {
             val contact = state.moneyOwes.contacts.firstOrNull { it.id == route.contactId }

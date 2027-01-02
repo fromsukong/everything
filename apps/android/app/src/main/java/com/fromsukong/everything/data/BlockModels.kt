@@ -15,6 +15,23 @@ data class BlockPersonDto(
 }
 
 @Serializable
+data class BlockPlaceDto(
+    val id: String,
+    val name: String = "",
+    val mapsUrl: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+) {
+    override fun toString(): String =
+        "BlockPlaceDto(" +
+            "id=$id, " +
+            "name=<redacted>, " +
+            "mapsUrl=${if (mapsUrl != null) "<redacted>" else "null"}, " +
+            "lat=${if (lat != null) "<redacted>" else "null"}, " +
+            "lng=${if (lng != null) "<redacted>" else "null"})"
+}
+
+@Serializable
 data class PlanBlockDto(
     val id: String,
     val title: String,
@@ -27,6 +44,8 @@ data class PlanBlockDto(
     val rev: Long = 0L,
     val seriesStartIso: String? = null,
     val people: List<BlockPersonDto> = emptyList(),
+    val repeatUntil: String? = null,
+    val place: BlockPlaceDto? = null,
 )
 
 @Serializable
@@ -49,6 +68,8 @@ data class CreateBlockRequest(
     val endIso: String,
     val repeat: String? = null,
     val contactIds: List<String> = emptyList(),
+    val repeatUntil: String? = null,
+    val placeId: String? = null,
 )
 
 @Serializable
@@ -65,6 +86,10 @@ data class PatchBlockOutboxPayload(
     val repeat: String? = null,
     val setContactIds: Boolean = false,
     val contactIds: List<String>? = null,
+    val setRepeatUntil: Boolean = false,
+    val repeatUntil: String? = null,
+    val setPlaceId: Boolean = false,
+    val placeId: String? = null,
 )
 
 @Serializable
@@ -92,6 +117,10 @@ internal fun buildPatchBlockJson(payload: PatchBlockOutboxPayload): String =
         if (payload.setRepeat) {
             put("repeat", payload.repeat?.let(::JsonPrimitive) ?: JsonNull)
         }
+        if (payload.setRepeatUntil) {
+            val clean = payload.repeatUntil?.trim()?.takeIf { it.isNotEmpty() }
+            put("repeatUntil", clean?.let(::JsonPrimitive) ?: JsonNull)
+        }
         if (payload.setContactIds) {
             put(
                 "contactIds",
@@ -99,5 +128,9 @@ internal fun buildPatchBlockJson(payload: PatchBlockOutboxPayload): String =
                     payload.contactIds.orEmpty().forEach { id -> add(JsonPrimitive(id)) }
                 },
             )
+        }
+        if (payload.setPlaceId) {
+            val clean = payload.placeId?.trim()?.takeIf { it.isNotEmpty() }
+            put("placeId", clean?.let(::JsonPrimitive) ?: JsonNull)
         }
     }.toString()

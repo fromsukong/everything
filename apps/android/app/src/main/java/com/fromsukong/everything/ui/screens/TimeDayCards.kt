@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -34,6 +35,8 @@ import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.domain.ProjectTimeStrip
 import com.fromsukong.everything.domain.parseBlockRepeatRule
 import com.fromsukong.everything.money.formatBlockPeopleLine
+import com.fromsukong.everything.routines.RoutineBand
+import com.fromsukong.everything.routines.routineColorArgbOrNull
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.spaceColorFor
 
@@ -58,6 +61,55 @@ internal fun AllDayEventChip(event: DeviceCalendarEvent, onClick: () -> Unit) {
             color = colors.ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun RoutineBandBackground(
+    band: RoutineBand,
+    hourHeightDp: Dp,
+    gutterWidthDp: Dp,
+    trackWidth: Dp,
+) {
+    val colors = EverythingThemeTokens.colors
+    val base = routineColorArgbOrNull(band.colorHex)?.let(::Color) ?: colors.accent
+    val startMin = band.startMinute.coerceIn(0, 1440)
+    val endMin = band.endMinute.coerceIn(startMin + 1, 1440)
+    val topDp = hourHeightDp * (startMin / 60f)
+    val heightDp = (hourHeightDp * ((endMin - startMin) / 60f)).coerceAtLeast(18.dp)
+    val tintAlpha = if (colors.isDark) 0.16f else 0.11f
+    val labelColor = lerp(base, colors.ink, if (colors.isDark) 0.35f else 0.25f)
+    val labelText = if (band.isContinuation) "${band.title} (cont.)" else band.title
+    // Purely visual background band: zero pointerInput / clickable so taps and drags pass straight through.
+    Box(
+        modifier = Modifier
+            .offset(x = gutterWidthDp, y = topDp)
+            .width(trackWidth)
+            .height(heightDp)
+            .testTag("routine_band_${band.routineId}_${band.startMinute}")
+            .clip(RoundedCornerShape(6.dp))
+            .background(base.copy(alpha = tintAlpha)),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxSize()
+                .align(Alignment.CenterStart)
+                .background(base.copy(alpha = if (colors.isDark) 0.45f else 0.38f)),
+        )
+        Text(
+            text = labelText,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = labelColor.copy(alpha = 0.88f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
 }
@@ -161,6 +213,15 @@ internal fun TimelineBlockCard(
             formatBlockPeopleLine(block.people)?.let { line ->
                 Text(
                     text = line,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            block.place?.name?.trim()?.takeIf { it.isNotEmpty() }?.let { placeName ->
+                Text(
+                    text = placeName,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = colors.muted,
                     maxLines = 1,

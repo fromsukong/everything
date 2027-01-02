@@ -4,6 +4,7 @@ import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.CreateBlockRequest
 import com.fromsukong.everything.data.PatchBlockOutboxPayload
 import com.fromsukong.everything.data.PlanBlockDto
+import com.fromsukong.everything.data.TriState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -32,7 +33,32 @@ data class BlockDraft(
     val durationMinutes: Int = 60,
     val repeat: String? = null,
     val contactIds: List<String> = emptyList(),
+    val repeatUntil: TriState<String> = TriState.Absent,
+    val placeId: TriState<String> = TriState.Absent,
 )
+
+private fun cleanOptValue(raw: String?): String? = raw?.trim()?.takeIf { it.isNotEmpty() }
+
+private fun resolvePatchTriState(field: TriState<String>): Pair<Boolean, String?> = when (field) {
+    TriState.Absent -> false to null
+    TriState.Clear -> true to null
+    is TriState.Value -> true to cleanOptValue(field.value)
+}
+
+private fun resolveRepeatUntilPatch(
+    cleanRepeat: String?,
+    repeatUntil: TriState<String>,
+): Pair<Boolean, String?> = when {
+    cleanRepeat == null -> if (repeatUntil is TriState.Clear) true to null else false to null
+    else -> when (repeatUntil) {
+        TriState.Absent -> false to null
+        TriState.Clear -> true to null
+        is TriState.Value -> {
+            val clean = cleanOptValue(repeatUntil.value)?.take(10)
+            if (clean != null && parseIsoDateOrNull(clean) != null) true to clean else true to null
+        }
+    }
+}
 
 /**
  * Builds the exact ordered outbox mutations for creating or editing a block:
@@ -51,14 +77,18 @@ fun buildBlockSaveMutations(
     val cleanTitle = draft.title.trim().take(200)
     if (cleanTitle.isEmpty()) return emptyList()
     val safeDuration = draft.durationMinutes.coerceIn(1, 24 * 60)
-    val cleanTaskId = draft.taskId?.trim()?.takeIf { it.isNotEmpty() }
-    val cleanParaId = draft.paraItemId?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanTaskId = cleanOptValue(draft.taskId)
+    val cleanParaId = cleanOptValue(draft.paraItemId)
     val cleanRepeat = parseBlockRepeatRule(draft.repeat)
     val cleanContactIds = draft.contactIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    val (setPlaceId, placeIdValue) = resolvePatchTriState(draft.placeId)
+    val (setRepeatUntil, repeatUntilValue) = resolveRepeatUntilPatch(cleanRepeat, draft.repeatUntil)
 
     if (existing == null) {
         val start = ZonedDateTime.of(draft.date, draft.startTime, BangkokZone)
         val end = start.plusMinutes(safeDuration.toLong())
+        val createRepeatUntil = if (cleanRepeat != null && setRepeatUntil) repeatUntilValue else null
+        val createPlaceId = if (setPlaceId) placeIdValue else null
         return listOf(
             BlockMutation.Create(
                 CreateBlockRequest(
@@ -69,7 +99,9 @@ fun buildBlockSaveMutations(
                     startIso = formatBkkIso(start),
                     endIso = formatBkkIso(end),
                     repeat = cleanRepeat,
+                    repeatUntil = createRepeatUntil,
                     contactIds = cleanContactIds,
+                    placeId = createPlaceId,
                 ),
             ),
         )
@@ -92,8 +124,12 @@ fun buildBlockSaveMutations(
                     endIso = formatBkkIso(end),
                     setRepeat = true,
                     repeat = cleanRepeat,
+                    setRepeatUntil = setRepeatUntil,
+                    repeatUntil = repeatUntilValue,
                     setContactIds = true,
                     contactIds = cleanContactIds,
+                    setPlaceId = setPlaceId,
+                    placeId = placeIdValue,
                 ),
             ),
         )
@@ -105,6 +141,11 @@ fun buildBlockSaveMutations(
             ?: draft.date.toString()
         val start = ZonedDateTime.of(draft.date, draft.startTime, BangkokZone)
         val end = start.plusMinutes(safeDuration.toLong())
+        val oneOffPlaceId = when (val place = draft.placeId) {
+            TriState.Absent -> cleanOptValue(existing.place?.id)
+            TriState.Clear -> null
+            is TriState.Value -> cleanOptValue(place.value)
+        }
         return listOf(
             BlockMutation.Create(
                 CreateBlockRequest(
@@ -115,7 +156,9 @@ fun buildBlockSaveMutations(
                     startIso = formatBkkIso(start),
                     endIso = formatBkkIso(end),
                     repeat = null,
+                    repeatUntil = null,
                     contactIds = cleanContactIds,
+                    placeId = oneOffPlaceId,
                 ),
             ),
             BlockMutation.Skip(blockId = existing.id, date = occDate),
@@ -154,8 +197,12 @@ fun buildBlockSaveMutations(
                 endIso = endIso,
                 setRepeat = true,
                 repeat = cleanRepeat,
+                setRepeatUntil = setRepeatUntil,
+                repeatUntil = repeatUntilValue,
                 setContactIds = true,
                 contactIds = cleanContactIds,
+                setPlaceId = setPlaceId,
+                placeId = placeIdValue,
             ),
         ),
     )
