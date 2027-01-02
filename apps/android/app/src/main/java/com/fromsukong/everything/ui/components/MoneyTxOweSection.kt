@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -52,21 +50,54 @@ import com.fromsukong.everything.ui.EverythingThemeTokens
 import java.util.UUID
 import kotlin.math.abs
 
-private data class DraftSplitEntry(
+data class DraftSplitEntry(
     val clientId: String,
     val contact: ContactDto,
     val rawAmount: String,
 )
 
+/** Unsaved split rows, held by the transaction sheet so that its one Save button sends them. */
+class SplitDrafts {
+    val entries = mutableStateListOf<DraftSplitEntry>()
+    var error by mutableStateOf<String?>(null)
+
+    /** The rows as requests, or null after setting [error] when they cannot be sent. */
+    fun requests(tx: MoneyMonthTxDto, selectedSpace: String): List<Pair<String, PutOweRequest>>? {
+        val remaining = remainingTxAmountSatang(tx.amountSatang, tx.owes)
+        var total = 0L
+        val requests = entries.map { entry ->
+            val satang = parseBahtToSatang(entry.rawAmount)?.takeIf { it > 0L }
+            if (satang == null) {
+                error = "Enter an amount greater than 0."
+                return null
+            }
+            total += satang
+            entry.clientId to PutOweRequest(
+                contactId = entry.contact.id,
+                kind = if (tx.amountSatang < 0L) OweKind.THEY_OWE else OweKind.THEY_PAID,
+                amountSatang = satang,
+                txId = tx.id,
+                occurredOn = tx.occurredAt.take(10),
+                space = selectedSpace.takeUnless { it == "all" },
+            )
+        }
+        if (total > remaining) {
+            error = "Shares exceed ${formatBaht(remaining)} remaining."
+            return null
+        }
+        error = null
+        return requests
+    }
+}
+
 @Composable
 fun MoneyTxOweSection(
     tx: MoneyMonthTxDto,
-    selectedSpace: String,
+    drafts: SplitDrafts,
     contacts: List<ContactDto>,
     isBusy: Boolean,
     errorMessage: String?,
     onCreateContact: suspend (name: String, clientId: String) -> Result<ContactDto>,
-    onSaveOwes: (entries: List<Pair<String, PutOweRequest>>, onDone: () -> Unit) -> Unit,
     onDeleteOwe: (oweId: String) -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
@@ -78,10 +109,9 @@ fun MoneyTxOweSection(
     val mixedBlocked = hasMixedOweKind(tx.owes, targetKind)
     val remainingSatang = remainingTxAmountSatang(tx.amountSatang, tx.owes)
 
-    val draftEntries = remember(tx.id) { mutableStateListOf<DraftSplitEntry>() }
+    val draftEntries = drafts.entries
     var splitPreset by remember(tx.id) { mutableStateOf("half") } // "half" | "third" | "custom"
     var showPicker by remember(tx.id) { mutableStateOf(false) }
-    var localError by remember(tx.id) { mutableStateOf<String?>(null) }
 
     val draftSatangs = draftEntries.map { parseBahtToSatang(it.rawAmount) ?: 0L }
     val liveOwnerPart = computeEffectiveOwnerPartSatang(tx.amountSatang, tx.owes, draftSatangs)
@@ -90,7 +120,7 @@ fun MoneyTxOweSection(
 
     fun applyPresetToAll(preset: String) {
         splitPreset = preset
-        localError = null
+        drafts.error = null
         if (!isOutgoing || draftEntries.isEmpty()) return
         val shareSatang = when (preset) {
             "half" -> computeEqualShareSatang(tx.amountSatang, 2)
@@ -185,7 +215,7 @@ fun MoneyTxOweSection(
                     value = draft.rawAmount,
                     onValueChange = { typed ->
                         splitPreset = "custom"
-                        localError = null
+                        drafts.error = null
                         draftEntries[index] = draft.copy(rawAmount = typed)
                     },
                     prefix = { Text("฿", color = colors.muted) },
@@ -233,7 +263,7 @@ fun MoneyTxOweSection(
             )
         }
 
-        val shownError = localError ?: if (exceedsRemaining) {
+        val shownError = drafts.error ?: if (exceedsRemaining) {
             "Shares exceed ${formatBaht(remainingSatang)} remaining."
         } else {
             errorMessage
@@ -246,53 +276,6 @@ fun MoneyTxOweSection(
                 color = colors.warn,
             )
         }
-
-        if (draftEntries.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    val requests = mutableListOf<Pair<String, PutOweRequest>>()
-                    for (entry in draftEntries) {
-                        val satang = parseBahtToSatang(entry.rawAmount)
-                        if (satang == null || satang <= 0L) {
-                            localError = "Enter an amount greater than 0."
-                            return@Button
-                        }
-                        requests.add(
-                            entry.clientId to PutOweRequest(
-                                contactId = entry.contact.id,
-                                kind = targetKind,
-                                amountSatang = satang,
-                                txId = tx.id,
-                                occurredOn = tx.occurredAt.take(10),
-                                space = selectedSpace.takeUnless { it == "all" },
-                            ),
-                        )
-                    }
-                    if (exceedsRemaining) {
-                        localError = "Shares exceed ${formatBaht(remainingSatang)} remaining."
-                        return@Button
-                    }
-                    localError = null
-                    onSaveOwes(requests) { draftEntries.clear() }
-                },
-                enabled = !isBusy && !exceedsRemaining,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.accentSoft,
-                    contentColor = colors.accent,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = when {
-                        isBusy -> "Saving…"
-                        isOutgoing -> "Save split"
-                        else -> "Save repayment"
-                    },
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
     }
 
     if (showPicker) {
@@ -304,7 +287,7 @@ fun MoneyTxOweSection(
             onCreateContact = onCreateContact,
             onSelect = { contact ->
                 showPicker = false
-                localError = null
+                drafts.error = null
                 val defaultSatang = if (isOutgoing) {
                     when (splitPreset) {
                         "half" -> computeEqualShareSatang(tx.amountSatang, 2)

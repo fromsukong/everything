@@ -28,6 +28,8 @@ import com.fromsukong.everything.money.computeEffectiveOwnerPartSatang
 import com.fromsukong.everything.money.computeEqualShareSatang
 import com.fromsukong.everything.money.computeOweTotals
 import com.fromsukong.everything.money.defaultPaidBackSatang
+import com.fromsukong.everything.ui.components.DraftSplitEntry
+import com.fromsukong.everything.ui.components.SplitDrafts
 import com.fromsukong.everything.money.formatContactBalanceStatus
 import com.fromsukong.everything.money.formatSatangAsInput
 import com.fromsukong.everything.money.hasMixedOweKind
@@ -45,6 +47,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MoneyOweAndPeopleTest {
@@ -321,5 +324,32 @@ class MoneyOweAndPeopleTest {
             assertTrue(notFoundRes.isFailure)
             assertTrue((notFoundRes.exceptionOrNull() as HttpStatusException).isNotFound)
         }
+    }
+
+    @Test
+    fun splitDraftsBecomeRequestsOnlyWhenEveryRowCanBeSent() {
+        val tx = MoneyMonthTxDto(
+            id = "tx-1",
+            occurredAt = "2027-01-02T12:00:00+07:00",
+            amountSatang = -12_000L,
+            name = "Sample Noodle Shop",
+            treatment = "spend",
+            space = "personal",
+        )
+        val drafts = SplitDrafts()
+        drafts.entries.add(DraftSplitEntry("owe-1", ContactDto("c-1", "Alex"), "60"))
+
+        val sent = drafts.requests(tx, "personal")
+        assertEquals(listOf("owe-1"), sent?.map { it.first })
+        assertEquals(6_000L, sent?.single()?.second?.amountSatang)
+        assertEquals(OweKind.THEY_OWE, sent?.single()?.second?.kind)
+
+        drafts.entries.add(DraftSplitEntry("owe-2", ContactDto("c-2", "Sam"), "61"))
+        assertNull(drafts.requests(tx, "personal"))
+        assertEquals("Shares exceed ฿120 remaining.", drafts.error)
+
+        drafts.entries[1] = drafts.entries[1].copy(rawAmount = "")
+        assertNull(drafts.requests(tx, "personal"))
+        assertEquals("Enter an amount greater than 0.", drafts.error)
     }
 }

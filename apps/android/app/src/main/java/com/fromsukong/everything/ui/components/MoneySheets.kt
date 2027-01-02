@@ -62,6 +62,7 @@ fun MoneyTransactionSheetContent(
     var selectedSpace by remember(tx.id) { mutableStateOf(tx.space) }
     var selectedTreatment by remember(tx.id) { mutableStateOf(tx.treatment) }
     var alwaysForPayee by remember(tx.id) { mutableStateOf(false) }
+    val splitDrafts = remember(tx.id) { SplitDrafts() }
 
     Column(
         modifier = Modifier
@@ -200,26 +201,38 @@ fun MoneyTransactionSheetContent(
 
         MoneyTxOweSection(
             tx = tx,
-            selectedSpace = selectedSpace,
+            drafts = splitDrafts,
             contacts = contacts,
             isBusy = txOweBusy,
             errorMessage = txOweError,
             onCreateContact = onCreateContact,
-            onSaveOwes = onSaveTxOwes,
             onDeleteOwe = onDeleteOwe,
         )
 
         Spacer(modifier = Modifier.height(18.dp))
         Button(
-            onClick = { onSave(selectedSpace, selectedTreatment, alwaysForPayee) },
-            enabled = !isSaving,
+            onClick = {
+                val save = { onSave(selectedSpace, selectedTreatment, alwaysForPayee) }
+                if (splitDrafts.entries.isEmpty()) {
+                    save()
+                } else {
+                    // The split goes first: the sheet closes on save, and a failure must stay visible.
+                    splitDrafts.requests(tx, selectedSpace)?.let { requests ->
+                        onSaveTxOwes(requests) {
+                            splitDrafts.entries.clear()
+                            save()
+                        }
+                    }
+                }
+            },
+            enabled = !isSaving && !txOweBusy,
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.accent,
                 contentColor = colors.bg,
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (isSaving) "Saving…" else "Save")
+            Text(if (isSaving || txOweBusy) "Saving…" else "Save")
         }
     }
 }
