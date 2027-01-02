@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::features::money::prices::PriceBook;
 use rusqlite::Connection;
 use std::sync::{Arc, Mutex};
 
@@ -10,6 +11,8 @@ pub struct AppState {
     reader: Arc<Mutex<Connection>>,
     pub allowed_origins: Vec<String>,
     pub para_drive_root_id: Option<String>,
+    /// Offline until `with_price_book` installs a source, so tests never reach the network.
+    pub prices: PriceBook,
 }
 
 impl AppState {
@@ -21,6 +24,7 @@ impl AppState {
             reader: shared,
             allowed_origins: Self::default_allowed_origins(),
             para_drive_root_id: None,
+            prices: PriceBook::offline(),
         }
     }
 
@@ -35,6 +39,7 @@ impl AppState {
             reader: Arc::new(Mutex::new(reader)),
             allowed_origins,
             para_drive_root_id,
+            prices: PriceBook::offline(),
         }
     }
 
@@ -61,6 +66,11 @@ impl AppState {
 
     pub fn with_para_drive_root_id(mut self, root_id: Option<String>) -> Self {
         self.para_drive_root_id = root_id;
+        self
+    }
+
+    pub fn with_price_book(mut self, prices: PriceBook) -> Self {
+        self.prices = prices;
         self
     }
 

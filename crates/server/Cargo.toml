@@ -26,6 +26,8 @@ serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["sync"] }
 tower-http.workspace = true
+# Default features: TLS through rustls, so the aarch64 build needs no OpenSSL.
+ureq = "2"
 uuid.workspace = true

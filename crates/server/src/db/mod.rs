@@ -2,6 +2,7 @@ pub mod migrations;
 pub mod schema_base;
 pub mod schema_v10;
 pub mod schema_v11;
+pub mod schema_v12;
 pub mod schema_v3;
 pub mod schema_v4;
 pub mod schema_v5;

@@ -36,9 +36,10 @@ pub fn router() -> Router<AppState> {
         .route("/money/transactions", get(list_transactions))
         .route("/money/summary", get(summary))
         .merge(super::month_routes::router())
+        .merge(super::holdings_routes::router())
 }
 
-fn parse_json<T: DeserializeOwned>(body: &Bytes) -> Result<T, AppError> {
+pub(super) fn parse_json<T: DeserializeOwned>(body: &Bytes) -> Result<T, AppError> {
     // Avoid axum::Json error messages that could echo sensitive notification/statement content.
     serde_json::from_slice(body).map_err(|_| AppError::BadRequest("invalid JSON body".to_string()))
 }

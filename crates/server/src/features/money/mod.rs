@@ -1,4 +1,9 @@
+pub mod bitkub;
 mod dto;
+mod holdings_dto;
+pub mod holdings_repo;
+pub mod holdings_routes;
+pub mod holdings_service;
 pub mod ledger_service;
 mod month_dto;
 pub mod month_repo;
@@ -6,6 +11,7 @@ pub mod month_routes;
 pub mod month_service;
 pub mod month_tx_repo;
 pub mod parse_repo;
+pub mod prices;
 pub mod repo;
 pub mod routes;
 pub mod rules_repo;

@@ -1,6 +1,7 @@
 pub mod blocks;
 pub mod drive_guard;
 pub mod health;
+pub mod holdings;
 pub mod kplus;
 pub mod kplus_details;
 mod kplus_header;
@@ -21,6 +22,10 @@ pub use drive_guard::{DriveNodeMetadata, is_allowed_drive_node, is_denied_drive_
 pub use health::{
     BodyMetric, HealthSummary, SleepNight, SleepSession, derive_sleep_night_for_session,
     derive_sleep_nights,
+};
+pub use holdings::{
+    Holding, HoldingValue, HoldingsView, PriceQuote, THB, format_quantity, parse_price,
+    parse_quantity, value_holdings, value_satang,
 };
 pub use kplus::{
     KPlusErrorCode, KPlusParseError, ParsedStatement, ParsedTransaction, is_kplus_statement,

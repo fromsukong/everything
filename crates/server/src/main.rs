@@ -1,6 +1,8 @@
+use everything_server::features::money::{bitkub::BitkubTicker, prices::PriceBook};
 use everything_server::middleware::tokens;
 use everything_server::{app, db, state::AppState};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -20,7 +22,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         AppState::parse_allowed_origins(env_non_empty("EVERYTHING_ALLOWED_ORIGINS").as_deref());
     let root_id = env_non_empty("PARA_DRIVE_ROOT_ID");
     let (writer, reader) = db::open_pool(&db_path)?;
-    let state = AppState::with_pool(writer, reader, origins, root_id);
+    let prices = PriceBook::new(Arc::new(BitkubTicker::new()));
+    let state = AppState::with_pool(writer, reader, origins, root_id).with_price_book(prices);
     let _ = everything_server::features::money::ledger_service::backfill_unparsed(&state).await?;
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
     eprintln!("everything-server listening on http://{bind_addr}");
