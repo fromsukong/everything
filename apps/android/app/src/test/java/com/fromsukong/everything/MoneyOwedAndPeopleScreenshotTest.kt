@@ -190,10 +190,10 @@ class MoneyOwedAndPeopleScreenshotTest {
     fun splitSheetDark() = capture("money_split_sheet_dark", dark = true, state = moneyState(splitTx))
 
     @Test
-    fun owedSectionLight() = capture("money_owed_section_light", dark = false, state = moneyState(), scrollToText = "Sample Cafe")
+    fun owedSectionLight() = capture("money_owed_section_light", dark = false, state = moneyState(), scrollToText = "Alex")
 
     @Test
-    fun owedSectionDark() = capture("money_owed_section_dark", dark = true, state = moneyState(), scrollToText = "Sample Cafe")
+    fun owedSectionDark() = capture("money_owed_section_dark", dark = true, state = moneyState(), scrollToText = "Alex")
 
     @Test
     fun eventPeopleSheetLight() = capture("event_people_sheet_light", dark = false, state = eventState())

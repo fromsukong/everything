@@ -187,8 +187,8 @@ class SpaceRulesTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Wealth").assertIsDisplayed()
-        composeRule.onNodeWithText("Project A").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Wealth").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Project A").onFirst().assertIsDisplayed()
     }
 
     @Test

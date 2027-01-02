@@ -8,8 +8,10 @@ import com.fromsukong.everything.calendar.writableCalendarsForSpace
 import com.fromsukong.everything.domain.GROCERY_TASK_TITLE
 import com.fromsukong.everything.domain.findGroceryTask
 import com.fromsukong.everything.domain.isTaskClosed
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.domain.spaceDisplayLabel
+import com.fromsukong.everything.money.spaceToMoneyParam
 import com.fromsukong.everything.ui.components.BlockSheetContent
 import com.fromsukong.everything.ui.components.CareerPaySheetContent
 import com.fromsukong.everything.ui.components.CareerRoleSheetContent
@@ -158,13 +160,22 @@ internal fun EverythingOverlays(
     }
 
     if (state.showMoneyBudgetSheet) {
+        val budgetSpaceKey = (state.moneyBudgetSpace ?: spaceToMoneyParam(state.effectiveSpace))
+            .takeUnless { it == "all" } ?: "personal"
+        val budgetSpace = if (budgetSpaceKey == "personal") {
+            SpaceSelection.Personal
+        } else {
+            SpaceSelection.Project(budgetSpaceKey)
+        }
+        val budgetMonth = state.moneySpaceMonths[budgetSpaceKey]
+            ?: state.moneyMonth?.takeIf { it.space == budgetSpaceKey }
         SheetOverlayFrame(
             onDismiss = actions.onDismissMoneyBudget,
             modifier = Modifier.fillMaxSize(),
         ) {
             MoneyBudgetSheetContent(
-                spaceLabel = spaceDisplayLabel(state.effectiveSpace, state.paraItems),
-                currentBudgetSatang = state.moneyMonth?.budgetSatang,
+                spaceLabel = spaceDisplayLabel(budgetSpace, state.paraItems),
+                currentBudgetSatang = budgetMonth?.budgetSatang,
                 isSaving = state.moneySheetSaving,
                 errorMessage = state.moneySheetError,
                 onSave = actions.onSaveMoneyBudget,

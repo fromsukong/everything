@@ -128,7 +128,7 @@ internal fun MoneyOwedSection(
 
     if (contacts.isEmpty()) {
         Text(
-            text = "No people yet. Add someone or split a transaction.",
+            text = "No people yet",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.muted,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),

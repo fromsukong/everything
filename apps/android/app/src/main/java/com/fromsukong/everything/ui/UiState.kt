@@ -89,6 +89,12 @@ data class NewTaskInput(
     val notify: Boolean = true,
 )
 
+/** Active sub-view inside the Money screen. */
+enum class MoneySegment(val label: String) {
+    SPENDING("Spending"),
+    WEALTH("Wealth"),
+}
+
 /** The open add/edit sheet for one holding. */
 data class HoldingSheetState(
     val id: String,
@@ -176,6 +182,9 @@ data class MainUiState(
     val moneySummary: MoneySummaryDto? = null,
     val moneyMonthKey: String? = null,
     val moneyMonth: MoneyMonthDto? = null,
+    val moneySegment: MoneySegment = MoneySegment.SPENDING,
+    val moneyBudgetSpace: String? = null,
+    val moneySpaceMonths: Map<String, MoneyMonthDto> = emptyMap(),
     val moneyLoading: Boolean = false,
     val moneyError: String? = null,
     val moneySheetSaving: Boolean = false,

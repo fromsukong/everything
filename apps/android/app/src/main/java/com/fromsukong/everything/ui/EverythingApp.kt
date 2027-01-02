@@ -206,7 +206,9 @@ data class EverythingAppActions(
     val onMoneyPrevMonth: () -> Unit = {},
     val onMoneyNextMonth: () -> Unit = {},
     val onMoneySelectMonth: (String) -> Unit = {},
+    val onSelectMoneySegment: (MoneySegment) -> Unit = {},
     val onOpenMoneyBudget: () -> Unit = {},
+    val onOpenMoneyBudgetForSpace: (String) -> Unit = {},
     val onDismissMoneyBudget: () -> Unit = {},
     val onSaveMoneyBudget: (String) -> Unit = {},
     val onRemoveMoneyBudget: () -> Unit = {},
@@ -521,6 +523,8 @@ private fun NavRouteContent(
             onOpenNotificationAccessSettings = actions.onOpenNotificationAccessSettings,
             onChooseApps = actions.onOpenMoneyBankPicker,
             onImportStatement = actions.onImportStatement,
+            onSelectSegment = actions.onSelectMoneySegment,
+            onOpenBudgetForSpace = actions.onOpenMoneyBudgetForSpace,
         )
         NavRoute.Projects -> ParaScreen(
             state = state,

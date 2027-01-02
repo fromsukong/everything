@@ -139,6 +139,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
     private val moneyMonthSeq = AtomicLong(0L)
+    private val moneySpaceMonthsSeq = AtomicLong(0L)
     private val calendarSpaceLock = Any()
     private val undoSeq = AtomicLong(1L)
     private val notifPermSeq = AtomicLong(1L)
@@ -181,6 +182,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val cached = loadCachedMoneyMonth(dao, _uiState.value.effectiveSpace)
             if (cached != null && _uiState.value.moneyMonth == null) {
                 _uiState.update { it.copy(moneyMonth = cached, moneyMonthKey = it.moneyMonthKey ?: cached.month) }
+            }
+            val cachedSpaces = buildMap {
+                loadCachedMoneyMonth(dao, SpaceSelection.Personal)?.let { put("personal", it) }
+                _uiState.value.activeProjects.forEach { project ->
+                    loadCachedMoneyMonth(dao, SpaceSelection.Project(project.id))?.let { put(project.id, it) }
+                }
+            }
+            if (cachedSpaces.isNotEmpty()) {
+                _uiState.update { it.copy(moneySpaceMonths = cachedSpaces + it.moneySpaceMonths) }
             }
             val cachedActivity = loadCachedAccountActivity(dao)
             if (cachedActivity != null) {
@@ -907,9 +917,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         refreshMoneyMonth()
     }
+    fun selectMoneySegment(segment: MoneySegment) {
+        _uiState.update { it.copy(moneySegment = segment) }
+    }
     fun refreshMoneyMonth(targetMonth: String? = null) {
         val s = _uiState.value
         val space = s.effectiveSpace
+        val spaceKey = spaceToMoneyParam(space)
         val monthKey = targetMonth ?: s.moneyMonthKey ?: currentMonthKey(s.todayBkk)
         val seq = moneyMonthSeq.incrementAndGet()
         _uiState.update { it.copy(moneyMonthKey = monthKey, moneyLoading = s.config.isConfigured) }
@@ -922,19 +936,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val updatedTx = cur.selectedMoneyTx?.let { open ->
                                 dto.transactions.firstOrNull { it.id == open.id } ?: open
                             }
-                            cur.copy(moneyMonth = dto, moneyMonthKey = monthKey, selectedMoneyTx = updatedTx, moneyLoading = false, moneyError = null)
+                            val updatedSpaces = if (spaceKey != "all") {
+                                cur.moneySpaceMonths + (spaceKey to dto)
+                            } else {
+                                cur.moneySpaceMonths
+                            }
+                            cur.copy(
+                                moneyMonth = dto,
+                                moneyMonthKey = monthKey,
+                                moneySpaceMonths = updatedSpaces,
+                                selectedMoneyTx = updatedTx,
+                                moneyLoading = false,
+                                moneyError = null,
+                            )
                         }
+                        refreshMoneySpaceMonths(monthKey, skipSpaceKey = spaceKey.takeIf { it != "all" })
                     }
                 }
                 .onFailure { err -> if (moneyMonthSeq.get() == seq) _uiState.update { it.copy(moneyLoading = false, moneyError = moneyErrorMessage(err)) } }
+        }
+    }
+    private fun refreshMoneySpaceMonths(monthKey: String, skipSpaceKey: String? = null) {
+        val s = _uiState.value
+        if (!s.config.isConfigured) return
+        val targets = buildList {
+            if (skipSpaceKey != "personal") add(SpaceSelection.Personal)
+            s.activeProjects.forEach { project ->
+                if (project.id != skipSpaceKey) add(SpaceSelection.Project(project.id))
+            }
+        }
+        if (targets.isEmpty()) return
+        val seq = moneySpaceMonthsSeq.incrementAndGet()
+        viewModelScope.launch {
+            val fetched = buildMap {
+                for (target in targets) {
+                    val result = fetchAndCacheMoneyMonth(api, dao, s.config, target, monthKey)
+                    result.getOrNull()?.let { put(spaceToMoneyParam(target), it) }
+                }
+            }
+            if (fetched.isNotEmpty() && moneySpaceMonthsSeq.get() == seq) {
+                _uiState.update { cur ->
+                    if (cur.moneyMonthKey == monthKey) {
+                        cur.copy(moneySpaceMonths = cur.moneySpaceMonths + fetched)
+                    } else {
+                        cur
+                    }
+                }
+            }
         }
     }
     fun shiftMoneyMonth(delta: Long) {
         val cur = _uiState.value.moneyMonthKey ?: currentMonthKey(_uiState.value.todayBkk)
         refreshMoneyMonth(shiftMonthKey(cur, delta))
     }
-    fun openMoneyBudgetSheet() { _uiState.update { it.copy(showMoneyBudgetSheet = true, moneySheetError = null) } }
-    fun closeMoneyBudgetSheet() { _uiState.update { it.copy(showMoneyBudgetSheet = false, moneySheetError = null) } }
+    fun openMoneyBudgetSheet() = openMoneyBudgetSheetFor(spaceToMoneyParam(_uiState.value.effectiveSpace))
+    fun openMoneyBudgetSheetFor(spaceKey: String) {
+        val normalized = spaceKey.takeUnless { it == "all" } ?: "personal"
+        _uiState.update { it.copy(showMoneyBudgetSheet = true, moneyBudgetSpace = normalized, moneySheetError = null) }
+    }
+    fun closeMoneyBudgetSheet() { _uiState.update { it.copy(showMoneyBudgetSheet = false, moneyBudgetSpace = null, moneySheetError = null) } }
     fun selectMoneyTx(tx: MoneyMonthTxDto?) {
         owes.clearTxOweError()
         _uiState.update { it.copy(selectedMoneyTx = tx, moneySheetError = null) }
@@ -943,11 +1003,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveMoneyBudget(rawAmount: String) {
         val s = _uiState.value
         if (!s.config.isConfigured || s.moneySheetSaving) return
-        val spaceParam = spaceToMoneyParam(s.effectiveSpace)
+        val spaceParam = (s.moneyBudgetSpace ?: spaceToMoneyParam(s.effectiveSpace)).takeUnless { it == "all" } ?: "personal"
         _uiState.update { it.copy(moneySheetSaving = true, moneySheetError = null) }
         viewModelScope.launch {
             submitMoneyBudget(api, s.config, spaceParam, rawAmount)
-                .onSuccess { _uiState.update { it.copy(moneySheetSaving = false, showMoneyBudgetSheet = false, transientMessage = "Budget saved") }; refreshMoneyMonth() }
+                .onSuccess {
+                    _uiState.update { it.copy(moneySheetSaving = false, showMoneyBudgetSheet = false, moneyBudgetSpace = null, transientMessage = "Budget saved") }
+                    refreshMoneyMonth()
+                }
                 .onFailure { err -> _uiState.update { it.copy(moneySheetSaving = false, moneySheetError = err.message.takeIf { err is IllegalArgumentException } ?: moneyErrorMessage(err)) } }
         }
     }
