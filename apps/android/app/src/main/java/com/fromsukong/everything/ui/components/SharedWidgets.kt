@@ -23,7 +23,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -185,5 +189,68 @@ fun CheckGlyph(
         val stroke = 2.dp.toPx()
         drawLine(color, Offset(size.width * 0.18f, size.height * 0.54f), Offset(size.width * 0.42f, size.height * 0.78f), stroke, StrokeCap.Round)
         drawLine(color, Offset(size.width * 0.42f, size.height * 0.78f), Offset(size.width * 0.84f, size.height * 0.24f), stroke, StrokeCap.Round)
+    }
+}
+
+@Composable
+fun BackArrowGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(18.dp)) {
+        val stroke = 2.dp.toPx()
+        val path = Path().apply {
+            moveTo(size.width * 0.52f, size.height * 0.18f)
+            lineTo(size.width * 0.18f, size.height * 0.50f)
+            lineTo(size.width * 0.52f, size.height * 0.82f)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawLine(
+            color = color,
+            start = Offset(size.width * 0.20f, size.height * 0.50f),
+            end = Offset(size.width * 0.86f, size.height * 0.50f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+fun AddSquareButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isUpArrow: Boolean = false,
+    contentDescriptionText: String = if (isUpArrow) "Save" else "Quick capture",
+    enabled: Boolean = true,
+) {
+    val colors = EverythingThemeTokens.colors
+    val bgColor = if (enabled) colors.accent else colors.line
+    val fgColor = if (enabled) colors.bg else colors.muted
+    Box(
+        modifier = modifier
+            .size(width = 48.dp, height = 46.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor)
+            .semantics { contentDescription = contentDescriptionText }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(20.dp)) {
+            val stroke = 2.2.dp.toPx()
+            val midX = size.width / 2f
+            val midY = size.height / 2f
+            if (isUpArrow) {
+                drawLine(fgColor, Offset(midX, size.height * 0.85f), Offset(midX, size.height * 0.15f), stroke, StrokeCap.Round)
+                drawLine(fgColor, Offset(midX, size.height * 0.15f), Offset(size.width * 0.22f, size.height * 0.43f), stroke, StrokeCap.Round)
+                drawLine(fgColor, Offset(midX, size.height * 0.15f), Offset(size.width * 0.78f, size.height * 0.43f), stroke, StrokeCap.Round)
+            } else {
+                drawLine(fgColor, Offset(midX, size.height * 0.1f), Offset(midX, size.height * 0.9f), stroke, StrokeCap.Round)
+                drawLine(fgColor, Offset(size.width * 0.1f, midY), Offset(size.width * 0.9f, midY), stroke, StrokeCap.Round)
+            }
+        }
     }
 }

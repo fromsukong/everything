@@ -75,7 +75,7 @@ internal fun TimeAgendaView(
             color = colors.muted,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(88.dp))
     }
 }
 

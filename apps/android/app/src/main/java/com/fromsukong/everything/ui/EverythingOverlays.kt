@@ -9,7 +9,6 @@ import com.fromsukong.everything.domain.findGroceryTask
 import com.fromsukong.everything.domain.isTaskClosed
 import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.domain.spaceDisplayLabel
-import com.fromsukong.everything.ui.components.AppsSheetContent
 import com.fromsukong.everything.ui.components.BlockSheetContent
 import com.fromsukong.everything.ui.components.EventSheetContent
 import com.fromsukong.everything.ui.components.KeyCalendarsSheetContent
@@ -27,22 +26,6 @@ internal fun EverythingOverlays(
     state: MainUiState,
     actions: EverythingAppActions,
 ) {
-    if (state.showAppsSheet) {
-        SheetOverlayFrame(
-            onDismiss = actions.onDismissApps,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            AppsSheetContent(
-                activeDestination = state.activeDestination,
-                pinnedSlot1 = state.pinnedSlot1,
-                pinnedSlot2 = state.pinnedSlot2,
-                onSelectApp = actions.onNavigate,
-                onPinToSlot = actions.onPinToSlot,
-                onOpenSettings = actions.onOpenSettings,
-            )
-        }
-    }
-
     if (state.showSpacesSheet) {
         SheetOverlayFrame(
             onDismiss = actions.onDismissSpaces,

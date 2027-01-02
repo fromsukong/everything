@@ -39,6 +39,7 @@ fun ParaScreen(
     state: MainUiState,
     onOpenSpaces: () -> Unit,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val groups = ParaTypeOrder.mapNotNull { (typeKey, label) ->
@@ -58,6 +59,7 @@ fun ParaScreen(
             selectedSpace = state.effectiveSpace,
             selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
+            onBack = onBack,
         )
 
         if (groups.isEmpty()) {
@@ -103,6 +105,6 @@ fun ParaScreen(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(88.dp))
     }
 }

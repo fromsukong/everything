@@ -49,6 +49,7 @@ fun TasksScreen(
     onCompleteTask: (TaskDto) -> Unit,
     onSelectTask: (TaskDto) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
@@ -79,6 +80,7 @@ fun TasksScreen(
             selectedSpace = effectiveSpace,
             selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
+            onBack = onBack,
         )
 
         if (groups.isEmpty() && githubIssues.isEmpty()) {
@@ -143,7 +145,7 @@ fun TasksScreen(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(88.dp))
     }
 }
 

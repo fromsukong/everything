@@ -3,10 +3,11 @@ package com.fromsukong.everything.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -17,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.EventRemoveScope
@@ -34,7 +36,7 @@ import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.tracking.PhoneSource
 import java.time.LocalDate
 import java.time.LocalTime
-import com.fromsukong.everything.ui.components.BottomNavBar
+import com.fromsukong.everything.ui.components.AddSquareButton
 import com.fromsukong.everything.ui.screens.BodyScreen
 import com.fromsukong.everything.ui.screens.FirstRunScreen
 import com.fromsukong.everything.ui.screens.MoneyScreen
@@ -46,9 +48,6 @@ import com.fromsukong.everything.ui.screens.TodayScreen
 
 data class EverythingAppActions(
     val onNavigate: (AppDestination) -> Unit = {},
-    val onOpenApps: () -> Unit = {},
-    val onDismissApps: () -> Unit = {},
-    val onPinToSlot: (Int, AppDestination) -> Unit = { _, _ -> },
     val onOpenSpaces: () -> Unit = {},
     val onDismissSpaces: () -> Unit = {},
     val onSelectSpace: (SpaceSelection) -> Unit = {},
@@ -159,8 +158,7 @@ fun EverythingApp(
         actions.onClearTransientMessage()
     }
 
-    val anyOverlayOpen = state.showAppsSheet ||
-        state.showSpacesSheet ||
+    val anyOverlayOpen = state.showSpacesSheet ||
         state.showQuickCaptureSheet ||
         state.showKeyCalendarsSheet ||
         state.showMoneyBankPicker ||
@@ -187,7 +185,6 @@ fun EverythingApp(
             state.eventSheet != null -> actions.onDismissEventSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
             state.showSpacesSheet -> actions.onDismissSpaces()
-            state.showAppsSheet -> actions.onDismissApps()
             state.showSettingsScreen -> actions.onCloseSettings()
             !isFirstRun && state.activeDestination != AppDestination.TODAY -> actions.onNavigate(AppDestination.TODAY)
         }
@@ -233,31 +230,30 @@ fun EverythingApp(
                 onDiscardFailedSync = actions.onDiscardFailedSync,
             )
         } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    ActiveDestinationContent(state = state, actions = actions)
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) { data ->
-                        Snackbar(
-                            snackbarData = data,
-                            containerColor = colors.ink,
-                            contentColor = colors.bg,
-                            actionColor = colors.accent,
-                        )
-                    }
+            Box(modifier = Modifier.fillMaxSize()) {
+                ActiveDestinationContent(state = state, actions = actions)
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 84.dp),
+                ) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = colors.ink,
+                        contentColor = colors.bg,
+                        actionColor = colors.accent,
+                    )
                 }
-                BottomNavBar(
-                    activeDestination = state.activeDestination,
-                    pinnedSlot1 = state.pinnedSlot1,
-                    pinnedSlot2 = state.pinnedSlot2,
-                    appsSheetOpen = state.showAppsSheet,
-                    onNavigate = actions.onNavigate,
-                    onOpenCapture = actions.onOpenCapture,
-                    onOpenApps = actions.onOpenApps,
+                AddSquareButton(
+                    onClick = actions.onOpenCapture,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 20.dp, bottom = 20.dp)
+                        .shadow(elevation = 6.dp, shape = RoundedCornerShape(16.dp))
+                        .size(56.dp),
                 )
             }
         }
@@ -270,6 +266,7 @@ private fun ActiveDestinationContent(
     state: MainUiState,
     actions: EverythingAppActions,
 ) {
+    val goHome: () -> Unit = { actions.onNavigate(AppDestination.TODAY) }
     when (state.activeDestination) {
         AppDestination.TODAY -> TodayScreen(
             state = state,
@@ -281,6 +278,7 @@ private fun ActiveDestinationContent(
             onOpenTasks = { actions.onNavigate(AppDestination.TASKS) },
             onOpenBody = { actions.onNavigate(AppDestination.BODY) },
             onOpenMoney = { actions.onNavigate(AppDestination.MONEY) },
+            onNavigate = actions.onNavigate,
             onRequestCalendarPermission = actions.onRequestCalendarPermission,
             onOpenKeyCalendars = actions.onOpenKeyCalendars,
             onOpenSettings = actions.onOpenSettings,
@@ -294,12 +292,14 @@ private fun ActiveDestinationContent(
         AppDestination.TASKS -> TasksScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
+            onBack = goHome,
             onCompleteTask = actions.onCompleteTask,
             onSelectTask = { actions.onSelectTask(it) },
         )
         AppDestination.TIME -> TimeScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
+            onBack = goHome,
             onTimeModeChange = actions.onTimeModeChange,
             onTimeTabChange = actions.onTimeTabChange,
             onTimeDateChange = actions.onTimeDateChange,
@@ -313,6 +313,7 @@ private fun ActiveDestinationContent(
         )
         AppDestination.BODY -> BodyScreen(
             state = state,
+            onBack = goHome,
             onLogWeight = actions.onSubmitWeight,
             onRequestHealthPermissions = actions.onRequestHealthPermissions,
             onOpenHealthSettings = actions.onOpenHealthSettings,
@@ -320,6 +321,7 @@ private fun ActiveDestinationContent(
         AppDestination.MONEY -> MoneyScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
+            onBack = goHome,
             onPrevMonth = actions.onMoneyPrevMonth,
             onNextMonth = actions.onMoneyNextMonth,
             onSelectMonth = actions.onMoneySelectMonth,
@@ -331,6 +333,10 @@ private fun ActiveDestinationContent(
             onChooseApps = actions.onOpenMoneyBankPicker,
             onImportStatement = actions.onImportStatement,
         )
-        AppDestination.PARA -> ParaScreen(state = state, onOpenSpaces = actions.onOpenSpaces)
+        AppDestination.PARA -> ParaScreen(
+            state = state,
+            onOpenSpaces = actions.onOpenSpaces,
+            onBack = goHome,
+        )
     }
 }

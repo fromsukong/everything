@@ -162,9 +162,6 @@ class MainActivity : ComponentActivity() {
                 val actions = remember {
                     EverythingAppActions(
                         onNavigate = viewModel::navigate,
-                        onOpenApps = { viewModel.setAppsSheetVisible(true) },
-                        onDismissApps = { viewModel.setAppsSheetVisible(false) },
-                        onPinToSlot = viewModel::pinToSlot,
                         onOpenSpaces = { viewModel.setSpacesSheetVisible(true) },
                         onDismissSpaces = { viewModel.setSpacesSheetVisible(false) },
                         onSelectSpace = viewModel::selectSpace,

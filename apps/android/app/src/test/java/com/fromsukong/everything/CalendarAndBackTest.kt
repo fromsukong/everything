@@ -8,12 +8,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.UiPreferencesStore
 import com.fromsukong.everything.ui.AppDestination
@@ -22,6 +27,7 @@ import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.MainViewModel
+import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -173,5 +179,119 @@ class CalendarAndBackTest {
         composeRule.runOnIdle { dispatcher.onBackPressed() }
         composeRule.waitForIdle()
         assertTrue(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun homeQuickActionsNavigateAndHeaderBackReturnsToday() {
+        var state by mutableStateOf(MainUiState(config = demoConfig))
+        var captureOpened = 0
+
+        composeRule.setContent {
+            EverythingTheme {
+                EverythingApp(
+                    state = state,
+                    actions = EverythingAppActions(
+                        onNavigate = { dest -> state = state.copy(activeDestination = dest, showSettingsScreen = false) },
+                        onOpenSettings = { state = state.copy(showSettingsScreen = true) },
+                        onCloseSettings = { state = state.copy(showSettingsScreen = false) },
+                        onOpenCapture = { captureOpened++ },
+                    ),
+                )
+            }
+        }
+
+        val destinations = listOf(
+            "Time" to AppDestination.TIME,
+            "Tasks" to AppDestination.TASKS,
+            "Body" to AppDestination.BODY,
+            "Money" to AppDestination.MONEY,
+            "Projects" to AppDestination.PARA,
+        )
+
+        composeRule.waitForIdle()
+        // Floating "+" button works from home
+        composeRule.onNodeWithContentDescription("Quick capture").assertIsDisplayed().performClick()
+        assertEquals(1, captureOpened)
+
+        // Each destination quick action navigates and its header Back returns to Today
+        for ((label, destination) in destinations) {
+            composeRule.onNodeWithText(label).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals(destination, state.activeDestination)
+            composeRule.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertEquals(AppDestination.TODAY, state.activeDestination)
+        }
+
+        // Settings quick action opens Settings and its Back closes it
+        composeRule.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(state.showSettingsScreen)
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertFalse(state.showSettingsScreen)
+        assertEquals(AppDestination.TODAY, state.activeDestination)
+    }
+
+    @Test
+    fun tappingTodayHeadlineOpensLinkedBlockOrEvent() {
+        val now = ZonedDateTime.of(2027, 1, 1, 11, 20, 0, 0, BangkokZone).toInstant()
+        val project = ParaItemDto(id = "proj-a", title = "Project A", type = "project", status = "active")
+        val block = PlanBlockDto(
+            id = "blk-1",
+            title = "Deep writing",
+            paraItemId = "proj-a",
+            startIso = "2027-01-01T10:30:00+07:00",
+            endIso = "2027-01-01T12:00:00+07:00",
+            date = "2027-01-01",
+        )
+        val event = DeviceCalendarEvent(
+            id = 42L,
+            calendarId = 1L,
+            calendarName = "Work",
+            color = 0xFFE0762B.toInt(),
+            title = "Design review",
+            startEpochMs = ZonedDateTime.of(2027, 1, 1, 11, 0, 0, 0, BangkokZone).toInstant().toEpochMilli(),
+            endEpochMs = ZonedDateTime.of(2027, 1, 1, 12, 0, 0, 0, BangkokZone).toInstant().toEpochMilli(),
+        )
+        var openedBlock: PlanBlockDto? = null
+        var openedEvent: DeviceCalendarEvent? = null
+        var state by mutableStateOf(
+            MainUiState(
+                config = demoConfig,
+                paraItems = listOf(project),
+                blocks = listOf(block),
+                selectedSpace = com.fromsukong.everything.domain.SpaceSelection.All,
+                nowInstant = now,
+            ),
+        )
+
+        composeRule.setContent {
+            EverythingTheme {
+                EverythingApp(
+                    state = state,
+                    actions = EverythingAppActions(
+                        onOpenExistingBlock = { openedBlock = it },
+                        onEventClick = { openedEvent = it },
+                    ),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("In Deep writing until 12:00").performClick()
+        assertEquals(block, openedBlock)
+
+        composeRule.runOnIdle {
+            state = state.copy(
+                blocks = emptyList(),
+                calendarPermissionGranted = true,
+                calendarEvents = listOf(event),
+                keyCalendarIds = setOf(1L),
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("In Design review until 12:00").performClick()
+        assertEquals(event, openedEvent)
     }
 }

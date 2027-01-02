@@ -3,10 +3,12 @@ package com.fromsukong.everything.ui.components
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.ParaItemDto
@@ -29,23 +33,47 @@ fun HeaderBar(
     selectedSpace: SpaceSelection? = null,
     selectedProject: ParaItemDto? = null,
     onOpenSpaces: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(top = 14.dp, bottom = 4.dp),
+            .padding(
+                start = if (onBack != null) 8.dp else 20.dp,
+                end = 20.dp,
+                top = if (onBack != null) 6.dp else 14.dp,
+                bottom = 4.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = leadingText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.muted,
-            maxLines = 1,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
+            if (onBack != null) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .semantics { contentDescription = "Back" }
+                        .clickable(role = Role.Button, onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BackArrowGlyph(color = colors.ink)
+                }
+                Spacer(modifier = Modifier.width(2.dp))
+            }
+            Text(
+                text = leadingText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (selectedSpace != null && onOpenSpaces != null) {
             Spacer(modifier = Modifier.width(12.dp))
             SpacesChip(

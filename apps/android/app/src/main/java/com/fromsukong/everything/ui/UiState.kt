@@ -15,6 +15,7 @@ import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.activeProjectIdsOf
 import com.fromsukong.everything.domain.activeProjectsOf
 import com.fromsukong.everything.domain.resolveStoredSpace
+import com.fromsukong.everything.domain.spaceColorArgbFor
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.health.HealthPermissionState
@@ -27,7 +28,6 @@ import com.fromsukong.everything.money.MoneySummaryDto
 import com.fromsukong.everything.tracking.TrackingStatus
 import java.time.Instant
 import java.time.LocalDate
-import kotlin.math.abs
 
 enum class AppDestination(val id: String, val label: String) {
     TODAY("today", "Today"),
@@ -124,15 +124,12 @@ data class MainUiState(
     val calendarSend: CalendarSendState? = null,
     val trackingStatus: TrackingStatus = TrackingStatus(),
     val activeDestination: AppDestination = AppDestination.TODAY,
-    val pinnedSlot1: AppDestination = AppDestination.TASKS,
-    val pinnedSlot2: AppDestination = AppDestination.TIME,
     val selectedSpace: SpaceSelection = SpaceSelection.Personal,
     val timeMode: TimeMode = TimeMode.KEY,
     val timeTab: TimeTab = TimeTab.DAY,
     val timeSelectedDate: LocalDate? = null,
     val blockSheet: BlockSheetState? = null,
     val eventSheet: EventSheetState? = null,
-    val showAppsSheet: Boolean = false,
     val showSpacesSheet: Boolean = false,
     val showQuickCaptureSheet: Boolean = false,
     val quickCaptureInitialText: String = "",
@@ -188,16 +185,4 @@ data class MainUiState(
         get() = timeSelectedDate ?: todayBkk
 }
 
-private val SpaceAccentPalette: List<Color> = listOf(
-    Color(0xFF3B6FE0),
-    Color(0xFFE0762B),
-    Color(0xFF8B5CD6),
-    Color(0xFF2F9E6A),
-    Color(0xFFC4432B),
-    Color(0xFF1F8A9C),
-)
-
-fun spaceColorFor(key: String): Color {
-    val index = abs(key.hashCode()) % SpaceAccentPalette.size
-    return SpaceAccentPalette[index]
-}
+fun spaceColorFor(key: String): Color = Color(spaceColorArgbFor(key))

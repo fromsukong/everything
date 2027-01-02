@@ -162,8 +162,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             calendarLastSentAtMs = calSync.lastSentAtMs,
             calendarSyncError = calSync.lastError,
             selectedSpace = prefs.selectedSpace,
-            pinnedSlot1 = AppDestination.fromId(prefs.pinnedSlot1, AppDestination.TASKS),
-            pinnedSlot2 = AppDestination.fromId(prefs.pinnedSlot2, AppDestination.TIME),
             timeMode = TimeMode.fromId(prefs.timeMode),
         )
     }
@@ -447,7 +445,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun navigate(destination: AppDestination) {
-        _uiState.update { it.copy(activeDestination = destination, showAppsSheet = false, showSettingsScreen = false, nowInstant = Instant.now()) }
+        _uiState.update { it.copy(activeDestination = destination, showSettingsScreen = false, nowInstant = Instant.now()) }
         val s = _uiState.value
         if (destination == AppDestination.TIME && s.calendarPermissionGranted && !s.hasPromptedKeyCalendars && s.keyCalendarIds.isEmpty()) {
             _uiState.update { it.copy(showKeyCalendarsSheet = true) }
@@ -524,7 +522,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             syncNow()
         }
     }
-    fun setAppsSheetVisible(visible: Boolean) { _uiState.update { it.copy(showAppsSheet = visible) } }
     fun setSpacesSheetVisible(visible: Boolean) { _uiState.update { it.copy(showSpacesSheet = visible) } }
     fun setKeyCalendarsSheetVisible(visible: Boolean) { _uiState.update { it.copy(showKeyCalendarsSheet = visible) } }
     fun dismissKeyCalendarsSheet() { uiPrefs.markKeyCalendarsPrompted(); _uiState.update { it.copy(showKeyCalendarsSheet = false, hasPromptedKeyCalendars = true) } }
@@ -662,27 +659,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun openCapture(initialText: String = "", kind: CaptureKind = CaptureKind.TASK, shared: Boolean = false) {
-        _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureShared = shared, quickCaptureError = null, quickCaptureSpaceId = it.effectiveSpace.projectIdOrNull, showAppsSheet = false) }
+        _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureShared = shared, quickCaptureError = null, quickCaptureSpaceId = it.effectiveSpace.projectIdOrNull) }
     }
     fun closeCapture() { _uiState.update { it.copy(showQuickCaptureSheet = false, quickCaptureInitialText = "") } }
     fun setCaptureKind(kind: CaptureKind) { _uiState.update { it.copy(quickCaptureKind = kind) } }
     fun setCaptureSpace(spaceId: String?) { _uiState.update { it.copy(quickCaptureSpaceId = spaceId) } }
     fun selectTask(task: TaskDto?) { _uiState.update { it.copy(selectedTask = task) } }
-    fun openSettings() { _uiState.update { it.copy(showAppsSheet = false, showSettingsScreen = true, connectionTestStatus = null, calendarSend = it.calendarSend as? CalendarSendState.Sending) } }
+    fun openSettings() { _uiState.update { it.copy(showSettingsScreen = true, connectionTestStatus = null, calendarSend = it.calendarSend as? CalendarSendState.Sending) } }
     fun closeSettings() { _uiState.update { it.copy(showSettingsScreen = false, connectionTestStatus = null) } }
     fun clearTransientMessage() { _uiState.update { it.copy(transientMessage = null) } }
-
-    fun pinToSlot(slotIndex: Int, destination: AppDestination) {
-        if (destination == AppDestination.TODAY) return
-        val s = _uiState.value
-        val (n1, n2) = if (slotIndex == 0) {
-            if (destination == s.pinnedSlot2) destination to s.pinnedSlot1 else destination to s.pinnedSlot2
-        } else {
-            if (destination == s.pinnedSlot1) s.pinnedSlot2 to destination else s.pinnedSlot1 to destination
-        }
-        uiPrefs.setPinnedSlots(n1.id, n2.id)
-        _uiState.update { it.copy(pinnedSlot1 = n1, pinnedSlot2 = n2) }
-    }
 
     fun testConnection(rawBaseUrl: String) {
         val cleaned = normalizeBaseUrl(rawBaseUrl)

@@ -58,6 +58,7 @@ fun BodyScreen(
     onRequestHealthPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val health = state.today?.health
@@ -73,7 +74,7 @@ fun BodyScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        HeaderBar(leadingText = "Body")
+        HeaderBar(leadingText = "Body", onBack = onBack)
 
         if (!state.lastHealthError.isNullOrBlank()) {
             Text(
@@ -269,6 +270,6 @@ fun BodyScreen(
                 HairlineDivider()
             }
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(88.dp))
     }
 }

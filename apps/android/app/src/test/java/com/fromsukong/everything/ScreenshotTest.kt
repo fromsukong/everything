@@ -211,6 +211,30 @@ class ScreenshotTest {
     fun todayDark() = capture("today_dark", dark = true, state = baseState())
 
     @Test
+    fun todayColoredProjectLight() = capture(
+        "today_colored_project_light",
+        dark = false,
+        state = baseState().copy(
+            selectedSpace = SpaceSelection.All,
+            blocks = demoBlocks.map {
+                if (it.id == "blk-1") it.copy(paraItemId = "proj-a") else it
+            },
+        ),
+    )
+
+    @Test
+    fun todayColoredProjectDark() = capture(
+        "today_colored_project_dark",
+        dark = true,
+        state = baseState().copy(
+            selectedSpace = SpaceSelection.All,
+            blocks = demoBlocks.map {
+                if (it.id == "blk-1") it.copy(paraItemId = "proj-a") else it
+            },
+        ),
+    )
+
+    @Test
     fun timeKey() = capture(
         "time_key",
         dark = false,
@@ -222,13 +246,6 @@ class ScreenshotTest {
         "time_all",
         dark = false,
         state = baseState().copy(activeDestination = AppDestination.TIME, timeMode = TimeMode.ALL),
-    )
-
-    @Test
-    fun appsSheet() = capture(
-        "apps_sheet",
-        dark = false,
-        state = baseState().copy(showAppsSheet = true),
     )
 
     @Test

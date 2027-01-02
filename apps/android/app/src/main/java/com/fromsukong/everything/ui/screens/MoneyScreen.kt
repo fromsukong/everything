@@ -55,6 +55,7 @@ fun MoneyScreen(
     onChooseApps: () -> Unit,
     onImportStatement: () -> Unit,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val monthKey = state.moneyMonthKey ?: currentMonthKey(state.todayBkk)
@@ -74,6 +75,7 @@ fun MoneyScreen(
             selectedSpace = state.effectiveSpace,
             selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
+            onBack = onBack,
         )
 
         if (!state.moneyError.isNullOrBlank()) {
@@ -274,7 +276,7 @@ fun MoneyScreen(
             text = summaryLine,
             style = MaterialTheme.typography.bodySmall,
             color = colors.muted,
-            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 24.dp),
+            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 88.dp),
         )
     }
 }

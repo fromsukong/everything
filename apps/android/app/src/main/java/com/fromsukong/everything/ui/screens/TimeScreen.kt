@@ -57,6 +57,7 @@ fun TimeScreen(
     onBlockMoveOrResize: (PlanBlockDto, LocalDate, DragTimeRange) -> Unit = { _, _, _ -> },
     onEmptySlotClick: (LocalDate, LocalTime) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
@@ -93,6 +94,7 @@ fun TimeScreen(
             selectedSpace = effectiveSpace,
             selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
+            onBack = onBack,
         )
 
         Row(

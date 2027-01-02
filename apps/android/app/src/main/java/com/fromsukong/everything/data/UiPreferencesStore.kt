@@ -7,8 +7,6 @@ import kotlinx.serialization.encodeToString
 
 data class UiPreferences(
     val selectedSpace: SpaceSelection = SpaceSelection.Personal,
-    val pinnedSlot1: String = DEFAULT_PINNED_SLOT_1,
-    val pinnedSlot2: String = DEFAULT_PINNED_SLOT_2,
     val keyCalendarIds: Set<Long> = emptySet(),
     val calendarSpaceIds: Map<Long, String> = emptyMap(),
     val lastEventCalendarBySpace: Map<String, Long> = emptyMap(),
@@ -16,8 +14,6 @@ data class UiPreferences(
     val timeMode: String = DEFAULT_TIME_MODE,
 ) {
     companion object {
-        const val DEFAULT_PINNED_SLOT_1 = "tasks"
-        const val DEFAULT_PINNED_SLOT_2 = "time"
         const val DEFAULT_TIME_MODE = "key"
     }
 }
@@ -57,10 +53,6 @@ class UiPreferencesStore(context: Context) {
             .orEmpty()
         return UiPreferences(
             selectedSpace = resolvedSpace,
-            pinnedSlot1 = prefs.getString(KEY_PINNED_SLOT_1, UiPreferences.DEFAULT_PINNED_SLOT_1)
-                ?.takeIf { it.isNotBlank() } ?: UiPreferences.DEFAULT_PINNED_SLOT_1,
-            pinnedSlot2 = prefs.getString(KEY_PINNED_SLOT_2, UiPreferences.DEFAULT_PINNED_SLOT_2)
-                ?.takeIf { it.isNotBlank() } ?: UiPreferences.DEFAULT_PINNED_SLOT_2,
             keyCalendarIds = parsedCalendarIds,
             calendarSpaceIds = parsedCalendarSpaces,
             lastEventCalendarBySpace = parsedLastEventCals,
@@ -83,13 +75,6 @@ class UiPreferencesStore(context: Context) {
             .toMap()
         prefs.edit()
             .putString(KEY_CALENDAR_SPACES, EverythingJson.encodeToString(cleaned))
-            .apply()
-    }
-
-    fun setPinnedSlots(slot1: String, slot2: String) {
-        prefs.edit()
-            .putString(KEY_PINNED_SLOT_1, slot1)
-            .putString(KEY_PINNED_SLOT_2, slot2)
             .apply()
     }
 
@@ -134,8 +119,6 @@ class UiPreferencesStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "everything_ui_prefs"
         private const val KEY_SELECTED_SPACE_ID = "selected_space_id"
-        private const val KEY_PINNED_SLOT_1 = "pinned_slot_1"
-        private const val KEY_PINNED_SLOT_2 = "pinned_slot_2"
         private const val KEY_CALENDAR_IDS = "key_calendar_ids"
         private const val KEY_CALENDAR_SPACES = "calendar_space_map"
         private const val KEY_LAST_EVENT_CALENDARS = "last_event_calendar_by_space"
