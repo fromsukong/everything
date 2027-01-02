@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.domain.computeHabitsStats
 import com.fromsukong.everything.habits.HabitDayDto
 import com.fromsukong.everything.habits.HabitDayState
 import com.fromsukong.everything.habits.HabitKind
@@ -42,6 +43,7 @@ import com.fromsukong.everything.habits.habitKindLabel
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.components.FixedHeaderScaffold
+import com.fromsukong.everything.ui.components.HabitsSummaryCard
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 
@@ -56,6 +58,12 @@ fun HabitsScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
+    val habitsStats = computeHabitsStats(
+        habits = state.habits,
+        loaded = state.accountStats.habitsLoaded,
+        error = state.habitsError,
+        isConfigured = state.config.isConfigured,
+    )
     FixedHeaderScaffold(
         modifier = modifier,
         contentTestTag = "scroll_habits",
@@ -68,6 +76,12 @@ fun HabitsScreen(
             )
         },
     ) {
+        HabitsSummaryCard(
+            stats = habitsStats,
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 4.dp),
+        )
 
         Text(
             text = "Habits are tracked from NFC tags, workouts, sleep, and steps. Nothing is ticked by hand.",

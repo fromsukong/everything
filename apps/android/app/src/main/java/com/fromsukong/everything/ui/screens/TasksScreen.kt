@@ -32,6 +32,7 @@ import com.fromsukong.everything.data.issueBadgeLabel
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.TaskSecondLine
 import com.fromsukong.everything.domain.buildTaskSecondLine
+import com.fromsukong.everything.domain.computeTasksStats
 import com.fromsukong.everything.domain.groupTasksForTab
 import com.fromsukong.everything.domain.orderTasks
 import com.fromsukong.everything.domain.partitionTasksForSpace
@@ -42,6 +43,7 @@ import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
+import com.fromsukong.everything.ui.components.TasksSummaryCard
 
 @Composable
 fun TasksScreen(
@@ -56,7 +58,20 @@ fun TasksScreen(
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
     val effectiveSpace = state.effectiveSpace
-    val visibleTasks = state.allTasks.ifEmpty { state.today?.topTasks.orEmpty() }
+    val rawTasksSource = state.allTasks.ifEmpty { state.today?.topTasks.orEmpty() }
+    val stats = state.accountStats
+    val tasksStats = computeTasksStats(
+        today = today,
+        openTasksSource = rawTasksSource,
+        doneTasksSource = stats.doneTasks,
+        optimisticallyCompletedIds = state.optimisticallyCompletedIds,
+        tasksLoaded = stats.tasksLoaded || state.today != null,
+        doneTasksLoaded = stats.doneTasksLoaded,
+        doneTasksError = stats.doneTasksError,
+        isConfigured = state.config.isConfigured,
+        zone = BangkokZone,
+    )
+    val visibleTasks = rawTasksSource
         .filterNot { it.id in state.optimisticallyCompletedIds }
     val partitioned = partitionTasksForSpace(visibleTasks, effectiveSpace, state.paraItems)
     val groups = groupTasksForTab(
@@ -85,6 +100,12 @@ fun TasksScreen(
             )
         },
     ) {
+        TasksSummaryCard(
+            stats = tasksStats,
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 4.dp),
+        )
 
         if (groups.isEmpty() && githubIssues.isEmpty()) {
             val emptyText = when (effectiveSpace) {

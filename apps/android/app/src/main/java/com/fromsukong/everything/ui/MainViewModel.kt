@@ -110,6 +110,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val eventPeople by lazy { EventPeopleController(_uiState, viewModelScope, api) }
     internal val habits by lazy { HabitsController(appContext, _uiState, viewModelScope, dao) }
     internal val goals by lazy { GoalsController(_uiState, viewModelScope, dao) }
+    internal val profile by lazy { ProfileController(_uiState, viewModelScope, dao) }
+    internal val career by lazy { CareerController(_uiState, viewModelScope, dao) }
     private val captureSelection = CaptureSelection(appContext)
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
@@ -149,6 +151,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         owes.loadCached()
         habits.loadCached()
         goals.loadCached()
+        profile.loadCached()
+        career.loadCached()
         viewModelScope.launch {
             val cached = loadCachedMoneyMonth(dao, _uiState.value.effectiveSpace)
             if (cached != null && _uiState.value.moneyMonth == null) {
@@ -326,9 +330,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             NavRoute.Contacts -> owes.refreshContacts()
             NavRoute.Time -> eventPeople.refresh()
+            NavRoute.Tasks -> refreshDoneTasks()
             NavRoute.Habits -> habits.refresh()
             NavRoute.Goals -> goals.refresh()
-            NavRoute.Account -> refreshAccountStats()
+            NavRoute.Body -> refreshActivityForDisplay()
+            NavRoute.Account -> refreshAccountInfo()
             is NavRoute.Settings -> if (top.page == SettingsPage.HEALTH_CONNECT) refreshActivityForDisplay()
             else -> Unit
         }
@@ -518,12 +524,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             NavRoute.Contacts -> owes.refreshContacts()
             NavRoute.Time -> eventPeople.refresh()
+            NavRoute.Tasks -> refreshDoneTasks()
             NavRoute.Habits -> habits.refresh()
             NavRoute.Goals -> {
                 goals.refresh()
                 if (_uiState.value.habits.isEmpty()) habits.refresh()
             }
-            NavRoute.Account -> refreshAccountStats()
+            NavRoute.Body -> refreshActivityForDisplay()
+            NavRoute.Account -> refreshAccountInfo()
             is NavRoute.Settings -> {
                 _uiState.update {
                     it.copy(
@@ -539,12 +547,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshAccountInfo() {
+        if (!_uiState.value.config.isConfigured) return
+        profile.refresh()
+        career.refresh()
+        goals.refresh()
+    }
+
     fun refreshAccountStats() {
         refreshActivityForDisplay()
         if (!_uiState.value.config.isConfigured) return
         refreshDoneTasks()
         habits.refresh()
         goals.refresh()
+        profile.refresh()
+        career.refresh()
         owes.refreshContacts()
         refreshAccountMoneyMonth()
     }

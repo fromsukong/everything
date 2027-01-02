@@ -37,12 +37,14 @@ import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.formatDurationMinutes
 import com.fromsukong.everything.data.formatWeightKg
+import com.fromsukong.everything.domain.computeBodyStats
 import com.fromsukong.everything.domain.formatNapBadge
 import com.fromsukong.everything.domain.parseWeightLocalDay
 import com.fromsukong.everything.domain.sleepPillHeightFraction
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.components.BodySummaryCard
 import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
@@ -64,6 +66,21 @@ fun BodyScreen(
 ) {
     val colors = EverythingThemeTokens.colors
     val health = state.today?.health
+    val stats = state.accountStats
+    val bodyStats = computeBodyStats(
+        today = state.todayBkk,
+        health = health,
+        healthAvailability = state.healthAvailability,
+        healthPermissions = state.healthPermissionState,
+        activityAvailability = stats.activityAvailability,
+        activityStepsAllowed = stats.activityStepsAllowed,
+        activityWorkoutsAllowed = stats.activityWorkoutsAllowed,
+        activitySnapshot = stats.activitySnapshot,
+        activityLoaded = stats.activityLoaded,
+        activityError = stats.activityError,
+        isConfigured = state.config.isConfigured,
+        zone = BangkokZone,
+    )
     val targetSleep = health?.targetSleepMinutes?.takeIf { it > 0 } ?: 480
     val nights = health?.sleepNights.orEmpty().take(14)
     val weights = health?.weightHistory.orEmpty().take(14)
@@ -81,6 +98,12 @@ fun BodyScreen(
             )
         },
     ) {
+        BodySummaryCard(
+            stats = bodyStats,
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 4.dp),
+        )
 
         if (!state.lastHealthError.isNullOrBlank()) {
             Text(

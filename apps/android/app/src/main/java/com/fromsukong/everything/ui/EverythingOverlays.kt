@@ -11,6 +11,8 @@ import com.fromsukong.everything.domain.isTaskClosed
 import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.domain.spaceDisplayLabel
 import com.fromsukong.everything.ui.components.BlockSheetContent
+import com.fromsukong.everything.ui.components.CareerPaySheetContent
+import com.fromsukong.everything.ui.components.CareerRoleSheetContent
 import com.fromsukong.everything.ui.components.EventSheetContent
 import com.fromsukong.everything.ui.components.GoalSheetContent
 import com.fromsukong.everything.ui.components.HabitSheetContent
@@ -275,6 +277,36 @@ internal fun EverythingOverlays(
                 today = state.todayBkk,
                 onSave = actions.onSaveGoal,
                 onDelete = actions.onDeleteGoal,
+            )
+        }
+    }
+
+    state.careerRoleSheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissCareerRoleSheet,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            CareerRoleSheetContent(
+                sheet = sheet,
+                today = state.todayBkk,
+                onSave = actions.onSaveCareerRole,
+                onDelete = actions.onDeleteCareerRole,
+                onAddPay = { actions.onAddCareerPay(sheet.id) },
+                onEditPay = { pay -> actions.onEditCareerPay(sheet.id, pay) },
+            )
+        }
+    }
+
+    state.careerPaySheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissCareerPaySheet,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            CareerPaySheetContent(
+                sheet = sheet,
+                today = state.todayBkk,
+                onSave = actions.onSaveCareerPay,
+                onDelete = actions.onDeleteCareerPay,
             )
         }
     }

@@ -7,149 +7,93 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fromsukong.everything.data.BangkokZone
-import com.fromsukong.everything.data.formatDurationMinutes
-import com.fromsukong.everything.data.formatWeightDeltaKg
-import com.fromsukong.everything.data.formatWeightKg
-import com.fromsukong.everything.domain.ActivityDisplayState
-import com.fromsukong.everything.domain.BodyStats
-import com.fromsukong.everything.domain.GoalsStats
-import com.fromsukong.everything.domain.HabitsStats
-import com.fromsukong.everything.domain.MoneyStats
-import com.fromsukong.everything.domain.ScheduledStats
-import com.fromsukong.everything.domain.TasksStats
+import com.fromsukong.everything.career.CAREER_MASKED_PAY
+import com.fromsukong.everything.career.CareerRoleDto
+import com.fromsukong.everything.career.CareerViewDto
+import com.fromsukong.everything.career.buildSalaryStepPoints
+import com.fromsukong.everything.career.formatCareerDateRange
+import com.fromsukong.everything.career.formatCareerDuration
+import com.fromsukong.everything.career.formatChangePercent
+import com.fromsukong.everything.domain.AccountHistoryEntry
+import com.fromsukong.everything.domain.buildAccountHistory
 import com.fromsukong.everything.domain.calendarsStatusLine
-import com.fromsukong.everything.domain.computeBodyStats
-import com.fromsukong.everything.domain.computeGoalsStats
-import com.fromsukong.everything.domain.computeHabitsStats
-import com.fromsukong.everything.domain.computeMoneyStats
-import com.fromsukong.everything.domain.computeScheduledStats
-import com.fromsukong.everything.domain.computeTasksStats
 import com.fromsukong.everything.domain.healthConnectStatusLine
 import com.fromsukong.everything.domain.notificationsStatusLine
+import com.fromsukong.everything.domain.parseIsoDateOrNull
 import com.fromsukong.everything.domain.serverStatusLine
 import com.fromsukong.everything.domain.shouldShowSyncSettings
 import com.fromsukong.everything.domain.syncStatusLine
 import com.fromsukong.everything.domain.trackingStatusLine
-import com.fromsukong.everything.goals.GoalPace
-import com.fromsukong.everything.goals.formatGoalPaceLabel
-import com.fromsukong.everything.money.currentMonthKey
 import com.fromsukong.everything.money.formatBaht
+import com.fromsukong.everything.profile.ProfileViewDto
+import com.fromsukong.everything.profile.formatProfileSummary
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
-import com.fromsukong.everything.ui.NavRoute
 import com.fromsukong.everything.ui.SettingsPage
 import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
+import com.fromsukong.everything.ui.components.MondayFirstDatePickerDialog
+import com.fromsukong.everything.ui.components.PlusGlyph
+import com.fromsukong.everything.ui.components.SalaryStepChart
 import com.fromsukong.everything.ui.components.SectionHeader
 import com.fromsukong.everything.ui.figureTextStyle
-import com.fromsukong.everything.ui.spaceColorFor
-import java.text.NumberFormat
-import java.util.Locale
-import kotlin.math.abs
-
-private val AccountNumberFormat: NumberFormat = NumberFormat.getIntegerInstance(Locale.US)
+import java.time.LocalDate
 
 @Composable
 fun AccountScreen(
     state: MainUiState,
-    onNavigate: (NavRoute) -> Unit,
+    onSaveBirthDate: (String) -> Unit,
+    onRefreshProfile: () -> Unit,
+    onRefreshCareer: () -> Unit,
+    onAddCareerRole: () -> Unit,
+    onOpenCareerRole: (CareerRoleDto) -> Unit,
     onOpenSettingsPage: (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
-    val stats = state.accountStats
     val isConfigured = state.config.isConfigured
+    var showBirthDatePicker by remember { mutableStateOf(false) }
+    // Pay visibility is strictly transient in-memory UI state and never persisted.
+    var payRevealed by remember { mutableStateOf(false) }
 
-    val scheduled = computeScheduledStats(
-        today = today,
-        blocks = state.blocks,
-        events = state.calendarEvents,
-        calendars = state.deviceCalendars,
-        calendarSpaceMap = state.calendarSpaceIds,
-        paraItems = state.paraItems,
-        calendarPermissionGranted = state.calendarPermissionGranted,
-        zone = BangkokZone,
-    )
-    val tasksSource = state.allTasks.ifEmpty { state.today?.topTasks.orEmpty() }
-    val tasks = computeTasksStats(
-        today = today,
-        openTasksSource = tasksSource,
-        doneTasksSource = stats.doneTasks,
-        optimisticallyCompletedIds = state.optimisticallyCompletedIds,
-        tasksLoaded = stats.tasksLoaded || state.today != null,
-        doneTasksLoaded = stats.doneTasksLoaded,
-        doneTasksError = stats.doneTasksError,
-        isConfigured = isConfigured,
-        zone = BangkokZone,
-    )
-    val habits = computeHabitsStats(
-        habits = state.habits,
-        loaded = stats.habitsLoaded,
-        error = state.habitsError,
-        isConfigured = isConfigured,
-    )
-    val goals = computeGoalsStats(
-        goals = state.goals,
-        loaded = stats.goalsLoaded,
-        error = state.goalsError,
-        isConfigured = isConfigured,
-    )
-    val body = computeBodyStats(
-        today = today,
-        health = state.today?.health,
-        healthAvailability = state.healthAvailability,
-        healthPermissions = state.healthPermissionState,
-        activityAvailability = stats.activityAvailability,
-        activityStepsAllowed = stats.activityStepsAllowed,
-        activityWorkoutsAllowed = stats.activityWorkoutsAllowed,
-        activitySnapshot = stats.activitySnapshot,
-        activityLoaded = stats.activityLoaded,
-        activityError = stats.activityError,
-        isConfigured = isConfigured,
-        zone = BangkokZone,
-    )
-    val expectedMonth = currentMonthKey(today)
-    val currentMoneyMonth = stats.accountMoneyMonth?.takeIf { it.month == expectedMonth }
-        ?: state.moneyMonth?.takeIf { it.month == expectedMonth }
-    val money = computeMoneyStats(
-        today = today,
-        month = currentMoneyMonth,
-        moneyError = stats.accountMoneyError ?: state.moneyError,
-        contacts = state.moneyOwes.contacts,
-        contactsError = state.moneyOwes.error,
-        contactsLoaded = stats.contactsLoaded,
-        isConfigured = isConfigured,
-    )
+    val history = remember(state.goals, state.paraItems) {
+        buildAccountHistory(state.goals, state.paraItems)
+    }
 
     val showSync = shouldShowSyncSettings(
         deadOutboxCount = state.deadOutboxCount,
@@ -163,40 +107,68 @@ fun AccountScreen(
         contentTestTag = "scroll_account",
         header = { HeaderBar(leadingText = "Account") },
     ) {
-
-        SectionHeader(title = "THIS WEEK")
+        // 1. Profile card
+        SectionHeader(title = "PROFILE")
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ScheduledStatCard(
-                stats = scheduled,
-                onClick = { onNavigate(NavRoute.Time) },
-            )
-            TasksStatCard(
-                stats = tasks,
-                onClick = { onNavigate(NavRoute.Tasks) },
-            )
-            HabitsStatCard(
-                stats = habits,
-                onClick = { onNavigate(NavRoute.Habits) },
-            )
-            GoalsStatCard(
-                stats = goals,
-                onClick = { onNavigate(NavRoute.Goals) },
-            )
-            BodyStatCard(
-                stats = body,
-                onClick = { onNavigate(NavRoute.Body) },
-            )
-            MoneyStatCard(
-                stats = money,
-                onClick = { onNavigate(NavRoute.Money) },
+            ProfileCard(
+                profile = state.profile,
+                loading = state.profileLoading,
+                error = state.profileError,
+                isConfigured = isConfigured,
+                today = today,
+                onPickBirthDate = { showBirthDatePicker = true },
+                onRetry = onRefreshProfile,
             )
         }
 
+        // 2. Career card
+        SectionHeader(
+            title = "CAREER",
+            trailing = {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .semantics { contentDescription = "Add role" }
+                        .clickable(role = Role.Button, onClick = onAddCareerRole),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlusGlyph(color = colors.accent, modifier = Modifier.size(16.dp))
+                }
+            },
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+        ) {
+            CareerCard(
+                career = state.career,
+                loading = state.careerLoading,
+                error = state.careerError,
+                isConfigured = isConfigured,
+                payRevealed = payRevealed,
+                onTogglePayRevealed = { payRevealed = !payRevealed },
+                onAddRole = onAddCareerRole,
+                onOpenRole = onOpenCareerRole,
+                onRetry = onRefreshCareer,
+            )
+        }
+
+        // 3. History block (hidden when empty)
+        if (history.isNotEmpty()) {
+            SectionHeader(title = "HISTORY")
+            HairlineDivider()
+            history.forEach { entry ->
+                HistoryRow(entry = entry)
+            }
+        }
+
+        // 4. Existing settings rows, unchanged, at the bottom
         SectionHeader(title = "SETTINGS")
         HairlineDivider()
         SettingsListRow(
@@ -247,407 +219,344 @@ fun AccountScreen(
         }
         Spacer(modifier = Modifier.height(24.dp))
     }
+
+    if (showBirthDatePicker) {
+        val initial = parseIsoDateOrNull(state.profile?.birthDate) ?: today.minusYears(30)
+        MondayFirstDatePickerDialog(
+            initialDate = initial,
+            onDismiss = { showBirthDatePicker = false },
+            onConfirm = { picked ->
+                showBirthDatePicker = false
+                onSaveBirthDate(picked.toString())
+            },
+        )
+    }
 }
 
 @Composable
-private fun StatCard(
-    title: String,
-    trailing: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit,
+private fun AccountCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
     val shape = RoundedCornerShape(12.dp)
+    val base = modifier
+        .fillMaxWidth()
+        .clip(shape)
+        .background(colors.sheet)
+        .border(1.dp, colors.line, shape)
+    val interactive = if (onClick != null) {
+        base.clickable(role = Role.Button, onClick = onClick)
+    } else {
+        base
+    }
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.sheet)
-            .border(1.dp, colors.line, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = interactive.padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.ink,
-                maxLines = 1,
-            )
-            trailing?.invoke()
-        }
         content()
     }
 }
 
 @Composable
-private fun ScheduledStatCard(
-    stats: ScheduledStats,
-    onClick: () -> Unit,
+private fun ProfileCard(
+    profile: ProfileViewDto?,
+    loading: Boolean,
+    error: String?,
+    isConfigured: Boolean,
+    today: LocalDate,
+    onPickBirthDate: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
-    val trailing: (@Composable () -> Unit)? = when (stats) {
-        is ScheduledStats.Ready -> {
-            {
-                Text(
-                    text = "${formatDurationMinutes(stats.totalMinutes.toInt())} · ${formatDurationMinutes(stats.todayMinutes.toInt())} today",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.muted,
-                    maxLines = 1,
-                )
-            }
-        }
-        is ScheduledStats.Unknown -> null
-    }
-    StatCard(title = "Scheduled", trailing = trailing, onClick = onClick) {
-        when (stats) {
-            is ScheduledStats.Unknown -> UnknownReasonText(stats.reason)
-            is ScheduledStats.Ready -> {
-                if (stats.spaces.isEmpty()) {
-                    UnknownReasonText("Nothing scheduled this week")
-                } else {
-                    val maxMins = stats.spaces.maxOf { it.minutes }.coerceAtLeast(1L)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        stats.spaces.forEach { space ->
-                            val barColor = space.colorProjectId?.let(::spaceColorFor) ?: colors.muted
-                            val frac = (space.minutes.toFloat() / maxMins.toFloat()).coerceIn(0.06f, 1f)
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = space.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.ink,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = formatDurationMinutes(space.minutes.toInt()),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.muted,
-                                        maxLines = 1,
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(colors.line),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(frac)
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(barColor),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                if (stats.calendarAccessOff) {
-                    Text(
-                        text = "Calendar access off · blocks only",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.muted,
-                    )
-                }
-            }
-        }
-    }
-}
+    val periods = profile?.periods
 
-@Composable
-private fun TasksStatCard(
-    stats: TasksStats,
-    onClick: () -> Unit,
-) {
-    val colors = EverythingThemeTokens.colors
-    StatCard(title = "Tasks", onClick = onClick) {
-        when (stats) {
-            is TasksStats.Unknown -> UnknownReasonText(stats.reason)
-            is TasksStats.Ready -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    MetricCell(
-                        label = "Done",
-                        value = stats.doneThisWeek?.toString() ?: "—",
-                        hint = stats.doneUnknownReason,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricCell(
-                        label = "Open",
-                        value = stats.open.toString(),
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricCell(
-                        label = "Overdue",
-                        value = stats.overdue.toString(),
-                        valueColor = if (stats.overdue > 0) colors.danger else colors.ink,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HabitsStatCard(
-    stats: HabitsStats,
-    onClick: () -> Unit,
-) {
-    val colors = EverythingThemeTokens.colors
-    StatCard(title = "Habits", onClick = onClick) {
-        when (stats) {
-            is HabitsStats.Unknown -> UnknownReasonText(stats.reason)
-            HabitsStats.Empty -> UnknownReasonText("No habits yet")
-            is HabitsStats.Ready -> {
-                val frac = if (stats.total > 0) (stats.doneToday.toFloat() / stats.total.toFloat()).coerceIn(0f, 1f) else 0f
+    when {
+        periods != null -> {
+            val summary = formatProfileSummary(periods, today)
+            AccountCard(onClick = onPickBirthDate) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = "${stats.doneToday} of ${stats.total} done today",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.ink,
-                    )
-                    if (stats.unknownToday > 0) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "${stats.unknownToday} no data",
+                            text = summary.headline,
+                            style = figureTextStyle(
+                                summary.headline,
+                                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                            ),
+                            color = colors.ink,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = summary.quarterRange,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.muted,
+                            maxLines = 1,
+                        )
+                    }
+                    if (summary.daysLeftLabel.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = summary.daysLeftLabel,
+                            style = figureTextStyle(
+                                summary.daysLeftLabel,
+                                MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            ),
+                            color = colors.accent,
+                            maxLines = 1,
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.line),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(frac)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(colors.accent),
+                if (!error.isNullOrBlank()) {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.warn,
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun GoalsStatCard(
-    stats: GoalsStats,
-    onClick: () -> Unit,
-) {
-    val colors = EverythingThemeTokens.colors
-    val trailing: (@Composable () -> Unit)? = when (stats) {
-        is GoalsStats.Ready -> {
-            {
+        !isConfigured -> AccountCard {
+            Text(
+                text = "Set up server to load profile.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted,
+            )
+        }
+        !error.isNullOrBlank() -> AccountCard(onClick = onRetry) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
-                    text = "${stats.onTrack} of ${stats.activeCount} on track",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.muted,
-                    maxLines = 1,
+                    text = error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.warn,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "Retry",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.accent,
                 )
             }
         }
-        else -> null
-    }
-    StatCard(title = "Goals", trailing = trailing, onClick = onClick) {
-        when (stats) {
-            is GoalsStats.Unknown -> UnknownReasonText(stats.reason)
-            GoalsStats.Empty -> UnknownReasonText("No active goals")
-            is GoalsStats.Ready -> {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    stats.preview.forEach { goal ->
-                        val paceLabel = formatGoalPaceLabel(goal.progress.pace)
-                        val paceColor = when (goal.progress.pace) {
-                            GoalPace.ON_TRACK -> colors.success
-                            GoalPace.BEHIND -> colors.warn
-                            GoalPace.OVER -> colors.danger
-                            else -> colors.muted
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = goal.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (paceLabel.isNotEmpty()) {
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = paceLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = paceColor,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
+        loading && profile == null -> AccountCard {
+            Text(
+                text = "Loading…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted,
+            )
+        }
+        else -> AccountCard(onClick = onPickBirthDate) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Add your birth date",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.ink,
+                )
+                ChevronRightGlyph(color = colors.muted)
             }
         }
     }
 }
 
 @Composable
-private fun BodyStatCard(
-    stats: BodyStats,
-    onClick: () -> Unit,
-) {
-    val sleepValue = stats.sleepLastNightMinutes?.let { formatDurationMinutes(it) }
-    val sleepHint = stats.sleepSevenDayAvgMinutes?.let { "Avg ${formatDurationMinutes(it)}" }
-        ?: stats.sleepUnknownReason
-
-    val weightValue = stats.latestWeightKg?.let { formatWeightKg(it) }
-    val weightHint = stats.weightDelta30dKg?.let { "${formatWeightDeltaKg(it)} (30d)" }
-        ?: stats.weightUnknownReason
-
-    val (stepsValue, stepsHint, workoutsValue, workoutsHint) = when (val act = stats.activity) {
-        is ActivityDisplayState.Unknown -> Quad(null, act.reason, null, act.reason)
-        is ActivityDisplayState.Ready -> Quad(
-            act.stepsToday?.let { AccountNumberFormat.format(it) },
-            act.stepsSevenDayAvg?.let { "Avg ${AccountNumberFormat.format(it)}" } ?: act.stepsUnknownReason,
-            act.workoutsThisWeek?.toString(),
-            act.workoutsUnknownReason ?: "This week",
-        )
-    }
-
-    StatCard(title = "Body", onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            MetricCell(
-                label = "Sleep",
-                value = sleepValue ?: "—",
-                hint = sleepHint,
-                modifier = Modifier.weight(1f),
-            )
-            MetricCell(
-                label = "Weight",
-                value = weightValue ?: "—",
-                hint = weightHint,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        HairlineDivider()
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            MetricCell(
-                label = "Steps",
-                value = stepsValue ?: "—",
-                hint = stepsHint,
-                modifier = Modifier.weight(1f),
-            )
-            MetricCell(
-                label = "Workouts",
-                value = workoutsValue ?: "—",
-                hint = workoutsHint,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
-
-@Composable
-private fun MoneyStatCard(
-    stats: MoneyStats,
-    onClick: () -> Unit,
+private fun CareerCard(
+    career: CareerViewDto?,
+    loading: Boolean,
+    error: String?,
+    isConfigured: Boolean,
+    payRevealed: Boolean,
+    onTogglePayRevealed: () -> Unit,
+    onAddRole: () -> Unit,
+    onOpenRole: (CareerRoleDto) -> Unit,
+    onRetry: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
-    StatCard(title = "Money", onClick = onClick) {
-        when (stats) {
-            is MoneyStats.Unknown -> UnknownReasonText(stats.reason)
-            is MoneyStats.Ready -> {
-                val budgetValue: String
-                val budgetHint: String?
-                val budgetColor: Color
-                if (stats.budgetSatang != null && stats.leftSatang != null) {
-                    val over = stats.leftSatang < 0L
-                    budgetValue = formatBaht(abs(stats.leftSatang))
-                    budgetHint = if (over) "Over budget" else "Left of ${formatBaht(stats.budgetSatang)}"
-                    budgetColor = if (over) colors.danger else colors.ink
-                } else {
-                    budgetValue = "—"
-                    budgetHint = "No budget set"
-                    budgetColor = colors.muted
+
+    when {
+        !isConfigured -> AccountCard {
+            Text(
+                text = "Set up server to load career.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted,
+            )
+        }
+        career == null && loading -> AccountCard {
+            Text(
+                text = "Loading…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted,
+            )
+        }
+        !error.isNullOrBlank() && (career == null || career.roles.isEmpty()) -> AccountCard(onClick = onRetry) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.warn,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "Retry",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.accent,
+                )
+            }
+        }
+        career == null || career.roles.isEmpty() -> AccountCard(onClick = onAddRole) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "No career history yet",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.ink,
+                    )
+                    Text(
+                        text = "Add a role to track progression",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
                 }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "Add role",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.accent,
+                )
+            }
+        }
+        else -> {
+            val currentRole = career.roles.firstOrNull { it.endDate.isNullOrBlank() } ?: career.roles.first()
+            val summary = career.summary
+            val payText = when {
+                !payRevealed -> CAREER_MASKED_PAY
+                summary.currentMonthlySatang != null -> formatBaht(summary.currentMonthlySatang)
+                else -> "—"
+            }
+            val stepPoints = remember(career.roles) { buildSalaryStepPoints(career.roles) }
+
+            AccountCard {
+                // Current role header + total experience
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    MetricCell(
-                        label = "Spent this month",
-                        value = formatBaht(stats.spentSatang),
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricCell(
-                        label = "Budget",
-                        value = budgetValue,
-                        hint = budgetHint,
-                        valueColor = budgetColor,
-                        modifier = Modifier.weight(1f),
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = currentRole.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = currentRole.company,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (summary.totalMonths > 0L) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = formatCareerDuration(summary.totalMonths),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.muted,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                // Monthly pay (masked until eye tapped) + change since first pay
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = payText,
+                            style = figureTextStyle(
+                                payText,
+                                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                            ),
+                            color = colors.ink,
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .semantics {
+                                    contentDescription = if (payRevealed) "Hide pay" else "Show pay"
+                                }
+                                .clickable(role = Role.Button, onClick = onTogglePayRevealed),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            EyeGlyph(revealed = payRevealed, color = colors.muted)
+                        }
+                    }
+                    summary.changePercent?.let { pct ->
+                        Text(
+                            text = "${formatChangePercent(pct)} since first",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (pct > 0L) colors.success else colors.muted,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                // Salary step chart (quiet, dashed gridlines, values hidden until revealed)
+                if (stepPoints.isNotEmpty()) {
+                    SalaryStepChart(
+                        points = stepPoints,
+                        revealed = payRevealed,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
+
+                if (!error.isNullOrBlank()) {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.warn,
+                    )
+                }
+
                 HairlineDivider()
-                if (stats.owesUnknownReason != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Owed", style = MaterialTheme.typography.labelSmall, color = colors.muted)
-                        Text(stats.owesUnknownReason, style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        MetricCell(
-                            label = "Owed to you",
-                            value = formatBaht(stats.owedToMeSatang ?: 0L),
-                            modifier = Modifier.weight(1f),
-                        )
-                        MetricCell(
-                            label = "You owe",
-                            value = formatBaht(stats.iOweSatang ?: 0L),
-                            valueColor = if ((stats.iOweSatang ?: 0L) > 0L) colors.danger else colors.ink,
-                            modifier = Modifier.weight(1f),
+
+                // Role timeline (newest first)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    career.roles.forEachIndexed { index, role ->
+                        RoleTimelineRow(
+                            role = role,
+                            isFirst = index == 0,
+                            isLast = index == career.roles.lastIndex,
+                            onClick = { onOpenRole(role) },
                         )
                     }
                 }
@@ -657,48 +566,156 @@ private fun MoneyStatCard(
 }
 
 @Composable
-private fun MetricCell(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    hint: String? = null,
-    valueColor: Color = EverythingThemeTokens.colors.ink,
+private fun RoleTimelineRow(
+    role: CareerRoleDto,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = value,
-            style = figureTextStyle(value, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)),
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (!hint.isNullOrBlank()) {
+    val dotColor = if (isFirst && role.endDate.isNullOrBlank()) colors.accent else colors.muted
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .width(18.dp)
+                .fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(1.5.dp)
+                    .weight(1f)
+                    .background(if (isFirst) Color.Transparent else colors.line),
+            )
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.5.dp)
+                    .weight(1f)
+                    .background(if (isLast) Color.Transparent else colors.line),
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
-                text = hint,
+                text = role.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = role.company,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Text(
+                text = "${formatCareerDateRange(role.startDate, role.endDate)} · ${formatCareerDuration(role.months)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+        Spacer(modifier = Modifier.width(8.dp))
+        ChevronRightGlyph(color = colors.muted)
     }
 }
 
 @Composable
-private fun UnknownReasonText(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = EverythingThemeTokens.colors.muted,
-    )
+private fun HistoryRow(entry: AccountHistoryEntry) {
+    val colors = EverythingThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = entry.statusLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+                maxLines = 1,
+            )
+        }
+        if (entry.displayDate.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = entry.displayDate,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+                maxLines = 1,
+            )
+        }
+    }
+    HairlineDivider()
+}
+
+@Composable
+private fun EyeGlyph(
+    revealed: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(18.dp)) {
+        val stroke = 1.6.dp.toPx()
+        val w = size.width
+        val h = size.height
+        val eyePath = Path().apply {
+            moveTo(w * 0.08f, h * 0.50f)
+            quadraticTo(w * 0.50f, h * 0.14f, w * 0.92f, h * 0.50f)
+            quadraticTo(w * 0.50f, h * 0.86f, w * 0.08f, h * 0.50f)
+            close()
+        }
+        drawPath(
+            path = eyePath,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawCircle(
+            color = color,
+            radius = h * 0.14f,
+            center = Offset(w * 0.50f, h * 0.50f),
+            style = Stroke(width = stroke),
+        )
+        if (!revealed) {
+            drawLine(
+                color = color,
+                start = Offset(w * 0.18f, h * 0.82f),
+                end = Offset(w * 0.82f, h * 0.18f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
 }
 
 @Composable

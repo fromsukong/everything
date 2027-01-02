@@ -37,11 +37,13 @@ import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildAgendaDays
 import com.fromsukong.everything.domain.buildDaySchedule
+import com.fromsukong.everything.domain.computeScheduledStats
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.TimeTab
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.HeaderScrollDivider
+import com.fromsukong.everything.ui.components.TimeSummaryCard
 import com.fromsukong.everything.widget.defaultNewBlockStart
 import java.time.LocalDate
 import java.time.LocalTime
@@ -74,6 +76,16 @@ fun TimeScreen(
         calendarSpaceMap = state.calendarSpaceIds,
         activeProjectIds = activeProjectIds,
     )
+    val scheduledStats = computeScheduledStats(
+        today = today,
+        blocks = state.blocks,
+        events = state.calendarEvents,
+        calendars = state.deviceCalendars,
+        calendarSpaceMap = state.calendarSpaceIds,
+        paraItems = state.paraItems,
+        calendarPermissionGranted = state.calendarPermissionGranted,
+        zone = BangkokZone,
+    )
 
     val headingDate = if (state.timeTab == TimeTab.DAY) selectedDate else today
     val tabStateHolder = rememberSaveableStateHolder()
@@ -104,6 +116,11 @@ fun TimeScreen(
             addContentDescription = "New block",
         )
         HeaderScrollDivider(isScrolled = isHeaderScrolled)
+
+        TimeSummaryCard(
+            stats = scheduledStats,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        )
 
         Row(
             modifier = Modifier

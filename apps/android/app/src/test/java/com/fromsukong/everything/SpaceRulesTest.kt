@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -218,8 +220,8 @@ class SpaceRulesTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Body").assertIsDisplayed()
-        composeRule.onNodeWithText("7h 45m").assertIsDisplayed()
-        composeRule.onNodeWithText("70.4 kg").assertIsDisplayed()
+        composeRule.onAllNodesWithText("7h 45m").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("70.4 kg").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Project A").assertDoesNotExist()
         composeRule.onNodeWithText("Personal").assertDoesNotExist()
         composeRule.onNodeWithText("Life").assertDoesNotExist()

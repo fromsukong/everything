@@ -32,6 +32,10 @@ import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.EventRemoveScope
 import com.fromsukong.everything.calendar.NewCalendarEventDraft
+import com.fromsukong.everything.career.CareerPayDto
+import com.fromsukong.everything.career.CareerRoleDto
+import com.fromsukong.everything.career.PutCareerPayRequest
+import com.fromsukong.everything.career.PutCareerRoleRequest
 import com.fromsukong.everything.data.PatchTaskOutboxPayload
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.TaskDto
@@ -138,6 +142,19 @@ data class EverythingAppActions(
     val onCompleteGoal: (GoalDto) -> Unit = {},
     val onDropGoal: (GoalDto) -> Unit = {},
     val onReopenGoal: (GoalDto) -> Unit = {},
+    val onSaveBirthDate: (String) -> Unit = {},
+    val onRefreshProfile: () -> Unit = {},
+    val onRefreshCareer: () -> Unit = {},
+    val onAddCareerRole: () -> Unit = {},
+    val onOpenCareerRole: (CareerRoleDto) -> Unit = {},
+    val onDismissCareerRoleSheet: () -> Unit = {},
+    val onSaveCareerRole: (PutCareerRoleRequest) -> Unit = {},
+    val onDeleteCareerRole: () -> Unit = {},
+    val onAddCareerPay: (String) -> Unit = {},
+    val onEditCareerPay: (String, CareerPayDto) -> Unit = { _, _ -> },
+    val onDismissCareerPaySheet: () -> Unit = {},
+    val onSaveCareerPay: (PutCareerPayRequest) -> Unit = {},
+    val onDeleteCareerPay: () -> Unit = {},
     val onRefreshContacts: () -> Unit = {},
     val onTestConnection: (String) -> Unit = {},
     val onSaveServer: (String, String, String) -> String? = { _, _, _ -> null },
@@ -239,6 +256,8 @@ fun EverythingApp(
         state.habitSheet != null ||
         state.nfcLinkSheet != null ||
         state.goalSheet != null ||
+        state.careerPaySheet != null ||
+        state.careerRoleSheet != null ||
         state.blockSheet != null ||
         state.eventSheet != null ||
         state.selectedTask != null
@@ -258,6 +277,8 @@ fun EverythingApp(
             state.nfcLinkSheet != null -> actions.onDismissNfcLink()
             state.habitSheet != null -> actions.onDismissHabitSheet()
             state.goalSheet != null -> actions.onDismissGoalSheet()
+            state.careerPaySheet != null -> actions.onDismissCareerPaySheet()
+            state.careerRoleSheet != null -> actions.onDismissCareerRoleSheet()
             state.blockSheet != null -> actions.onDismissBlockSheet()
             state.eventSheet != null -> actions.onDismissEventSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
@@ -467,7 +488,11 @@ private fun NavRouteContent(
         NavRoute.Account -> RootTabScaffold(activeRoot = NavRoute.Account, actions = actions) { contentMod ->
             AccountScreen(
                 state = state,
-                onNavigate = actions.onNavigate,
+                onSaveBirthDate = actions.onSaveBirthDate,
+                onRefreshProfile = actions.onRefreshProfile,
+                onRefreshCareer = actions.onRefreshCareer,
+                onAddCareerRole = actions.onAddCareerRole,
+                onOpenCareerRole = actions.onOpenCareerRole,
                 onOpenSettingsPage = actions.onOpenSettingsPage,
                 modifier = contentMod,
             )

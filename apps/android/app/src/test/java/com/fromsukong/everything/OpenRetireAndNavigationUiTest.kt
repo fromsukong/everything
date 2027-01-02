@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.career.CareerPayDto
+import com.fromsukong.everything.career.CareerRoleDto
+import com.fromsukong.everything.career.CareerSummaryDto
+import com.fromsukong.everything.career.CareerViewDto
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.HealthSummaryDto
 import com.fromsukong.everything.data.ParaItemDto
@@ -41,6 +45,10 @@ import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthPermissionState
 import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.money.MoneyMonthDto
+import com.fromsukong.everything.profile.DateSpanDto
+import com.fromsukong.everything.profile.LifePeriodsDto
+import com.fromsukong.everything.profile.ProfileViewDto
+import com.fromsukong.everything.profile.QuarterPeriodDto
 import com.fromsukong.everything.tracking.TrackingStatus
 import com.fromsukong.everything.ui.AccountStatsUiState
 import com.fromsukong.everything.ui.AleoFamily
@@ -192,7 +200,10 @@ class OpenRetireAndNavigationUiTest {
             ),
             allTasks = tasks,
             blocks = blocks,
-            paraItems = listOf(ParaItemDto(id = "proj-a", title = "Studio Site", type = "project", status = "active")),
+            paraItems = listOf(
+                ParaItemDto(id = "proj-a", title = "Studio Site", type = "project", status = "active"),
+                ParaItemDto(id = "proj-old", title = "Reading Archive", type = "project", status = "archived", updatedAt = "2026-11-15T00:00:00Z"),
+            ),
             calendarPermissionGranted = true,
             deviceCalendars = calendars,
             calendarEvents = events,
@@ -202,7 +213,49 @@ class OpenRetireAndNavigationUiTest {
             notificationPermissionGranted = true,
             trackingStatus = TrackingStatus(enabled = true),
             habits = habits,
-            goals = goals,
+            goals = goals + listOf(
+                GoalDto(id = "g-done-1", title = "Ship mobile prototype", status = GoalStatus.DONE, targetDate = "2026-12-10"),
+            ),
+            profile = ProfileViewDto(
+                birthDate = "1996-09-15",
+                periods = LifePeriodsDto(
+                    age = 30,
+                    year = DateSpanDto(start = "2026-09-15", end = "2027-09-14"),
+                    current = QuarterPeriodDto(number = 2, start = "2026-12-15", end = "2027-03-14"),
+                ),
+            ),
+            career = CareerViewDto(
+                roles = listOf(
+                    CareerRoleDto(
+                        id = "role-2",
+                        company = "Northwind Studio",
+                        title = "Senior Product Engineer",
+                        startDate = "2024-03-01",
+                        months = 34,
+                        pay = listOf(
+                            CareerPayDto(id = "p3", effectiveDate = "2026-01-01", monthlySatang = 6_800_000L),
+                            CareerPayDto(id = "p2", effectiveDate = "2024-03-01", monthlySatang = 5_200_000L),
+                        ),
+                    ),
+                    CareerRoleDto(
+                        id = "role-1",
+                        company = "Contoso Labs",
+                        title = "Product Engineer",
+                        startDate = "2022-01-01",
+                        endDate = "2024-02-28",
+                        months = 26,
+                        pay = listOf(
+                            CareerPayDto(id = "p1", effectiveDate = "2022-01-01", monthlySatang = 3_500_000L),
+                        ),
+                    ),
+                ),
+                summary = CareerSummaryDto(
+                    currentMonthlySatang = 6_800_000L,
+                    firstMonthlySatang = 3_500_000L,
+                    changePercent = 94L,
+                    totalMonths = 60L,
+                ),
+            ),
             moneyMonth = month,
             moneyMonthKey = "2027-01",
             moneyOwes = MoneyOwesUiState(contacts = listOf(ContactDto(id = "c1", name = "Jordan Lee", balanceSatang = 45_000L))),

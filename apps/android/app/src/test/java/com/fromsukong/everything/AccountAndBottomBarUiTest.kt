@@ -268,7 +268,9 @@ class AccountAndBottomBarUiTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Scheduled").assertIsDisplayed()
+        composeRule.onNodeWithText("Scheduled").assertDoesNotExist()
+        composeRule.onNodeWithText("PROFILE").assertIsDisplayed()
+        composeRule.onNodeWithText("CAREER").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/account_light.png")
     }
 

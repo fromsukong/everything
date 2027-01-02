@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.fromsukong.everything.calendar.CalendarSendState
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.career.CareerViewDto
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.ItemSuggestionDto
 import com.fromsukong.everything.data.ParaItemDto
@@ -28,6 +29,7 @@ import com.fromsukong.everything.money.MoneyHoldingsDto
 import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.MoneySummaryDto
+import com.fromsukong.everything.profile.ProfileViewDto
 import com.fromsukong.everything.tracking.TrackingStatus
 import java.time.Instant
 import java.time.LocalDate
@@ -199,6 +201,15 @@ data class MainUiState(
     val goalsLoading: Boolean = false,
     val goalsError: String? = null,
     val goalSheet: GoalSheetState? = null,
+    val profile: ProfileViewDto? = null,
+    val profileLoading: Boolean = false,
+    val profileError: String? = null,
+    val profileSaving: Boolean = false,
+    val career: CareerViewDto? = null,
+    val careerLoading: Boolean = false,
+    val careerError: String? = null,
+    val careerRoleSheet: CareerRoleSheetState? = null,
+    val careerPaySheet: CareerPaySheetState? = null,
     val selectedTask: TaskDto? = null,
     val isTestingConnection: Boolean = false,
     val connectionTestStatus: String? = null,
