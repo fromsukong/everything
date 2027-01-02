@@ -236,7 +236,23 @@ pub fn evaluate_steps_goal(
     let done = steps.iter().filter(|s| s.done).count() as i64;
     let total = steps.len() as i64;
     let percent = round_pct((done as f64 / total as f64) * 100.0);
+    let step_due_date = |s: &GoalStep| {
+        s.due_date
+            .as_deref()
+            .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+    };
+    let has_overdue_step = steps
+        .iter()
+        .any(|s| !s.done && step_due_date(s).is_some_and(|d| d < today));
+    let all_undone_dated = steps
+        .iter()
+        .filter(|s| !s.done)
+        .all(|s| step_due_date(s).is_some());
     let pace = if done == total {
+        GoalPace::OnTrack
+    } else if target_date.is_some_and(|td| today > td) || has_overdue_step {
+        GoalPace::Behind
+    } else if all_undone_dated {
         GoalPace::OnTrack
     } else if let Some(td) = target_date {
         let frac = elapsed_fraction(start_date, td, today);

@@ -2,7 +2,7 @@ use crate::activity::{ActivityBatch, ActivityBatchResult, ActivityEvent};
 use crate::config::{ClientConfig, ConfigError, load_config, validate_base_url};
 use everything_domain::{
     BodyMetric, CareerPay, CareerRole, CareerView, ExternalTaskUpsert, Goal, HabitProgress,
-    HealthSummary, ParaItem, SleepNight, Task,
+    HealthSummary, ParaItem, ProfileView, SleepNight, Task,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -269,6 +269,16 @@ impl EverythingClient {
         );
         self.delete_value(&path, true)?;
         Ok(())
+    }
+
+    pub fn get_profile(&self) -> Result<ProfileView, ApiError> {
+        let val = self.get_value("/v1/profile", &[], true)?;
+        Ok(serde_json::from_value(val)?)
+    }
+
+    pub fn set_birth_date(&self, birth_date: Option<&str>) -> Result<ProfileView, ApiError> {
+        let val = self.put_value("/v1/profile", &json!({ "birthDate": birth_date }), true)?;
+        Ok(serde_json::from_value(val)?)
     }
 
     fn url(&self, path: &str) -> Result<String, ApiError> {

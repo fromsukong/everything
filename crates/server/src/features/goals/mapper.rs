@@ -1,7 +1,9 @@
 use crate::error::AppError;
+use crate::features::goals::validate_fields::{ParsedGoalStep, StepDueDateInput};
 use everything_domain::{GoalMeasure, GoalStatus, GoalStep};
 use rusqlite::Row;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::fmt;
 
 pub struct RawGoalRow {
@@ -123,4 +125,34 @@ pub fn decode_goal(row: RawGoalRow) -> Result<DecodedGoal, AppError> {
         steps,
         status,
     })
+}
+
+/// Merges incoming steps with previously stored due dates when `dueDate` key is absent.
+pub(crate) fn resolve_steps_json(
+    incoming: &[ParsedGoalStep],
+    stored_steps_json: Option<&str>,
+) -> Result<String, AppError> {
+    let existing_due_dates: HashMap<String, String> = match stored_steps_json {
+        Some(raw) => serde_json::from_str::<Vec<GoalStep>>(raw)
+            .map_err(|_| AppError::Internal("stored goal steps are invalid JSON".into()))?
+            .into_iter()
+            .filter_map(|s| s.due_date.map(|d| (s.id, d)))
+            .collect(),
+        None => HashMap::new(),
+    };
+    let resolved: Vec<GoalStep> = incoming
+        .iter()
+        .map(|s| GoalStep {
+            id: s.id.clone(),
+            title: s.title.clone(),
+            done: s.done,
+            due_date: match &s.due_date {
+                StepDueDateInput::Set(d) => Some(d.clone()),
+                StepDueDateInput::Clear => None,
+                StepDueDateInput::Keep => existing_due_dates.get(&s.id).cloned(),
+            },
+        })
+        .collect();
+    serde_json::to_string(&resolved)
+        .map_err(|_| AppError::Internal("serialize goal steps failed".into()))
 }

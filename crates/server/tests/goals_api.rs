@@ -26,7 +26,7 @@ struct Tokens {
 async fn server() -> Result<(SocketAddr, Tokens), Box<dyn std::error::Error>> {
     let conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 18);
+    assert_eq!(version, 19);
     let (_, full) = issue_token(&conn, "full", &parse_scopes_csv(ALL_SCOPES)?, None, None)?;
     let (_, read_both) = issue_token(
         &conn,
@@ -374,5 +374,149 @@ async fn goals_crud_status_idempotency_and_live_progress() -> TestResult {
         .cloned()
         .ok_or("missing goals")?;
     assert!(goals.iter().all(|g| g["id"] != "g-w"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn goal_step_due_dates_preserve_on_omit_clear_on_null_and_drive_pace() -> TestResult {
+    let (addr, t) = server().await?;
+    let today = today_bkk()?;
+    let start = today.checked_sub_days(Days::new(10)).ok_or("start")?;
+    let yesterday = today.checked_sub_days(Days::new(1)).ok_or("yesterday")?;
+    let next_week = today.checked_add_days(Days::new(7)).ok_or("next_week")?;
+
+    // Invalid step dueDate returns 400 without echoing title or invalid date.
+    let (st, body) = call(
+        addr,
+        "PUT",
+        "/v1/goals/g-bad-step",
+        &t.full,
+        Some(json!({
+            "title": "SECRET_STEP_GOAL",
+            "measure": { "kind": "none" },
+            "steps": [{ "id": "s1", "title": "SECRET_STEP_TITLE", "done": false, "dueDate": "2027-02-30" }]
+        })),
+    )
+    .await?;
+    assert_eq!(st, 400);
+    assert!(!body.contains("SECRET_STEP_GOAL"));
+    assert!(!body.contains("SECRET_STEP_TITLE"));
+    assert!(!body.contains("2027-02-30"));
+
+    // Empty string is invalid, not a clear.
+    let (st, _) = call(
+        addr,
+        "PUT",
+        "/v1/goals/g-bad-step",
+        &t.full,
+        Some(json!({
+            "title": "G",
+            "measure": { "kind": "none" },
+            "steps": [{ "id": "s1", "title": "Step", "done": false, "dueDate": "" }]
+        })),
+    )
+    .await?;
+    assert_eq!(st, 400);
+
+    // Create with due dates on both undone steps (future & today) -> on_track even past linear midpoint.
+    let (st, body) = call(
+        addr,
+        "PUT",
+        "/v1/goals/g-steps",
+        &t.full,
+        Some(json!({
+            "title": "Ship release",
+            "startDate": start.to_string(),
+            "targetDate": next_week.to_string(),
+            "measure": { "kind": "none" },
+            "steps": [
+                { "id": "s1", "title": "Spec", "done": false, "dueDate": today.to_string() },
+                { "id": "s2", "title": "Launch", "done": false, "dueDate": next_week.to_string() }
+            ]
+        })),
+    )
+    .await?;
+    assert_eq!(st, 201);
+    let created: Value = serde_json::from_str(&body)?;
+    assert_eq!(created["goal"]["steps"][0]["dueDate"], today.to_string());
+    assert_eq!(
+        created["goal"]["steps"][1]["dueDate"],
+        next_week.to_string()
+    );
+    assert_eq!(created["goal"]["progress"]["pace"], "on_track");
+
+    // Older client omits `dueDate` key on s1 and s2 -> stored dates preserved!
+    // Explicit null on s3 (or new step without key) -> omitted in response.
+    let (st, body) = call(
+        addr,
+        "PUT",
+        "/v1/goals/g-steps",
+        &t.full,
+        Some(json!({
+            "title": "Ship release",
+            "startDate": start.to_string(),
+            "targetDate": next_week.to_string(),
+            "measure": { "kind": "none" },
+            "steps": [
+                { "id": "s1", "title": "Spec updated", "done": false },
+                { "id": "s2", "title": "Launch", "done": false }
+            ]
+        })),
+    )
+    .await?;
+    assert_eq!(st, 200);
+    let kept: Value = serde_json::from_str(&body)?;
+    assert_eq!(kept["goal"]["steps"][0]["dueDate"], today.to_string());
+    assert_eq!(kept["goal"]["steps"][1]["dueDate"], next_week.to_string());
+
+    // Set s1 overdue -> behind.
+    let (st, body) = call(
+        addr,
+        "PUT",
+        "/v1/goals/g-steps",
+        &t.full,
+        Some(json!({
+            "title": "Ship release",
+            "startDate": start.to_string(),
+            "targetDate": next_week.to_string(),
+            "measure": { "kind": "none" },
+            "steps": [
+                { "id": "s1", "title": "Spec updated", "done": false, "dueDate": yesterday.to_string() },
+                { "id": "s2", "title": "Launch", "done": false }
+            ]
+        })),
+    )
+    .await?;
+    assert_eq!(st, 200);
+    let overdue: Value = serde_json::from_str(&body)?;
+    assert_eq!(overdue["goal"]["progress"]["pace"], "behind");
+
+    // Explicit null clears dueDate (and key is omitted in JSON output).
+    let (st, body) = call(
+        addr,
+        "PUT",
+        "/v1/goals/g-steps",
+        &t.full,
+        Some(json!({
+            "title": "Ship release",
+            "startDate": start.to_string(),
+            "targetDate": next_week.to_string(),
+            "measure": { "kind": "none" },
+            "steps": [
+                { "id": "s1", "title": "Spec updated", "done": false, "dueDate": null },
+                { "id": "s2", "title": "Launch", "done": false }
+            ]
+        })),
+    )
+    .await?;
+    assert_eq!(st, 200);
+    let cleared: Value = serde_json::from_str(&body)?;
+    assert!(cleared["goal"]["steps"][0].get("dueDate").is_none());
+    assert_eq!(
+        cleared["goal"]["steps"][1]["dueDate"],
+        next_week.to_string()
+    );
+    // s1 now undated, 0/2 done past start -> linear fallback => behind.
+    assert_eq!(cleared["goal"]["progress"]["pace"], "behind");
     Ok(())
 }

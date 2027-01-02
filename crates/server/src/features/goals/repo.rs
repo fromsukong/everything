@@ -1,6 +1,6 @@
 use crate::error::AppError;
-use crate::features::goals::mapper::map_goal;
 pub use crate::features::goals::mapper::{DecodedGoal, RawGoalRow, decode_goal};
+use crate::features::goals::mapper::{map_goal, resolve_steps_json};
 use crate::features::goals::validate::ValidatedGoalInput;
 use everything_domain::GoalStatus;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -47,15 +47,16 @@ pub fn upsert_goal(
     now_iso: &str,
 ) -> Result<(RawGoalRow, bool), AppError> {
     let tx = conn.transaction()?;
-    let existing: Option<Option<String>> = tx
+    let existing: Option<(Option<String>, String)> = tx
         .query_row(
-            "SELECT deleted_at FROM goals WHERE id = ?1",
+            "SELECT deleted_at, steps FROM goals WHERE id = ?1",
             params![input.id],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
     let created = match existing {
-        Some(None) => {
+        Some((None, stored_steps)) => {
+            let steps_json = resolve_steps_json(&input.steps, Some(&stored_steps))?;
             tx.execute(
                 "UPDATE goals SET title = ?1, note = ?2, area_id = ?3, start_date = ?4,
                     target_date = ?5, measure_kind = ?6, measure_params = ?7, steps = ?8,
@@ -69,14 +70,15 @@ pub fn upsert_goal(
                     input.target_date,
                     input.measure.kind_str(),
                     input.measure_params_json,
-                    input.steps_json,
+                    steps_json,
                     now_iso,
                     input.id,
                 ],
             )?;
             false
         }
-        Some(Some(_)) => {
+        Some((Some(_), _)) => {
+            let steps_json = resolve_steps_json(&input.steps, None)?;
             tx.execute(
                 "UPDATE goals SET title = ?1, note = ?2, area_id = ?3, start_date = ?4,
                     target_date = ?5, measure_kind = ?6, measure_params = ?7, steps = ?8,
@@ -90,7 +92,7 @@ pub fn upsert_goal(
                     input.target_date,
                     input.measure.kind_str(),
                     input.measure_params_json,
-                    input.steps_json,
+                    steps_json,
                     now_iso,
                     input.id,
                 ],
@@ -98,6 +100,7 @@ pub fn upsert_goal(
             true
         }
         None => {
+            let steps_json = resolve_steps_json(&input.steps, None)?;
             tx.execute(
                 "INSERT INTO goals (
                     id, title, note, area_id, start_date, target_date,
@@ -112,7 +115,7 @@ pub fn upsert_goal(
                     input.target_date,
                     input.measure.kind_str(),
                     input.measure_params_json,
-                    input.steps_json,
+                    steps_json,
                     now_iso,
                 ],
             )?;

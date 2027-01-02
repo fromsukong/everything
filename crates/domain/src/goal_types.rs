@@ -71,6 +71,8 @@ pub struct GoalStep {
     pub id: String,
     pub title: String,
     pub done: bool,
+    #[serde(rename = "dueDate", default, skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
 }
 
 impl fmt::Debug for GoalStep {
@@ -78,6 +80,7 @@ impl fmt::Debug for GoalStep {
         f.debug_struct("GoalStep")
             .field("id", &self.id)
             .field("done", &self.done)
+            .field("due_date", &self.due_date)
             .finish_non_exhaustive()
     }
 }

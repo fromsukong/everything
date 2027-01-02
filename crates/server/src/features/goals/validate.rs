@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::features::goals::validate_fields::{parse_measure, parse_steps};
+use crate::features::goals::validate_fields::{ParsedGoalStep, parse_measure, parse_steps};
 use chrono::NaiveDate;
 use everything_domain::GoalMeasure;
 use serde_json::Value;
@@ -18,7 +18,7 @@ pub struct ValidatedGoalInput {
     pub target_date: Option<String>,
     pub measure: GoalMeasure,
     pub measure_params_json: String,
-    pub steps_json: String,
+    pub(crate) steps: Vec<ParsedGoalStep>,
 }
 
 impl fmt::Debug for ValidatedGoalInput {
@@ -46,7 +46,7 @@ pub fn validate_id(raw: &str) -> Result<String, AppError> {
     Ok(s.to_string())
 }
 
-fn validate_iso_date(raw: &str, msg: &'static str) -> Result<String, AppError> {
+pub(crate) fn validate_iso_date(raw: &str, msg: &'static str) -> Result<String, AppError> {
     let s = raw.trim();
     if s.len() != 10 {
         return Err(bad(msg));
@@ -118,8 +118,6 @@ pub fn parse_put_body(
             .ok_or_else(|| bad("measure is required"))?,
     )?;
     let steps = parse_steps(obj.get("steps"))?;
-    let steps_json = serde_json::to_string(&steps)
-        .map_err(|_| AppError::Internal("serialize goal steps failed".into()))?;
     Ok(ValidatedGoalInput {
         id,
         title: title.to_string(),
@@ -129,6 +127,6 @@ pub fn parse_put_body(
         target_date,
         measure,
         measure_params_json,
-        steps_json,
+        steps,
     })
 }

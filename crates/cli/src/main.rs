@@ -3,6 +3,7 @@ mod career;
 mod commands;
 mod goals;
 mod issues;
+mod profile;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use std::process::ExitCode;
@@ -167,6 +168,11 @@ enum Commands {
     Career {
         #[command(subcommand)]
         action: career::CareerCommands,
+    },
+    /// View or update profile and personal year quarters.
+    Profile {
+        #[command(subcommand)]
+        action: profile::ProfileCommands,
     },
 }
 
@@ -362,5 +368,6 @@ fn main() -> ExitCode {
         Commands::Goals { action } => goals::cmd_goals(json, action),
         Commands::Habits { action } => goals::cmd_habits(json, action),
         Commands::Career { action } => career::cmd_career(json, action),
+        Commands::Profile { action } => profile::cmd_profile(json, action),
     }
 }

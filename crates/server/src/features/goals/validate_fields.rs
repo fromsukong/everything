@@ -1,8 +1,21 @@
 use crate::error::AppError;
-use crate::features::goals::validate::validate_id;
-use everything_domain::{GoalMeasure, GoalStep};
+use crate::features::goals::validate::{validate_id, validate_iso_date};
+use everything_domain::GoalMeasure;
 use serde_json::{Value, json};
 use std::collections::HashSet;
+
+pub(crate) enum StepDueDateInput {
+    Keep,
+    Clear,
+    Set(String),
+}
+
+pub(crate) struct ParsedGoalStep {
+    pub id: String,
+    pub title: String,
+    pub done: bool,
+    pub due_date: StepDueDateInput,
+}
 
 const MAX_SPACE_CHARS: usize = 200;
 const MAX_STEPS: usize = 50;
@@ -103,7 +116,7 @@ pub(crate) fn parse_measure(raw: &Value) -> Result<(GoalMeasure, String), AppErr
     }
 }
 
-pub(crate) fn parse_steps(raw: Option<&Value>) -> Result<Vec<GoalStep>, AppError> {
+pub(crate) fn parse_steps(raw: Option<&Value>) -> Result<Vec<ParsedGoalStep>, AppError> {
     let Some(val) = raw else {
         return Ok(Vec::new());
     };
@@ -140,10 +153,19 @@ pub(crate) fn parse_steps(raw: Option<&Value>) -> Result<Vec<GoalStep>, AppError
             return Err(bad("step title must be 1..=200 characters"));
         }
         let done = obj.get("done").and_then(Value::as_bool).unwrap_or(false);
-        out.push(GoalStep {
+        let due_date = match obj.get("dueDate") {
+            None => StepDueDateInput::Keep,
+            Some(Value::Null) => StepDueDateInput::Clear,
+            Some(Value::String(s)) => {
+                StepDueDateInput::Set(validate_iso_date(s, "step dueDate must be YYYY-MM-DD")?)
+            }
+            Some(_) => return Err(bad("step dueDate must be YYYY-MM-DD or null")),
+        };
+        out.push(ParsedGoalStep {
             id,
             title: title.to_string(),
             done,
+            due_date,
         });
     }
     Ok(out)

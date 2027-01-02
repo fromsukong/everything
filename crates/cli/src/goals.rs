@@ -1,4 +1,5 @@
 use crate::commands::{connect, emit_error, print_json};
+use chrono::NaiveDate;
 use clap::{Args, Subcommand, ValueEnum};
 use everything_domain::{Goal, GoalMeasure, GoalMetricValue, GoalPace, HabitProgress};
 use serde_json::{Map, Value, json};
@@ -45,7 +46,7 @@ pub(crate) struct AddGoalArgs {
     /// Linked habit ID.
     #[arg(long, conflicts_with_all = ["weight_kg", "save_baht", "spend_limit_baht"])]
     habit: Option<String>,
-    /// Milestone step title (repeatable).
+    /// Milestone step title, optionally with `@YYYY-MM-DD` due date (repeatable).
     #[arg(long = "step")]
     steps: Vec<String>,
     /// Optional explicit goal ID (defaults to a new UUID).
@@ -182,6 +183,26 @@ fn print_goal(g: &Goal) {
         fmt_pace(g.progress.pace),
         g.id
     );
+    for s in &g.steps {
+        let mark = if s.done { "x" } else { " " };
+        let due = s
+            .due_date
+            .as_deref()
+            .map(|d| format!(" (due {d})"))
+            .unwrap_or_default();
+        println!("  [{mark}] {}{due}", s.title);
+    }
+}
+
+fn parse_step_arg(raw: &str) -> (String, Option<String>) {
+    if let Some((title, suffix)) = raw.rsplit_once('@')
+        && !title.trim().is_empty()
+        && suffix.len() == 10
+        && NaiveDate::parse_from_str(suffix, "%Y-%m-%d").is_ok()
+    {
+        return (title.trim().to_string(), Some(suffix.to_string()));
+    }
+    (raw.to_string(), None)
 }
 
 fn print_habit(h: &HabitProgress) {
@@ -241,7 +262,15 @@ pub(crate) fn cmd_goals(json_mode: bool, action: GoalsCommands) -> ExitCode {
             let steps: Vec<Value> = args
                 .steps
                 .into_iter()
-                .map(|title| json!({ "id": Uuid::new_v4().to_string(), "title": title, "done": false }))
+                .map(|raw| {
+                    let (title, due_date) = parse_step_arg(&raw);
+                    let mut step =
+                        json!({ "id": Uuid::new_v4().to_string(), "title": title, "done": false });
+                    if let Some(due) = due_date {
+                        step["dueDate"] = json!(due);
+                    }
+                    step
+                })
                 .collect();
             let mut body = Map::new();
             body.insert("title".to_string(), json!(args.title));
@@ -335,5 +364,42 @@ pub(crate) fn cmd_habits(json_mode: bool, action: HabitsCommands) -> ExitCode {
                 Err(err) => emit_error(json_mode, err),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_step_arg;
+
+    #[test]
+    fn parses_step_due_date_after_last_at_only_when_valid_date() {
+        assert_eq!(
+            parse_step_arg("Ship v1@2027-05-15"),
+            ("Ship v1".to_string(), Some("2027-05-15".to_string()))
+        );
+        assert_eq!(
+            parse_step_arg("Draft@v2@2027-05-15"),
+            ("Draft@v2".to_string(), Some("2027-05-15".to_string()))
+        );
+        assert_eq!(
+            parse_step_arg("Email alice@example.com"),
+            ("Email alice@example.com".to_string(), None)
+        );
+        assert_eq!(
+            parse_step_arg("Meet@2027-02-30"),
+            ("Meet@2027-02-30".to_string(), None)
+        );
+        assert_eq!(
+            parse_step_arg("Meet@2027-5-1"),
+            ("Meet@2027-5-1".to_string(), None)
+        );
+        assert_eq!(
+            parse_step_arg("@2027-05-15"),
+            ("@2027-05-15".to_string(), None)
+        );
+        assert_eq!(
+            parse_step_arg("Plain step"),
+            ("Plain step".to_string(), None)
+        );
     }
 }

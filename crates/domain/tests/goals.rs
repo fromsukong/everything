@@ -323,11 +323,13 @@ fn spend_habit_and_steps_goals() {
             id: "s1".into(),
             title: "One".into(),
             done: true,
+            due_date: None,
         },
         GoalStep {
             id: "s2".into(),
             title: "Two".into(),
             done: false,
+            due_date: None,
         },
     ];
     let sp = evaluate_steps_goal(
@@ -338,6 +340,103 @@ fn spend_habit_and_steps_goals() {
     );
     assert_eq!(sp.percent, Some(50));
     assert_eq!(sp.pace, GoalPace::OnTrack);
+}
+
+fn step(id: &str, done: bool, due_date: Option<&str>) -> GoalStep {
+    GoalStep {
+        id: id.into(),
+        title: format!("Step {id}"),
+        done,
+        due_date: due_date.map(str::to_string),
+    }
+}
+
+#[test]
+fn goal_step_due_date_serde_omits_none_and_accepts_legacy_json() {
+    let without = step("s1", false, None);
+    let encoded = serde_json::to_value(&without).unwrap_or_default();
+    assert!(encoded.get("dueDate").is_none());
+
+    let with = step("s2", false, Some("2027-05-01"));
+    let encoded_with = serde_json::to_value(&with).unwrap_or_default();
+    assert_eq!(encoded_with["dueDate"], "2027-05-01");
+
+    let legacy: Result<GoalStep, _> =
+        serde_json::from_str(r#"{"id":"s3","title":"Old","done":true}"#);
+    assert_eq!(legacy.ok().and_then(|s| s.due_date), None);
+}
+
+#[test]
+fn steps_goal_pace_precedence_and_due_date_rules() {
+    let start = d("2027-01-01");
+    let today = d("2027-01-20");
+
+    // 1. All done -> on_track even when target date passed and old due dates are in the past.
+    let all_done = vec![step("s1", true, Some("2027-01-05"))];
+    assert_eq!(
+        evaluate_steps_goal(&all_done, start, Some(d("2027-01-10")), today).pace,
+        GoalPace::OnTrack
+    );
+
+    // 2. Target date passed -> behind even when all undone steps have future due dates.
+    let future_dated = vec![step("s1", false, Some("2027-01-25"))];
+    assert_eq!(
+        evaluate_steps_goal(&future_dated, start, Some(d("2027-01-19")), today).pace,
+        GoalPace::Behind
+    );
+
+    // Target date == today has NOT passed yet; all undone steps dated today -> on_track.
+    let due_today = vec![step("s1", false, Some("2027-01-20"))];
+    assert_eq!(
+        evaluate_steps_goal(&due_today, start, Some(today), today).pace,
+        GoalPace::OnTrack
+    );
+
+    // 3. Any undone step with dueDate < today -> behind (even if a done step is old or another is future).
+    let one_overdue = vec![
+        step("s1", true, Some("2027-01-02")),
+        step("s2", false, Some("2027-01-19")),
+        step("s3", false, Some("2027-02-01")),
+    ];
+    assert_eq!(
+        evaluate_steps_goal(&one_overdue, start, Some(d("2027-03-01")), today).pace,
+        GoalPace::Behind
+    );
+
+    // Completed step with past dueDate is NOT overdue.
+    let done_past = vec![
+        step("s1", true, Some("2027-01-02")),
+        step("s2", false, Some("2027-01-20")),
+    ];
+    assert_eq!(
+        evaluate_steps_goal(&done_past, start, Some(d("2027-01-25")), today).pace,
+        GoalPace::OnTrack
+    );
+
+    // 4. Every undone step has a dueDate >= today -> on_track even if linear pace would be behind.
+    let all_undone_dated = vec![
+        step("s1", false, Some("2027-01-20")),
+        step("s2", false, Some("2027-01-25")),
+    ];
+    assert_eq!(
+        evaluate_steps_goal(&all_undone_dated, start, Some(d("2027-01-26")), today).pace,
+        GoalPace::OnTrack
+    );
+
+    // 5. Fallback to linear rule when an undone step lacks a dueDate.
+    let mixed_undated = vec![
+        step("s1", false, Some("2027-01-25")),
+        step("s2", false, None),
+    ];
+    assert_eq!(
+        evaluate_steps_goal(&mixed_undated, start, Some(d("2027-01-26")), today).pace,
+        GoalPace::Behind
+    );
+    // Without targetDate, fallback linear branch is on_track.
+    assert_eq!(
+        evaluate_steps_goal(&mixed_undated, start, None, today).pace,
+        GoalPace::OnTrack
+    );
 }
 
 #[test]

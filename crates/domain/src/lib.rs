@@ -10,6 +10,7 @@ pub mod holdings;
 pub mod kplus;
 pub mod kplus_details;
 mod kplus_header;
+pub mod life_periods;
 pub mod models;
 pub mod money;
 pub mod money_ledger;
@@ -64,6 +65,9 @@ pub use kplus::{
 pub use kplus_details::{
     TransactionKind, account_tail, alert_account_tail, classify_kind, extract_counterparty,
     is_own_account,
+};
+pub use life_periods::{
+    DateSpan, LifePeriods, ProfileView, QuarterPeriod, UpcomingQuarter, compute_life_periods,
 };
 pub use models::{
     CalendarEvent, CalendarLayer, CalendarSource, CalendarView, ExternalTaskUpsert, ParaItem,

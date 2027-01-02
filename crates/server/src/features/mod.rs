@@ -8,6 +8,7 @@ pub mod health;
 pub mod mcp;
 pub mod money;
 pub mod para;
+pub mod profile;
 pub mod tasks;
 pub mod timeline;
 pub mod today;

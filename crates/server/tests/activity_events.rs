@@ -75,7 +75,7 @@ fn v11_migration_from_v10_creates_table_and_indexes() -> Result<(), Box<dyn std:
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 18);
+    assert_eq!(ver, 19);
 
     let budget_count: i64 =
         conn.query_row("SELECT COUNT(*) FROM money_budgets", [], |r| r.get(0))?;
