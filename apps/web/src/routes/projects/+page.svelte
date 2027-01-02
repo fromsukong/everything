@@ -41,7 +41,9 @@
     newDraft,
     paraReadError,
     paraWriteError,
+    periodEditRequest,
   } from '$lib/para';
+  import type { ProfileView } from '$lib/periods';
   import { filterTasksForSpace, isTaskOpen } from '$lib/spaces';
   import { type Failure, createTaskActions } from '$lib/tasks/actions';
   import { taskSections } from '$lib/tasks/rules';
@@ -87,6 +89,7 @@
   let store: TaskStore | null = null;
   let tasks = $state.raw<Task[]>([]);
   let paraItems = $state.raw<ParaItem[]>([]);
+  let profile = $state.raw<ProfileView | null>(null);
   let suggestions = $state.raw<{ title: string }[]>([]);
   let connectionState = $state<ConnectionState>('unconfigured');
   let paraLoaded = $state(false);
@@ -101,6 +104,8 @@
   let form = $state.raw<FormState | null>(null);
   let saving = $state(false);
   let saveError = $state<string | null>(null);
+  let periodSaving = $state(false);
+  let periodError = $state<string | null>(null);
   let busy = $state(false);
   let settingsOpen = $state(false);
   let failures = $state.raw<Failure[]>([]);
@@ -121,6 +126,7 @@
   });
 
   const selected = $derived(paraItems.find((item) => item.id === selectedId) ?? null);
+  const periods = $derived(profile?.periods ?? null);
   const itemLoad = $derived(taskLoad?.id === selectedId ? taskLoad : null);
   const itemTasks = $derived(
     selectedId && !itemLoad?.forbidden
@@ -160,17 +166,24 @@
     paraRequest += 1;
     const request = paraRequest;
     if (connectionState !== 'live') connectionState = 'syncing';
-    try {
-      const items = await client.listPara();
-      if (request !== paraRequest || api !== client) return;
+    const [paraRes, profileRes] = await Promise.allSettled([
+      client.listPara(),
+      client.getProfile(),
+    ]);
+    if (request !== paraRequest || api !== client) return;
+    if (profileRes.status === 'fulfilled') profile = profileRes.value;
+    else if (profileRes.reason instanceof ApiError && profileRes.reason.isAuthError) profile = null;
+
+    if (paraRes.status === 'fulfilled') {
+      const items = paraRes.value;
       paraItems = items;
       paraLoaded = true;
       paraProblem = null;
       connectionState = 'live';
       rememberPara(items);
       if (selectedId && !items.some((item) => item.id === selectedId)) selectedId = null;
-    } catch (error) {
-      if (request !== paraRequest || api !== client) return;
+    } else {
+      const error = paraRes.reason;
       connectionState = error instanceof ApiError && error.isNetwork ? 'offline' : 'error';
       paraProblem = paraReadError(error);
       // A token that may not read them must not keep showing an old copy.
@@ -277,6 +290,7 @@
     if (id === selectedId) return;
     selectedId = id;
     selectedTaskId = null;
+    periodError = null;
     view = 'open';
     void loadItem();
   }
@@ -318,6 +332,30 @@
       if (api === client) saveError = paraWriteError(error);
     } finally {
       saving = false;
+    }
+  }
+
+  async function savePeriod(
+    item: ParaItem,
+    next: { startDate: string; targetDate: string },
+  ): Promise<boolean> {
+    const client = api;
+    if (!client) return false;
+    periodSaving = true;
+    periodError = null;
+    try {
+      const latest = paraItems.find((other) => other.id === item.id) ?? item;
+      const saved = await client.upsertPara(periodEditRequest(latest, next));
+      if (api !== client) return false;
+      paraItems = paraItems.map((other) => (other.id === saved.id ? saved : other));
+      rememberPara(paraItems);
+      await loadPara();
+      return true;
+    } catch (error) {
+      if (api === client) periodError = paraWriteError(error);
+      return false;
+    } finally {
+      periodSaving = false;
     }
   }
 
@@ -384,9 +422,11 @@
     taskRequest += 1;
     tasks = [];
     paraItems = [];
+    profile = null;
     suggestions = [];
     paraLoaded = false;
     paraProblem = null;
+    periodError = null;
     taskLoad = null;
     budget = null;
     form = null;
@@ -506,6 +546,8 @@
         items={paraItems}
         {tab}
         {selectedId}
+        {todayKey}
+        {periods}
         loaded={paraLoaded}
         onChangeTab={(next) => (tab = next)}
         onSelect={select}
@@ -524,9 +566,14 @@
               item={selected}
               items={paraItems}
               {todayKey}
+              {periods}
               {busy}
+              {periodSaving}
+              {periodError}
               onSelect={select}
               onEdit={() => selected && openForm(selected)}
+              onSavePeriod={(next) => (selected ? savePeriod(selected, next) : Promise.resolve(false))}
+              onClearPeriodError={() => (periodError = null)}
               onReview={() => selected && void markReviewed(selected)}
               onArchive={() => selected && void archive(selected)}
             />
@@ -603,6 +650,8 @@
       item={form.item}
       initial={form.initial}
       items={paraItems}
+      {todayKey}
+      {periods}
       {saving}
       error={saveError}
       onSave={(draft) => void save(draft)}

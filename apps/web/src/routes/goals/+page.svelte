@@ -22,6 +22,7 @@
     goalsErrorMessage,
   } from '$lib/goals';
   import type { Habit, UpsertHabitBody } from '$lib/habits';
+  import { type ProfileView, groupActiveGoals, onTrackSummary } from '$lib/periods';
 
   type ConnectionState = 'unconfigured' | 'syncing' | 'live' | 'offline' | 'error';
 
@@ -40,6 +41,7 @@
   let goals = $state.raw<Goal[] | null>(null);
   let paraItems = $state.raw<ParaItem[]>([]);
   let habits = $state.raw<Habit[]>([]);
+  let profile = $state.raw<ProfileView | null>(null);
   let loadError = $state<string | null>(null);
 
   let dialogOpen = $state(false);
@@ -56,6 +58,9 @@
   const areaNames = $derived(new Map(areas.map((a) => [a.id, a.title])));
   const activeGoals = $derived((goals ?? []).filter((g) => g.status === 'active'));
   const finishedGoals = $derived((goals ?? []).filter((g) => g.status !== 'active'));
+  const periods = $derived(profile?.periods ?? null);
+  const trackSummary = $derived(onTrackSummary(activeGoals));
+  const goalGroups = $derived(groupActiveGoals(activeGoals, todayIso, periods));
 
   async function load(): Promise<void> {
     if (!config) return;
@@ -63,14 +68,17 @@
     const request = latestRequest;
     if (connectionState !== 'live') connectionState = 'syncing';
     const api = createApiClient(config);
-    const [goalsRes, paraRes, habitsRes] = await Promise.allSettled([
+    const [goalsRes, paraRes, habitsRes, profileRes] = await Promise.allSettled([
       api.listGoals(),
       api.listPara(),
       api.listHabits(7),
+      api.getProfile(),
     ]);
     if (request !== latestRequest) return;
     if (paraRes.status === 'fulfilled') paraItems = paraRes.value;
     if (habitsRes.status === 'fulfilled') habits = habitsRes.value;
+    if (profileRes.status === 'fulfilled') profile = profileRes.value;
+    else if (profileRes.reason instanceof ApiError && profileRes.reason.isAuthError) profile = null;
 
     if (goalsRes.status === 'fulfilled') {
       goals = goalsRes.value;
@@ -172,6 +180,7 @@
   async function connect(next: ServerConfig): Promise<void> {
     config = next;
     goals = null;
+    profile = null;
     loadError = null;
     saveError = null;
     connectionState = 'syncing';
@@ -191,6 +200,7 @@
     goals = null;
     paraItems = [];
     habits = [];
+    profile = null;
     loadError = null;
     saveError = null;
     dialogOpen = false;
@@ -265,18 +275,30 @@
           </div>
         {:else}
           {#if activeGoals.length > 0}
-            <div class="list">
-              {#each activeGoals as goal (goal.id)}
-                <GoalCard
-                  {goal}
-                  areaName={goal.areaId ? (areaNames.get(goal.areaId) ?? null) : null}
-                  busy={busyGoalId === goal.id}
-                  onEdit={openEdit}
-                  onToggleStep={(g, s) => void handleToggleStep(g, s)}
-                  onChangeStatus={(g, a) => void handleStatus(g, a)}
-                />
-              {/each}
-            </div>
+            <p class="track-summary tabular">{trackSummary}</p>
+            {#each goalGroups as group (group.key)}
+              <section class="goal-group" aria-labelledby={`goal-group-${group.key}`}>
+                <header class="group-head">
+                  <h2 id={`goal-group-${group.key}`}>{group.title}</h2>
+                  {#if group.meta}
+                    <span class="group-meta tabular">{group.meta}</span>
+                  {/if}
+                </header>
+                <div class="list">
+                  {#each group.goals as goal (goal.id)}
+                    <GoalCard
+                      {goal}
+                      {todayIso}
+                      areaName={goal.areaId ? (areaNames.get(goal.areaId) ?? null) : null}
+                      busy={busyGoalId === goal.id}
+                      onEdit={openEdit}
+                      onToggleStep={(g, s) => void handleToggleStep(g, s)}
+                      onChangeStatus={(g, a) => void handleStatus(g, a)}
+                    />
+                  {/each}
+                </div>
+              </section>
+            {/each}
           {/if}
 
           {#if finishedGoals.length > 0}
@@ -286,6 +308,7 @@
                 {#each finishedGoals as goal (goal.id)}
                   <GoalCard
                     {goal}
+                    {todayIso}
                     areaName={goal.areaId ? (areaNames.get(goal.areaId) ?? null) : null}
                     busy={busyGoalId === goal.id}
                     onEdit={openEdit}
@@ -308,6 +331,7 @@
   <GoalDialog
     goal={editing}
     {todayIso}
+    {periods}
     {areas}
     {projects}
     {habits}
@@ -354,6 +378,41 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+
+  .track-summary {
+    margin: 0 2px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .goal-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .group-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 2px 0;
+  }
+
+  .group-head h2 {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .group-meta {
+    font-size: 12px;
+    color: var(--text-secondary);
   }
 
   .list {

@@ -24,6 +24,23 @@ export interface GoalStep {
   id: string;
   title: string;
   done: boolean;
+  dueDate?: string;
+}
+
+export interface GoalStepWrite {
+  id: string;
+  title: string;
+  done: boolean;
+  /** `string` sets, `null` clears, omitted keeps the stored due date. */
+  dueDate?: string | null;
+}
+
+export interface GoalDraftStep {
+  id: string;
+  title: string;
+  done: boolean;
+  /** Empty string means unset (omitted on write unless clearing a previously saved date). */
+  dueDate: string;
 }
 
 export interface GoalProgress {
@@ -59,7 +76,7 @@ export interface UpsertGoalBody {
   startDate: string;
   targetDate: string | null;
   measure: GoalMeasure;
-  steps: GoalStep[];
+  steps: GoalStepWrite[];
 }
 
 export interface GoalFailure {
@@ -133,7 +150,12 @@ export function parseGoal(raw: unknown): Goal | null {
     if (!isRecord(s) || typeof s.id !== 'string' || typeof s.title !== 'string' || typeof s.done !== 'boolean') {
       return null;
     }
-    parsedSteps.push({ id: s.id, title: s.title, done: s.done });
+    if (s.dueDate !== undefined && s.dueDate !== null && (typeof s.dueDate !== 'string' || !DATE_RE.test(s.dueDate))) {
+      return null;
+    }
+    const parsedStep: GoalStep = { id: s.id, title: s.title, done: s.done };
+    if (typeof s.dueDate === 'string') parsedStep.dueDate = s.dueDate;
+    parsedSteps.push(parsedStep);
   }
   if (
     typeof progress.pace !== 'string' ||
@@ -252,7 +274,8 @@ export function goalToPutBody(goal: Goal): UpsertGoalBody {
     startDate: goal.startDate,
     targetDate: goal.targetDate,
     measure: goal.measure,
-    steps: goal.steps,
+    // Omit dueDate so quick toggles always preserve stored step due dates.
+    steps: goal.steps.map(({ id, title, done }) => ({ id, title, done })),
   };
 }
 
@@ -261,7 +284,7 @@ export const GOAL_MEASURE_OPTIONS: Array<{ value: GoalMeasureKind; label: string
   { value: 'save', label: 'Save an amount' },
   { value: 'spend', label: 'Keep spending under' },
   { value: 'habit', label: 'Keep a habit' },
-  { value: 'none', label: 'Learn something step by step' },
+  { value: 'none', label: 'Achieve something' },
 ];
 
 export interface GoalDraft {
@@ -278,7 +301,7 @@ export interface GoalDraft {
   habitMode: 'existing' | 'new';
   habitId: string;
   newHabit: HabitDraft;
-  steps: GoalStep[];
+  steps: GoalDraftStep[];
 }
 
 export function defaultNewHabitDraft(): HabitDraft {
@@ -331,7 +354,7 @@ export function draftFromGoal(goal: Goal | null, todayIso: string, habits: reado
     habitMode: 'existing',
     habitId: goal.measure.kind === 'habit' ? goal.measure.habitId : (habits[0]?.id ?? ''),
     newHabit: defaultNewHabitDraft(),
-    steps: goal.steps.map((s) => ({ ...s })),
+    steps: goal.steps.map((s) => ({ id: s.id, title: s.title, done: s.done, dueDate: s.dueDate ?? '' })),
   };
 }
 
@@ -347,7 +370,10 @@ export type ValidatedGoalDraft =
   | { ok: true; body: UpsertGoalBody; newHabitBody: UpsertHabitBody | null }
   | { ok: false; error: string };
 
-export function validateGoalDraft(draft: GoalDraft): ValidatedGoalDraft {
+export function validateGoalDraft(
+  draft: GoalDraft,
+  originalGoal: Goal | null = null,
+): ValidatedGoalDraft {
   const title = draft.title.trim();
   if (!title || title.length > 120) {
     return { ok: false, error: 'Enter a goal title (1–120 characters).' };
@@ -366,13 +392,32 @@ export function validateGoalDraft(draft: GoalDraft): ValidatedGoalDraft {
   if (draft.steps.length > 50) {
     return { ok: false, error: 'A goal can have at most 50 steps.' };
   }
-  const cleanSteps: GoalStep[] = [];
+  const originalDueDates = new Map<string, string>();
+  if (originalGoal) {
+    for (const s of originalGoal.steps) {
+      if (s.dueDate) originalDueDates.set(s.id, s.dueDate);
+    }
+  }
+  const cleanSteps: GoalStepWrite[] = [];
   for (const s of draft.steps) {
     const t = s.title.trim();
     if (!t || t.length > 200) {
       return { ok: false, error: 'Each step needs a title (1–200 characters).' };
     }
-    cleanSteps.push({ id: s.id, title: t, done: s.done });
+    const due = s.dueDate.trim();
+    if (due && !DATE_RE.test(due)) {
+      return { ok: false, error: 'Step due date must be YYYY-MM-DD, or leave blank.' };
+    }
+    const prevDue = originalDueDates.get(s.id) ?? null;
+    const stepWrite: GoalStepWrite = { id: s.id, title: t, done: s.done };
+    if (due) {
+      // Omit unchanged dueDate so the server keeps it; include when new or changed.
+      if (due !== prevDue) stepWrite.dueDate = due;
+    } else if (prevDue !== null) {
+      // Explicit null clears a previously saved step due date.
+      stepWrite.dueDate = null;
+    }
+    cleanSteps.push(stepWrite);
   }
 
   let measure: GoalMeasure;

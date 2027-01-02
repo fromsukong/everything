@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { type ParaItem, ParaItemSchema, type Task, TaskSchema } from '@everything/api-contract';
+import { ApiError } from '../src/lib/api';
 import {
   PARA_TABS,
   canAddTask,
@@ -12,8 +13,10 @@ import {
   isReviewDue,
   itemsOfType,
   newDraft,
+  paraWriteError,
   parentChoices,
   parseRepos,
+  periodEditRequest,
   slugFromTitle,
   statusLabel,
 } from '../src/lib/para';
@@ -241,5 +244,68 @@ describe('form rules', () => {
       reviewCadenceDays: 7,
       githubRepos: [],
     });
+  });
+
+  test('validates, sets, keeps, and clears project startDate and targetDate', () => {
+    const badRange = {
+      ...newDraft('project'),
+      title: 'Launch',
+      slug: 'launch',
+      startDate: '2027-04-01',
+      targetDate: '2027-03-01',
+    };
+    expect(draftError(badRange)).not.toBeNull();
+
+    const created = createRequest('p-new', {
+      ...badRange,
+      targetDate: '2027-06-14',
+    });
+    expect(created.startDate).toBe('2027-04-01');
+    expect(created.targetDate).toBe('2027-06-14');
+
+    const item = para('proj', {
+      title: 'Alpha',
+      role: 'Lead',
+      startDate: '2027-01-01',
+      targetDate: '2027-03-14',
+    });
+    const opened = draftFromItem(item);
+    const editTitleOnly = editRequest(item, opened, { ...opened, title: 'Alpha 2' });
+    expect('startDate' in editTitleOnly).toBe(false);
+    expect('targetDate' in editTitleOnly).toBe(false);
+
+    const cleared = editRequest(item, opened, { ...opened, targetDate: '' });
+    expect('targetDate' in cleared).toBe(true);
+    expect(cleared.targetDate).toBeNull();
+    expect('startDate' in cleared).toBe(false);
+
+    const periodOnly = periodEditRequest(item, {
+      startDate: '2027-03-15',
+      targetDate: '2027-06-14',
+    });
+    expect(periodOnly).toEqual({
+      id: 'proj',
+      slug: 'proj',
+      title: 'Alpha',
+      type: 'project',
+      startDate: '2027-03-15',
+      targetDate: '2027-06-14',
+    });
+
+    const periodCleared = periodEditRequest(item, { startDate: '', targetDate: '' });
+    expect(periodCleared).toEqual({
+      id: 'proj',
+      slug: 'proj',
+      title: 'Alpha',
+      type: 'project',
+      startDate: null,
+      targetDate: null,
+    });
+  });
+
+  test('reports 403 edits with the plain device message', () => {
+    expect(paraWriteError(new ApiError(403, 'Forbidden'))).toBe(
+      "This device isn't allowed to edit projects yet.",
+    );
   });
 });

@@ -9,12 +9,15 @@
     validateGoalDraft,
   } from '$lib/goals';
   import type { Habit, HabitKind, UpsertHabitBody } from '$lib/habits';
+  import type { LifePeriods } from '$lib/periods';
+  import ByWhenChooser from '../ByWhenChooser.svelte';
   import DatePicker from '../DatePicker.svelte';
   import TimeField24 from '../TimeField24.svelte';
 
   interface Props {
     goal: Goal | null;
     todayIso: string;
+    periods: LifePeriods | null;
     areas: readonly ParaItem[];
     projects: readonly ParaItem[];
     habits: readonly Habit[];
@@ -25,11 +28,24 @@
     onClose: () => void;
   }
 
-  let { goal, todayIso, areas, projects, habits, saving, error, onSave, onDelete, onClose }: Props = $props();
+  let {
+    goal,
+    todayIso,
+    periods,
+    areas,
+    projects,
+    habits,
+    saving,
+    error,
+    onSave,
+    onDelete,
+    onClose,
+  }: Props = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let draft = $state(untrack(() => draftFromGoal(goal, todayIso, habits)));
   let stepInput = $state('');
+  let newStepDue = $state('');
   let localError = $state<string | null>(null);
   let confirmingDelete = $state(false);
 
@@ -58,8 +74,12 @@
       localError = 'A goal can have at most 50 steps.';
       return;
     }
-    draft.steps = [...draft.steps, { id: crypto.randomUUID(), title, done: false }];
+    draft.steps = [
+      ...draft.steps,
+      { id: crypto.randomUUID(), title, done: false, dueDate: newStepDue },
+    ];
     stepInput = '';
+    newStepDue = '';
     localError = null;
   }
 
@@ -69,7 +89,7 @@
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    const res = validateGoalDraft(draft);
+    const res = validateGoalDraft(draft, goal);
     if (!res.ok) {
       localError = res.error;
       return;
@@ -113,26 +133,32 @@
       />
     </div>
 
-    <div class="row-2">
-      <div class="field">
-        <label for="goal-area">Area (optional)</label>
-        <select id="goal-area" bind:value={draft.areaId} disabled={saving}>
-          <option value="">No area</option>
-          {#each areas as area (area.id)}
-            <option value={area.id}>{area.title}</option>
-          {/each}
-        </select>
-      </div>
-      <div class="field">
-        <label for="goal-target-date">Target date (optional)</label>
-        <DatePicker
-          id="goal-target-date"
-          bind:value={draft.targetDate}
-          todayKey={todayIso}
-          disabled={saving}
-          ariaLabel="Target date"
-        />
-      </div>
+    <div class="field">
+      <label for="goal-area">Area (optional)</label>
+      <select id="goal-area" bind:value={draft.areaId} disabled={saving}>
+        <option value="">No area</option>
+        {#each areas as area (area.id)}
+          <option value={area.id}>{area.title}</option>
+        {/each}
+      </select>
+    </div>
+
+    <div class="field">
+      <span class="field-label">By when</span>
+      <ByWhenChooser
+        id="goal-target-date"
+        {periods}
+        startDate={draft.startDate}
+        targetDate={draft.targetDate}
+        todayKey={todayIso}
+        fallbackStartDate={todayIso}
+        disabled={saving}
+        onchange={(next) => {
+          draft.startDate = next.startDate;
+          draft.targetDate = next.targetDate;
+          localError = null;
+        }}
+      />
     </div>
 
     <div class="field">
@@ -310,6 +336,14 @@
           }}
           disabled={saving}
         />
+        <DatePicker
+          bind:value={newStepDue}
+          todayKey={todayIso}
+          compact
+          placeholder="Due date"
+          disabled={saving}
+          ariaLabel="New step due date"
+        />
         <button type="button" class="outline-btn" disabled={saving} onclick={addStep}>Add</button>
       </div>
       {#if draft.steps.length > 0}
@@ -320,6 +354,14 @@
                 <input type="checkbox" bind:checked={s.done} disabled={saving} />
                 <span>{s.title}</span>
               </label>
+              <DatePicker
+                bind:value={s.dueDate}
+                todayKey={todayIso}
+                compact
+                placeholder="No due date"
+                disabled={saving}
+                ariaLabel={`Due date for ${s.title}`}
+              />
               <button type="button" class="rm-step" aria-label="Remove step" disabled={saving} onclick={() => removeStep(s.id)}>×</button>
             </li>
           {/each}
@@ -353,7 +395,7 @@
 
 <style>
   .goal-dialog {
-    width: min(490px, calc(100vw - 32px));
+    width: min(540px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
     padding: 0;
     border: 1px solid var(--border);
@@ -411,7 +453,8 @@
     gap: 10px;
   }
 
-  label {
+  label,
+  .field-label {
     font-size: 12px;
     font-weight: 500;
     color: var(--text-secondary);
@@ -470,7 +513,13 @@
 
   .step-add {
     display: flex;
+    align-items: center;
     gap: 8px;
+  }
+
+  .step-add input {
+    flex: 1;
+    min-width: 0;
   }
 
   .draft-steps {
@@ -501,6 +550,10 @@
     font-size: 13px;
     flex: 1;
     min-width: 0;
+  }
+
+  .draft-steps label span {
+    overflow-wrap: anywhere;
   }
 
   .rm-step {

@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  GOAL_MEASURE_OPTIONS,
   draftFromGoal,
   formatBahtFromSatang,
   formatShortDate,
   goalSummaryLine,
+  goalToPutBody,
   goalsErrorMessage,
   paceLabel,
   parseGoalsResponse,
@@ -124,5 +126,83 @@ describe('goals parsing and formatting', () => {
 
     expect(goalsErrorMessage({ status: 403, isNetwork: false }, 'load')).toContain('read:health');
     expect(goalsErrorMessage({ status: 403, isNetwork: false }, 'save')).toContain('write:plan');
+  });
+
+  test('labels the step goal type "Achieve something"', () => {
+    expect(GOAL_MEASURE_OPTIONS.find((opt) => opt.value === 'none')?.label).toBe(
+      'Achieve something',
+    );
+  });
+
+  test('parses step dueDate and applies keep/clear/set semantics on write', () => {
+    const parsed = parseGoalsResponse({
+      goals: [
+        {
+          id: 'g1',
+          title: 'Ship release',
+          note: null,
+          areaId: null,
+          startDate: '2027-01-01',
+          targetDate: '2027-03-14',
+          measure: { kind: 'none' },
+          steps: [
+            { id: 'keep-me', title: 'Draft', done: false, dueDate: '2027-01-20' },
+            { id: 'clear-me', title: 'Review', done: false, dueDate: '2027-01-25' },
+            { id: 'change-me', title: 'Test', done: false, dueDate: '2027-02-01' },
+            { id: 'no-date', title: 'Notes', done: true },
+          ],
+          status: 'active',
+          progress: {
+            percent: 25,
+            current: 1,
+            target: 4,
+            start: 0,
+            pace: 'on_track',
+            asOf: null,
+            weekDone: null,
+            perWeek: null,
+            streak: null,
+            streakUnit: null,
+          },
+        },
+      ],
+    });
+    expect(parsed).not.toBeNull();
+    const original = parsed![0]!;
+    expect(original.steps[0]?.dueDate).toBe('2027-01-20');
+    expect(original.steps[3]?.dueDate).toBeUndefined();
+
+    // Invalid step dueDate rejected.
+    expect(
+      parseGoalsResponse({
+        goals: [{ ...original, steps: [{ id: 'bad', title: 'Bad', done: false, dueDate: 'nope' }] }],
+      }),
+    ).toBeNull();
+
+    // Toggling a step via goalToPutBody omits dueDate so server preserves stored dates.
+    const quickToggle = goalToPutBody(original);
+    for (const s of quickToggle.steps) {
+      expect('dueDate' in s).toBe(false);
+    }
+
+    // Edit dialog: keep, clear (explicit null), change (new string), new with/without date.
+    const draft = draftFromGoal(original, '2027-01-02', []);
+    draft.steps[1]!.dueDate = ''; // clear existing
+    draft.steps[2]!.dueDate = '2027-02-15'; // update existing
+    draft.steps.push({ id: 'new-dated', title: 'Launch', done: false, dueDate: '2027-03-01' });
+    draft.steps.push({ id: 'new-plain', title: 'Retro', done: false, dueDate: '' });
+
+    const validated = validateGoalDraft(draft, original);
+    expect(validated.ok).toBe(true);
+    if (!validated.ok) return;
+
+    const byId = new Map(validated.body.steps.map((s) => [s.id, s]));
+    expect('dueDate' in byId.get('keep-me')!).toBe(false);
+    expect('dueDate' in byId.get('clear-me')!).toBe(true);
+    expect(byId.get('clear-me')?.dueDate).toBeNull();
+    expect(byId.get('change-me')?.dueDate).toBe('2027-02-15');
+    expect('dueDate' in byId.get('no-date')!).toBe(false);
+    expect(byId.get('new-dated')?.dueDate).toBe('2027-03-01');
+    expect('dueDate' in byId.get('new-plain')!).toBe(false);
   });
 });

@@ -10,13 +10,14 @@
   interface Props {
     goal: Goal;
     areaName: string | null;
+    todayIso: string;
     busy: boolean;
     onEdit: (goal: Goal) => void;
     onToggleStep: (goal: Goal, stepId: string) => void;
     onChangeStatus: (goal: Goal, action: 'complete' | 'drop' | 'reopen') => void;
   }
 
-  let { goal, areaName, busy, onEdit, onToggleStep, onChangeStatus }: Props = $props();
+  let { goal, areaName, todayIso, busy, onEdit, onToggleStep, onChangeStatus }: Props = $props();
 
   const summary = $derived(goalSummaryLine(goal));
   const pace = $derived(goal.progress.pace);
@@ -28,6 +29,15 @@
       : null,
   );
   const isFinished = $derived(goal.status !== 'active');
+  const displaySteps = $derived(
+    goal.steps.map((step) => ({
+      step,
+      overdue: !isFinished && !step.done && Boolean(step.dueDate && step.dueDate < todayIso),
+      dueLabel: step.dueDate
+        ? formatShortDate(step.dueDate, step.dueDate.slice(0, 4) !== todayIso.slice(0, 4))
+        : null,
+    })),
+  );
 </script>
 
 <article class={['goal-card', { finished: isFinished }]}>
@@ -81,9 +91,9 @@
     </div>
   {/if}
 
-  {#if goal.steps.length > 0}
+  {#if displaySteps.length > 0}
     <ul class="steps">
-      {#each goal.steps as step (step.id)}
+      {#each displaySteps as { step, overdue, dueLabel } (step.id)}
         <li>
           <label class={{ done: step.done }}>
             <input
@@ -92,8 +102,13 @@
               disabled={busy}
               onchange={() => onToggleStep(goal, step.id)}
             />
-            <span>{step.title}</span>
+            <span class="step-title">{step.title}</span>
           </label>
+          {#if dueLabel}
+            <span class={['step-due', 'tabular', { overdue, done: step.done }]}>
+              {dueLabel}
+            </span>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -291,6 +306,13 @@
     gap: 6px;
   }
 
+  .steps li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
   .steps label {
     display: flex;
     align-items: center;
@@ -298,9 +320,32 @@
     font-size: 13px;
     color: var(--text);
     cursor: pointer;
+    min-width: 0;
+    flex: 1;
   }
 
-  .steps label.done span {
+  .step-title {
+    overflow-wrap: anywhere;
+  }
+
+  .steps label.done .step-title {
+    color: var(--text-muted);
+    text-decoration: line-through;
+  }
+
+  .step-due {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .step-due.overdue {
+    color: var(--warn);
+    font-weight: 500;
+  }
+
+  .step-due.done {
     color: var(--text-muted);
     text-decoration: line-through;
   }

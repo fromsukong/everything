@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ParaItem, ParaStatus, ParaType } from '@everything/api-contract';
   import { untrack } from 'svelte';
+  import ByWhenChooser from '$lib/components/ByWhenChooser.svelte';
   import MoneyDialog from '$lib/components/money/MoneyDialog.svelte';
   import {
     PARA_TABS,
@@ -9,6 +10,7 @@
     parentChoices,
     slugFromTitle,
   } from '$lib/para';
+  import type { LifePeriods } from '$lib/periods';
 
   interface Props {
     /** The id the item has, or will be created with. */
@@ -17,13 +19,15 @@
     item: ParaItem | null;
     initial: ParaDraft;
     items: ParaItem[];
+    todayKey: string;
+    periods: LifePeriods | null;
     saving: boolean;
     error: string | null;
     onSave: (draft: ParaDraft) => void;
     onClose: () => void;
   }
 
-  let { id, item, initial, items, saving, error, onSave, onClose }: Props = $props();
+  let { id, item, initial, items, todayKey, periods, saving, error, onSave, onClose }: Props = $props();
 
   // A refresh behind the dialog must not replace what is being typed.
   let draft = $state<ParaDraft>(untrack(() => ({ ...initial })));
@@ -119,6 +123,25 @@
       />
     </label>
 
+    {#if draft.type === 'project' || draft.startDate || draft.targetDate}
+      <div class="field wide">
+        <span class="field-label">By when</span>
+        <ByWhenChooser
+          id={`para-form-period-${id}`}
+          {periods}
+          startDate={draft.startDate}
+          targetDate={draft.targetDate}
+          {todayKey}
+          disabled={saving}
+          onchange={(next) => {
+            draft.startDate = next.startDate;
+            draft.targetDate = next.targetDate;
+            invalid = null;
+          }}
+        />
+      </div>
+    {/if}
+
     <label class="wide">
       <span>Role</span>
       <input type="text" maxlength="200" autocomplete="off" bind:value={draft.role} disabled={saving} />
@@ -185,6 +208,18 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .field-label {
     font-size: 12px;
     color: var(--text-muted);
   }

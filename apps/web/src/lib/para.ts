@@ -109,6 +109,8 @@ export interface ParaDraft {
   reviewDays: string;
   repos: string;
   obsidianPath: string;
+  startDate: string;
+  targetDate: string;
 }
 
 export function newDraft(type: ParaType): ParaDraft {
@@ -122,6 +124,8 @@ export function newDraft(type: ParaType): ParaDraft {
     reviewDays: '14',
     repos: '',
     obsidianPath: '',
+    startDate: '',
+    targetDate: '',
   };
 }
 
@@ -136,6 +140,8 @@ export function draftFromItem(item: ParaItem): ParaDraft {
     reviewDays: String(item.reviewCadenceDays),
     repos: item.githubRepos.join('\n'),
     obsidianPath: item.obsidianPath ?? '',
+    startDate: item.startDate ?? '',
+    targetDate: item.targetDate ?? '',
   };
 }
 
@@ -153,6 +159,11 @@ export function draftError(draft: ParaDraft): string | null {
   }
   const { invalid } = parseRepos(draft.repos);
   if (invalid.length > 0) return `Write repositories as owner/name, not “${invalid[0]}”.`;
+  const start = draft.startDate.trim();
+  const target = draft.targetDate.trim();
+  if (start && target && target < start) {
+    return 'Target date must be on or after the start date.';
+  }
   return null;
 }
 
@@ -160,6 +171,8 @@ export function draftError(draft: ParaDraft): string | null {
 export function createRequest(id: string, draft: ParaDraft): UpsertParaRequest {
   const role = draft.role.trim();
   const obsidianPath = draft.obsidianPath.trim();
+  const startDate = draft.startDate.trim();
+  const targetDate = draft.targetDate.trim();
   const { repos } = parseRepos(draft.repos);
   return {
     id,
@@ -172,6 +185,8 @@ export function createRequest(id: string, draft: ParaDraft): UpsertParaRequest {
     ...(role ? { role } : {}),
     ...(repos.length > 0 ? { githubRepos: repos } : {}),
     ...(obsidianPath ? { obsidianPath } : {}),
+    ...(startDate ? { startDate } : {}),
+    ...(targetDate ? { targetDate } : {}),
   };
 }
 
@@ -185,6 +200,8 @@ export function editRequest(
   draft: ParaDraft,
 ): UpsertParaRequest {
   const changed = (key: keyof ParaDraft): boolean => draft[key].trim() !== opened[key].trim();
+  const nextStart = draft.startDate.trim();
+  const nextTarget = draft.targetDate.trim();
   return {
     id: latest.id,
     slug: latest.slug,
@@ -196,6 +213,27 @@ export function editRequest(
     ...(changed('reviewDays') ? { reviewCadenceDays: Number(draft.reviewDays) } : {}),
     ...(changed('repos') ? { githubRepos: parseRepos(draft.repos).repos } : {}),
     ...(changed('obsidianPath') ? { obsidianPath: draft.obsidianPath.trim() } : {}),
+    ...(changed('startDate') ? { startDate: nextStart || null } : {}),
+    ...(changed('targetDate') ? { targetDate: nextTarget || null } : {}),
+  };
+}
+
+/** Updates only a project's period (`startDate` / `targetDate`), leaving all other fields untouched. */
+export function periodEditRequest(
+  latest: ParaItem,
+  next: { startDate: string; targetDate: string },
+): UpsertParaRequest {
+  const start = next.startDate.trim();
+  const target = next.targetDate.trim();
+  const prevStart = (latest.startDate ?? '').trim();
+  const prevTarget = (latest.targetDate ?? '').trim();
+  return {
+    id: latest.id,
+    slug: latest.slug,
+    title: latest.title,
+    type: latest.type,
+    ...(start !== prevStart ? { startDate: start || null } : {}),
+    ...(target !== prevTarget ? { targetDate: target || null } : {}),
   };
 }
 
@@ -203,7 +241,7 @@ export function editRequest(
 export function paraWriteError(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Something went wrong. Check the list before trying again.';
   if (error.isForbidden) {
-    return 'Your token lacks write:para. On the server run everything-server grant-scope <token-name> write:para.';
+    return "This device isn't allowed to edit projects yet.";
   }
   if (error.isConflict) {
     return `The server refused it (${error.message}). If the slug is already used, choose another one.`;

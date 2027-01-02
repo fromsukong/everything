@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { ParaItem } from '@everything/api-contract';
+  import ByWhenChooser from '$lib/components/ByWhenChooser.svelte';
   import { childrenOf, isReviewDue, singularOf, statusLabel } from '$lib/para';
+  import { type LifePeriods, projectPeriodSummary } from '$lib/periods';
   import { relativeDateLabel, toDateKey } from '$lib/tasks/rules';
   import ParaBadge from './ParaBadge.svelte';
 
@@ -8,18 +10,41 @@
     item: ParaItem;
     items: ParaItem[];
     todayKey: string;
+    periods: LifePeriods | null;
     /** A review or archive request is on its way. */
     busy: boolean;
+    periodSaving: boolean;
+    periodError: string | null;
     onSelect: (id: string) => void;
     onEdit: () => void;
+    onSavePeriod: (next: { startDate: string; targetDate: string }) => Promise<boolean>;
+    onClearPeriodError: () => void;
     onReview: () => void;
     onArchive: () => void;
   }
 
-  let { item, items, todayKey, busy, onSelect, onEdit, onReview, onArchive }: Props = $props();
+  let {
+    item,
+    items,
+    todayKey,
+    periods,
+    busy,
+    periodSaving,
+    periodError,
+    onSelect,
+    onEdit,
+    onSavePeriod,
+    onClearPeriodError,
+    onReview,
+    onArchive,
+  }: Props = $props();
 
   // The parent keys this panel by item, so a half-confirmed archive never carries over.
   let confirming = $state(false);
+  let editingPeriod = $state(false);
+  let draftStart = $state('');
+  let draftTarget = $state('');
+  let localPeriodError = $state<string | null>(null);
 
   const archived = $derived(item.type === 'archive' || item.status === 'archived');
   const parent = $derived(items.find((other) => other.id === item.parentId) ?? null);
@@ -27,6 +52,8 @@
   const due = $derived(isReviewDue(item));
   const reviewed = $derived(toDateKey(item.lastReviewedAt));
   const activity = $derived(toDateKey(item.lastActivityAt));
+  const period = $derived(projectPeriodSummary(item, todayKey, periods));
+  const showPeriod = $derived(item.type === 'project' || period !== null);
   const kind = $derived(
     item.type === 'archive' && item.originalType
       ? `Archived ${singularOf(item.originalType).toLowerCase()}`
@@ -39,6 +66,31 @@
         ? 'Its own space'
         : null,
   );
+
+  function openPeriodEditor(): void {
+    draftStart = item.startDate ?? '';
+    draftTarget = item.targetDate ?? '';
+    localPeriodError = null;
+    onClearPeriodError();
+    editingPeriod = true;
+  }
+
+  function cancelPeriodEditor(): void {
+    if (periodSaving) return;
+    editingPeriod = false;
+    localPeriodError = null;
+    onClearPeriodError();
+  }
+
+  async function savePeriod(): Promise<void> {
+    if (draftStart && draftTarget && draftTarget < draftStart) {
+      localPeriodError = 'Target date must be on or after the start date.';
+      return;
+    }
+    localPeriodError = null;
+    const ok = await onSavePeriod({ startDate: draftStart, targetDate: draftTarget });
+    if (ok) editingPeriod = false;
+  }
 </script>
 
 <section class="card" aria-label="Details">
@@ -77,6 +129,76 @@
       {/if}
     </div>
   </div>
+
+  {#if showPeriod}
+    <div class="period-box">
+      <div class="period-head">
+        <span class="period-label">Period</span>
+        {#if !editingPeriod}
+          <button type="button" class="link-btn" onclick={openPeriodEditor}>
+            {period ? 'Edit period' : 'Set period'}
+          </button>
+        {/if}
+      </div>
+
+      {#if editingPeriod}
+        <ByWhenChooser
+          id={`para-period-${item.id}`}
+          {periods}
+          startDate={draftStart}
+          targetDate={draftTarget}
+          {todayKey}
+          disabled={periodSaving}
+          onchange={(next) => {
+            draftStart = next.startDate;
+            draftTarget = next.targetDate;
+            localPeriodError = null;
+            onClearPeriodError();
+          }}
+        />
+        {#if localPeriodError ?? periodError}
+          <p class="period-error" role="alert">{localPeriodError ?? periodError}</p>
+        {/if}
+        <div class="period-actions">
+          <button type="button" class="period-cancel" disabled={periodSaving} onclick={cancelPeriodEditor}>
+            Cancel
+          </button>
+          <button type="button" class="period-save" disabled={periodSaving} onclick={() => void savePeriod()}>
+            {periodSaving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      {:else if period}
+        <div class="period-summary tabular">
+          <span class="period-range">
+            {period.rangeText}
+            {#if period.quarterLabel}
+              <span class="period-q">· {period.quarterLabel}</span>
+            {/if}
+          </span>
+          {#if period.daysLeftText}
+            <span class={['period-days', { overdue: period.overdue }]}>{period.daysLeftText}</span>
+          {/if}
+        </div>
+        {#if period.elapsedPercent !== null}
+          <div
+            class="period-track"
+            role="progressbar"
+            aria-label="Project period elapsed"
+            aria-valuenow={period.elapsedPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              class={['period-fill', { overdue: period.overdue }]}
+              style={`width: ${period.elapsedPercent}%`}
+            ></div>
+          </div>
+        {/if}
+      {:else}
+        <p class="period-empty">No period set</p>
+      {/if}
+    </div>
+  {/if}
 
   <dl>
     {#if spaceText}
@@ -228,6 +350,138 @@
   .actions button:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+
+  .period-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--surface-subtle);
+  }
+
+  .period-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .period-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .link-btn {
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: var(--accent-text);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .period-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-size: 13px;
+  }
+
+  .period-range {
+    color: var(--text);
+  }
+
+  .period-q {
+    margin-left: 4px;
+    color: var(--text-secondary);
+  }
+
+  .period-days {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .period-days.overdue {
+    color: var(--warn);
+    font-weight: 500;
+  }
+
+  .period-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+  }
+
+  .period-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+  }
+
+  .period-fill.overdue {
+    background: var(--warn);
+  }
+
+  .period-empty {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .period-error {
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--danger-border);
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 12px;
+  }
+
+  .period-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .period-cancel,
+  .period-save {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .period-cancel {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .period-save {
+    border: none;
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
+  }
+
+  .period-cancel:disabled,
+  .period-save:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
   dl {

@@ -30,6 +30,8 @@ export const ParaItemSchema = z.object({
   lastActivityAt: z.string().nullable(),
   originalType: ParaTypeSchema.optional(),
   lastReviewedAt: z.string().optional(),
+  startDate: z.string().nullable().optional(),
+  targetDate: z.string().nullable().optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string(),
 });
@@ -47,6 +49,8 @@ export const ParaUpsertSchema = z.object({
   githubRepos: z.array(z.string().min(1)).default([]),
   obsidianPath: z.string().max(300).nullable().optional(),
   reviewCadenceDays: z.number().int().positive().max(3650).default(14),
+  startDate: z.string().nullable().optional(),
+  targetDate: z.string().nullable().optional(),
 });
 export type ParaUpsert = z.infer<typeof ParaUpsertSchema>;
 

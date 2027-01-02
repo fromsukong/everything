@@ -38,6 +38,7 @@ import {
   parseOwe,
   parseOwesResponse,
 } from './money-owe';
+import { type ProfileView, parseProfileView } from './periods';
 import {
   parseEventPeople,
   parseEventRequest,
@@ -134,6 +135,8 @@ export interface UpsertParaRequest {
   reviewCadenceDays?: number;
   githubRepos?: string[];
   obsidianPath?: string;
+  startDate?: string | null;
+  targetDate?: string | null;
 }
 
 export interface CompleteTaskResult {
@@ -567,6 +570,15 @@ export function createApiClient(config: ServerConfig) {
         throw new ApiError(200, 'Unexpected response from GET /v1/health/summary.');
       }
       return summary;
+    },
+
+    async getProfile(): Promise<ProfileView> {
+      const payload = await request('/v1/profile', { method: 'GET' });
+      const profile = parseProfileView(payload);
+      if (!profile) {
+        throw new ApiError(200, 'Unexpected response from GET /v1/profile.');
+      }
+      return profile;
     },
 
     async logWeight(body: WeightLogBody): Promise<void> {
