@@ -44,7 +44,7 @@ fn v4_migration_copies_legacy_sleep_nights_and_preserves_old_table()
     )?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 12);
+    assert_eq!(ver, 13);
 
     let (ext_id, awake): (String, i64) = conn.query_row(
         "SELECT external_id, awake_minutes FROM sleep_sessions WHERE id = 'leg-1'",
@@ -354,6 +354,217 @@ async fn weight_validation_external_id_upsert_and_delete() -> Result<(), Box<dyn
 
     handle.abort();
     Ok(())
+}
+
+#[test]
+fn v13_migration_keeps_rows_and_frees_the_timestamp_for_replacements()
+-> Result<(), Box<dyn std::error::Error>> {
+    let conn = Connection::open_in_memory()?;
+    conn.execute_batch(
+        "CREATE TABLE sleep_nights (
+            id TEXT PRIMARY KEY, device_id TEXT NOT NULL, sleep_date TEXT NOT NULL,
+            start_iso TEXT NOT NULL, end_iso TEXT NOT NULL, duration_minutes INTEGER NOT NULL,
+            deep_minutes INTEGER, rem_minutes INTEGER, source TEXT NOT NULL, updated_at TEXT NOT NULL
+         );
+         CREATE TABLE body_metrics (
+            id TEXT PRIMARY KEY, device_id TEXT NOT NULL, metric TEXT NOT NULL,
+            value_num REAL NOT NULL, unit TEXT NOT NULL, measured_at TEXT NOT NULL,
+            source TEXT NOT NULL, external_id TEXT, deleted_at TEXT,
+            UNIQUE (device_id, metric, measured_at)
+         );
+         CREATE INDEX idx_body_metrics_metric_time ON body_metrics (metric, measured_at);
+         CREATE UNIQUE INDEX idx_body_metrics_device_external
+            ON body_metrics (device_id, external_id) WHERE external_id IS NOT NULL;
+         INSERT INTO sleep_nights VALUES (
+            'n-1', 'manual', '2026-12-20', '2026-12-19T16:00:00Z', '2026-12-20T00:00:00Z',
+            480, 90, 100, 'manual', '2026-12-20T00:05:00Z'
+         );
+         INSERT INTO body_metrics VALUES
+            ('w-legacy', 'dev', 'weight_kg', 61.0, 'kg', '2026-12-01T00:00:00.000Z', 'manual', NULL, NULL),
+            ('w-live', 'dev', 'weight_kg', 62.0, 'kg', '2026-12-02T00:00:00.000Z', 'health_connect', 'hc-1', NULL),
+            ('w-gone', 'dev', 'weight_kg', 63.0, 'kg', '2026-12-03T00:00:00.000Z', 'health_connect', 'hc-2', '2026-12-04T00:00:00Z');
+         PRAGMA user_version = 10;",
+    )?;
+    let dump = |c: &Connection| -> Result<Vec<String>, rusqlite::Error> {
+        let mut stmt = c.prepare(
+            "SELECT quote(id) || quote(device_id) || quote(metric) || quote(value_num) || quote(unit)
+                || quote(measured_at) || quote(source) || quote(external_id) || quote(deleted_at)
+             FROM body_metrics ORDER BY id",
+        )?;
+        stmt.query_map([], |r| r.get(0))?.collect()
+    };
+    let before = dump(&conn)?;
+
+    db::migrations::apply(&conn)?;
+    db::migrations::apply(&conn)?;
+
+    let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
+    assert_eq!(ver, 13);
+    assert_eq!(dump(&conn)?, before);
+    let nights: i64 = conn.query_row("SELECT COUNT(*) FROM sleep_nights", [], |r| r.get(0))?;
+    assert_eq!(nights, 1);
+
+    let insert = |id: &str, at: &str, ext: Option<&str>| {
+        conn.execute(
+            "INSERT INTO body_metrics (id, device_id, metric, value_num, unit, measured_at, source, external_id)
+             VALUES (?1, 'dev', 'weight_kg', 64.0, 'kg', ?2, 'x', ?3)",
+            rusqlite::params![id, at, ext],
+        )
+    };
+    // A new Health Connect record may share a timestamp with another one.
+    insert("w-new", "2026-12-02T00:00:00.000Z", Some("hc-3"))?;
+    // (deviceId, externalId) stays unique, and so does a live entry without externalId.
+    assert!(insert("w-dup-ext", "2026-12-09T00:00:00.000Z", Some("hc-1")).is_err());
+    assert!(insert("w-dup-time", "2026-12-01T00:00:00.000Z", None).is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn weight_replaced_at_the_same_time_is_not_lost() -> Result<(), Box<dyn std::error::Error>> {
+    let (base, tok, handle) = weight_server().await?;
+    let post = |ext: &str, kg: f64| {
+        json!({
+            "deviceId": "pixel", "externalId": ext, "valueNum": kg,
+            "measuredAt": "2026-12-28T01:00:00Z"
+        })
+    };
+
+    // Health Connect edits arrive as a new record first and the deletion of the old one after.
+    for (ext, kg) in [("hc-a", 72.0), ("hc-b", 71.0)] {
+        let (st, _) = http_json(
+            &base,
+            "POST",
+            "/v1/health/weight",
+            Some(&tok),
+            Some(&post(ext, kg)),
+        )
+        .await?;
+        assert_eq!(st, 201, "expected 201 for {ext}");
+    }
+    let (st, _) = http_json(
+        &base,
+        "DELETE",
+        "/v1/health/weight?deviceId=pixel&externalId=hc-a",
+        Some(&tok),
+        None,
+    )
+    .await?;
+    assert_eq!(st, 204);
+    // A soft-deleted entry must not block the same timestamp either.
+    let (st, _) = http_json(
+        &base,
+        "DELETE",
+        "/v1/health/weight?deviceId=pixel&externalId=hc-b",
+        Some(&tok),
+        None,
+    )
+    .await?;
+    assert_eq!(st, 204);
+    let (st, _) = http_json(
+        &base,
+        "POST",
+        "/v1/health/weight",
+        Some(&tok),
+        Some(&post("hc-c", 70.0)),
+    )
+    .await?;
+    assert_eq!(st, 201);
+
+    let (_, list) = http_json(&base, "GET", "/v1/health/weight", Some(&tok), None).await?;
+    let history = list["weightHistory"].as_array().ok_or("not array")?;
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0]["valueNum"], 70.0);
+
+    handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn weight_without_external_id_is_updated_in_place_and_deleted_by_id()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (base, tok, handle) = weight_server().await?;
+    let at = "2026-12-28T01:00:00Z";
+    let typed = |kg: f64| json!({ "deviceId": "pixel", "valueNum": kg, "measuredAt": at });
+
+    let (st, first) = http_json(
+        &base,
+        "POST",
+        "/v1/health/weight",
+        Some(&tok),
+        Some(&typed(72.0)),
+    )
+    .await?;
+    assert_eq!(st, 201);
+    let id = first["metric"]["id"]
+        .as_str()
+        .ok_or("missing id")?
+        .to_string();
+    let synced =
+        json!({ "deviceId": "pixel", "externalId": "hc-a", "valueNum": 73.0, "measuredAt": at });
+    let (st, _) = http_json(
+        &base,
+        "POST",
+        "/v1/health/weight",
+        Some(&tok),
+        Some(&synced),
+    )
+    .await?;
+    assert_eq!(st, 201);
+    // A retry without externalId still updates the entry that has none.
+    let (st, again) = http_json(
+        &base,
+        "POST",
+        "/v1/health/weight",
+        Some(&tok),
+        Some(&typed(72.5)),
+    )
+    .await?;
+    assert_eq!(st, 200);
+    assert_eq!(again["metric"]["id"].as_str(), Some(id.as_str()));
+
+    for (query, expected) in [
+        ("deviceId=pixel".to_string(), 400),
+        (format!("deviceId=pixel&externalId=hc-a&id={id}"), 400),
+        (format!("deviceId=other&id={id}"), 204),
+    ] {
+        let path = format!("/v1/health/weight?{query}");
+        let (st, _) = http_json(&base, "DELETE", &path, Some(&tok), None).await?;
+        assert_eq!(st, expected, "{query}");
+    }
+    let (_, list) = http_json(&base, "GET", "/v1/health/weight", Some(&tok), None).await?;
+    assert_eq!(
+        list["weightHistory"].as_array().ok_or("not array")?.len(),
+        2
+    );
+
+    let path = format!("/v1/health/weight?deviceId=pixel&id={id}");
+    let (st, _) = http_json(&base, "DELETE", &path, Some(&tok), None).await?;
+    assert_eq!(st, 204);
+    let (_, list) = http_json(&base, "GET", "/v1/health/weight", Some(&tok), None).await?;
+    let history = list["weightHistory"].as_array().ok_or("not array")?;
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0]["valueNum"], 73.0);
+
+    handle.abort();
+    Ok(())
+}
+
+async fn weight_server()
+-> Result<(String, String, tokio::task::JoinHandle<()>), Box<dyn std::error::Error>> {
+    let state = AppState::new(db::open_in_memory()?);
+    let (_, tok) = state
+        .write(|c| {
+            issue_token(
+                c,
+                "scale",
+                &[TokenScope::ReadHealth, TokenScope::WriteHealth],
+                None,
+                None,
+            )
+        })
+        .await?;
+    let (base, handle) = spawn_server(state).await?;
+    Ok((base, tok, handle))
 }
 
 async fn spawn_server(

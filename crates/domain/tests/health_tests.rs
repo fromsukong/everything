@@ -89,8 +89,8 @@ fn split_night_2200_2330_and_0030_0700_merges_without_counting_gap() {
     assert_eq!(n.sleep_date, "2026-12-31");
     assert_eq!(n.start_iso, "2026-12-30T15:00:00.000Z");
     assert_eq!(n.end_iso, "2026-12-31T00:00:00.000Z");
-    // Union = 90 + 390 = 480m; awake from longest session (part2) = 15m => 465m.
-    assert_eq!(n.duration_minutes, 465);
+    // Union = 90 + 390 = 480m; both parts' awake time (5m + 15m) => 460m.
+    assert_eq!(n.duration_minutes, 460);
     assert_eq!(n.nap_minutes, 0);
     assert_eq!(n.id, "s-part2");
     assert_eq!(n.source, "watch_b");
@@ -136,6 +136,60 @@ fn two_apps_same_night_do_not_double_count() {
     assert_eq!(n.rem_minutes, Some(105));
     assert_eq!(n.start_iso, "2026-12-30T16:00:00.000Z");
     assert_eq!(n.end_iso, "2026-12-31T00:05:00.000Z");
+}
+
+#[test]
+fn partly_overlapping_sessions_count_awake_for_the_uncovered_part_only() {
+    // 23:00-07:00 BKK (480m, awake 10m) and 06:00-09:00 BKK (180m, awake 30m).
+    // Only two thirds of the second session is new, so it adds 20m of awake time.
+    let main = session(
+        "s-a",
+        "phone",
+        "a-1",
+        "2026-12-30T16:00:00Z",
+        "2026-12-31T00:00:00Z",
+        "app_a",
+        (10, None, None),
+    );
+    let tail = session(
+        "s-b",
+        "phone",
+        "b-1",
+        "2026-12-30T23:00:00Z",
+        "2026-12-31T02:00:00Z",
+        "app_b",
+        (30, None, None),
+    );
+    let nights = derive_sleep_nights(&[tail, main]);
+    assert_eq!(nights.len(), 1);
+    // Union = 600m; awake = 10m + 20m.
+    assert_eq!(nights[0].duration_minutes, 570);
+}
+
+#[test]
+fn absurd_awake_in_one_part_cannot_eat_the_other_parts_sleep() {
+    let first = session(
+        "s-1",
+        "dev",
+        "1",
+        "2026-12-30T16:00:00Z",
+        "2026-12-30T20:00:00Z",
+        "manual",
+        (0, None, None),
+    );
+    let second = session(
+        "s-2",
+        "dev",
+        "2",
+        "2026-12-30T20:30:00Z",
+        "2026-12-30T21:00:00Z",
+        "manual",
+        (999, None, None),
+    );
+    let nights = derive_sleep_nights(&[first, second]);
+    assert_eq!(nights.len(), 1);
+    // The second part is all awake; the first 240m stay.
+    assert_eq!(nights[0].duration_minutes, 240);
 }
 
 #[test]

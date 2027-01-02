@@ -29,7 +29,7 @@ pub fn list_weight(conn: &Connection, limit: i64) -> Result<Vec<BodyMetric>, App
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT {METRIC_COLS} FROM body_metrics
          WHERE metric = 'weight_kg' AND deleted_at IS NULL
-         ORDER BY measured_at DESC
+         ORDER BY measured_at DESC, rowid DESC
          LIMIT ?1"
     ))?;
     let rows = stmt.query_map(params![limit], map_metric)?;
@@ -52,7 +52,8 @@ pub fn upsert_weight(
             .optional()?,
         None => tx
             .query_row(
-                "SELECT id FROM body_metrics WHERE device_id = ?1 AND metric = ?2 AND measured_at = ?3",
+                "SELECT id FROM body_metrics WHERE device_id = ?1 AND metric = ?2 AND measured_at = ?3
+                 ORDER BY external_id IS NULL DESC, deleted_at IS NULL DESC, rowid DESC LIMIT 1",
                 params![metric.device_id, metric.metric, metric.measured_at],
                 |r| r.get(0),
             )
@@ -107,13 +108,15 @@ pub fn upsert_weight(
 pub fn soft_delete_weight(
     conn: &mut Connection,
     device_id: &str,
-    external_id: &str,
+    external_id: Option<&str>,
+    id: Option<&str>,
     now_iso: &str,
 ) -> Result<(), AppError> {
     conn.execute(
         "UPDATE body_metrics SET deleted_at = ?1
-         WHERE device_id = ?2 AND external_id = ?3 AND metric = 'weight_kg' AND deleted_at IS NULL",
-        params![now_iso, device_id, external_id],
+         WHERE device_id = ?2 AND (external_id = ?3 OR id = ?4)
+           AND metric = 'weight_kg' AND deleted_at IS NULL",
+        params![now_iso, device_id, external_id, id],
     )?;
     Ok(())
 }

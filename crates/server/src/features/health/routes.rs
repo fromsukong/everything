@@ -27,6 +27,15 @@ struct DeleteHealthQuery {
     external_id: String,
 }
 
+/// Entries logged without an `externalId` are deleted by their `id`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeleteWeightQuery {
+    device_id: String,
+    external_id: Option<String>,
+    id: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SleepBody {
@@ -170,8 +179,15 @@ async fn post_weight(
 async fn delete_weight(
     State(state): State<AppState>,
     Extension(token): Extension<VerifiedToken>,
-    Query(query): Query<DeleteHealthQuery>,
+    Query(query): Query<DeleteWeightQuery>,
 ) -> Result<StatusCode, AppError> {
-    service::delete_weight(&state, &token, &query.device_id, &query.external_id).await?;
+    service::delete_weight(
+        &state,
+        &token,
+        &query.device_id,
+        query.external_id.as_deref(),
+        query.id.as_deref(),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }

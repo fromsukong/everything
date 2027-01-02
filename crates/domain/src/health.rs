@@ -102,6 +102,38 @@ fn latest_updated<'a>(a: &'a str, b: &'a str) -> &'a str {
     }
 }
 
+/// Awake time inside one episode. Overlapping sessions (two apps recording the same
+/// night) share it: each adds its awake time only for the part that no earlier one
+/// covers, starting with `longest`. Separate parts of a split night add up in full.
+fn episode_awake_ms(group: &[ParsedSession<'_>], longest: &SleepSession) -> i64 {
+    let mut order: Vec<&ParsedSession<'_>> = group.iter().collect();
+    order.sort_by_key(|s| (s.raw.id != longest.id, s.start - s.end));
+    let mut covered: Vec<(DateTime<Utc>, DateTime<Utc>)> = Vec::new();
+    let mut total: i64 = 0;
+    for item in order {
+        let len = (item.end - item.start).num_milliseconds();
+        let (mut low, mut high, mut fresh) = (item.start, item.end, len);
+        covered.retain(|&(from, to)| {
+            if from > item.end || to < item.start {
+                return true;
+            }
+            fresh -= (item.end.min(to) - item.start.max(from)).num_milliseconds();
+            (low, high) = (low.min(from), high.max(to));
+            false
+        });
+        covered.push((low, high));
+        let awake = item
+            .raw
+            .awake_minutes
+            .max(0)
+            .saturating_mul(60_000)
+            .min(len);
+        let share = i128::from(awake) * i128::from(fresh) / i128::from(len.max(1));
+        total = total.saturating_add(i64::try_from(share).unwrap_or(0));
+    }
+    total
+}
+
 fn build_episode<'a>(group: &[ParsedSession<'a>]) -> Option<Episode<'a>> {
     let first = group.first()?;
     let ep_start = first.start;
@@ -145,7 +177,7 @@ fn build_episode<'a>(group: &[ParsedSession<'a>]) -> Option<Episode<'a>> {
     union_ms = union_ms.saturating_add(cur_end.signed_duration_since(cur_start).num_milliseconds());
     let union_minutes = union_ms / 60_000;
     let asleep_minutes = union_minutes
-        .saturating_sub(longest.raw.awake_minutes.max(0))
+        .saturating_sub(episode_awake_ms(group, longest.raw) / 60_000)
         .max(0);
     let end_iso = fmt_millis(ep_end);
     let sleep_date = local_day_bkk(&end_iso).ok()?;

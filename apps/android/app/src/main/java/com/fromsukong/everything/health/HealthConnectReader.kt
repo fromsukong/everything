@@ -243,8 +243,9 @@ open class HealthConnectReader(
         initialToken: String,
         mapUpsert: (Record) -> T?,
     ): TypeBatch<T>? {
-        val upserts = mutableListOf<T>()
-        val deletedIds = mutableListOf<String>()
+        // Changes arrive oldest first, so the latest one for a record id wins.
+        val upserts = mutableListOf<Pair<String, T>>()
+        val deletedIds = linkedSetOf<String>()
         var token = initialToken
 
         do {
@@ -252,10 +253,17 @@ open class HealthConnectReader(
             if (response.changesTokenExpired) return null
             for (change in response.changes) {
                 when (change) {
-                    is UpsertionChange -> mapUpsert(change.record)?.let(upserts::add)
+                    is UpsertionChange -> mapUpsert(change.record)?.let { item ->
+                        val id = change.record.metadata.id.trim()
+                        deletedIds.remove(id)
+                        upserts.add(id to item)
+                    }
                     is DeletionChange -> {
                         val id = change.recordId.trim()
-                        if (id.isNotEmpty()) deletedIds.add(id)
+                        if (id.isNotEmpty()) {
+                            upserts.removeAll { it.first == id }
+                            deletedIds.add(id)
+                        }
                     }
                 }
             }
@@ -263,8 +271,8 @@ open class HealthConnectReader(
         } while (response.hasMore)
 
         return TypeBatch(
-            upserts = upserts,
-            deletedIds = deletedIds,
+            upserts = upserts.map { it.second },
+            deletedIds = deletedIds.toList(),
             nextToken = token,
         )
     }
@@ -358,6 +366,7 @@ open class HealthConnectReader(
             val total = stages
                 .filter {
                     it.stage == SleepSessionRecord.STAGE_TYPE_AWAKE ||
+                        it.stage == SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED ||
                         it.stage == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED
                 }
                 .sumOf { Duration.between(it.startTime, it.endTime).toMinutes().coerceAtLeast(0L) }

@@ -74,16 +74,31 @@ pub async fn delete_weight(
     state: &AppState,
     token: &VerifiedToken,
     device_id: &str,
-    external_id: &str,
+    external_id: Option<&str>,
+    id: Option<&str>,
 ) -> Result<(), AppError> {
     require_health_write(token)?;
     let device_id = validate_label(device_id, "deviceId", 128)?;
     token.require_bound_device(&device_id)?;
-    let external_id = validate_label(external_id, "externalId", 200)?;
+    if external_id.is_some() == id.is_some() {
+        return Err(AppError::BadRequest(
+            "exactly one of externalId or id is required".to_string(),
+        ));
+    }
+    let external_id = external_id
+        .map(|raw| validate_label(raw, "externalId", 200))
+        .transpose()?;
+    let id = id.map(|raw| validate_label(raw, "id", 200)).transpose()?;
     let now_iso = Utc::now().to_rfc3339();
     state
         .write(move |conn| {
-            weight_repo::soft_delete_weight(conn, &device_id, &external_id, &now_iso)
+            weight_repo::soft_delete_weight(
+                conn,
+                &device_id,
+                external_id.as_deref(),
+                id.as_deref(),
+                &now_iso,
+            )
         })
         .await
 }
