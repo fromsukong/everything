@@ -12,6 +12,20 @@ pub(crate) enum GoalsCommands {
     List,
     /// Create a goal.
     Add(Box<AddGoalArgs>),
+    /// Change an existing goal to a career milestone, keeping title, dates, and steps.
+    Update(UpdateGoalArgs),
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct UpdateGoalArgs {
+    /// Goal ID to update.
+    id: String,
+    /// Mark the goal as a career milestone measure.
+    #[arg(long)]
+    career: bool,
+    /// Optional career role ID (default: any active role).
+    #[arg(long, requires = "career")]
+    role_id: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -44,8 +58,14 @@ pub(crate) struct AddGoalArgs {
     #[arg(long, default_value = "all")]
     space: String,
     /// Linked habit ID.
-    #[arg(long, conflicts_with_all = ["weight_kg", "save_baht", "spend_limit_baht"])]
+    #[arg(long, conflicts_with_all = ["weight_kg", "save_baht", "spend_limit_baht", "career"])]
     habit: Option<String>,
+    /// Career milestone: achieved once a role ends on or after the goal start date.
+    #[arg(long, conflicts_with_all = ["weight_kg", "save_baht", "spend_limit_baht", "habit"])]
+    career: bool,
+    /// Optional career role ID for --career (defaults to any active role).
+    #[arg(long, requires = "career")]
+    role_id: Option<String>,
     /// Milestone step title, optionally with `@YYYY-MM-DD` due date (repeatable).
     #[arg(long = "step")]
     steps: Vec<String>,
@@ -169,6 +189,10 @@ fn print_goal(g: &Goal) {
             let done = g.steps.iter().filter(|s| s.done).count();
             format!("{done}/{} steps", g.steps.len())
         }
+        GoalMeasure::Career { role_id } => match role_id {
+            Some(role) => format!("career role {role}"),
+            None => "career milestone".to_string(),
+        },
     };
     let by = g
         .target_date
@@ -240,9 +264,50 @@ pub(crate) fn cmd_goals(json_mode: bool, action: GoalsCommands) -> ExitCode {
             }
             Err(err) => emit_error(json_mode, err),
         },
+        GoalsCommands::Update(args) => {
+            if !args.career {
+                return emit_error(json_mode, "--career is required");
+            }
+            let goals = match client.list_goals() {
+                Ok(goals) => goals,
+                Err(err) => return emit_error(json_mode, err),
+            };
+            let Some(goal) = goals.into_iter().find(|g| g.id == args.id) else {
+                return emit_error(json_mode, "goal not found");
+            };
+            let measure = match args.role_id {
+                Some(role) => json!({ "kind": "career", "roleId": role }),
+                None => json!({ "kind": "career" }),
+            };
+            let body = json!({
+                "title": goal.title,
+                "note": goal.note,
+                "areaId": goal.area_id,
+                "startDate": goal.start_date,
+                "targetDate": goal.target_date,
+                "measure": measure,
+                "steps": goal.steps,
+            });
+            match client.put_goal(&args.id, &body) {
+                Ok(goal) => {
+                    if json_mode {
+                        print_json(&json!({ "goal": goal }))
+                    } else {
+                        print_goal(&goal);
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(err) => emit_error(json_mode, err),
+            }
+        }
         GoalsCommands::Add(args) => {
             let args = *args;
-            let measure = if let Some(kg) = args.weight_kg {
+            let measure = if args.career {
+                match args.role_id {
+                    Some(role) => json!({ "kind": "career", "roleId": role }),
+                    None => json!({ "kind": "career" }),
+                }
+            } else if let Some(kg) = args.weight_kg {
                 json!({ "kind": "weight", "targetKg": kg })
             } else if let Some(baht) = args.save_baht {
                 match baht_to_satang(baht) {

@@ -34,6 +34,7 @@ struct CreateBody {
     start_iso: String,
     end_iso: String,
     repeat: Option<BlockRepeatRule>,
+    contact_ids: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -48,6 +49,8 @@ struct PatchBody {
     end_iso: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     repeat: Option<Option<BlockRepeatRule>>,
+    #[serde(default, deserialize_with = "double_option")]
+    contact_ids: Option<Option<Vec<String>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -89,6 +92,7 @@ async fn create(
             start_iso: body.start_iso,
             end_iso: body.end_iso,
             repeat: body.repeat,
+            contact_ids: body.contact_ids,
         },
     )
     .await?;
@@ -117,6 +121,7 @@ async fn patch_one(
             start_iso: body.start_iso,
             end_iso: body.end_iso,
             repeat: body.repeat,
+            contact_ids: body.contact_ids,
         },
     )
     .await?;

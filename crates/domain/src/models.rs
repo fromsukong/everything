@@ -180,6 +180,8 @@ pub struct PlanBlock {
     pub repeat: Option<BlockRepeatRule>,
     pub rev: i64,
     pub updated_at: String,
+    #[serde(default)]
+    pub people: Vec<crate::blocks::BlockPerson>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

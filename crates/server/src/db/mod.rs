@@ -11,6 +11,7 @@ pub mod schema_v17;
 pub mod schema_v18;
 pub mod schema_v19;
 pub mod schema_v20;
+pub mod schema_v21;
 pub mod schema_v3;
 pub mod schema_v4;
 pub mod schema_v5;

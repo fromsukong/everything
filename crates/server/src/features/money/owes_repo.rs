@@ -1,56 +1,6 @@
 use crate::error::AppError;
-use everything_domain::{Contact, MoneyOwe, OweKind};
-use rusqlite::{Connection, OptionalExtension, params};
-
-pub fn list_active_contacts(conn: &Connection) -> Result<Vec<Contact>, AppError> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT id, display_name, notes FROM contacts
-         WHERE deleted_at IS NULL
-         ORDER BY LOWER(display_name) ASC, id ASC",
-    )?;
-    let rows = stmt.query_map([], |r| {
-        Ok(Contact {
-            id: r.get(0)?,
-            name: r.get(1)?,
-            note: r.get(2)?,
-        })
-    })?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
-}
-
-pub fn contact_exists(conn: &Connection, id: &str) -> Result<bool, AppError> {
-    let found: Option<i64> = conn
-        .query_row(
-            "SELECT 1 FROM contacts WHERE id = ?1 AND deleted_at IS NULL LIMIT 1",
-            params![id],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(found.is_some())
-}
-
-pub fn upsert_contact(conn: &Connection, contact: &Contact, now_iso: &str) -> Result<(), AppError> {
-    conn.execute(
-        "INSERT INTO contacts (id, display_name, notes, created_at, updated_at, deleted_at)
-         VALUES (?1, ?2, ?3, ?4, ?4, NULL)
-         ON CONFLICT (id) DO UPDATE SET
-           display_name = excluded.display_name,
-           notes = excluded.notes,
-           updated_at = excluded.updated_at,
-           deleted_at = NULL",
-        params![contact.id, contact.name, contact.note, now_iso],
-    )?;
-    Ok(())
-}
-
-pub fn soft_delete_contact(conn: &Connection, id: &str, now_iso: &str) -> Result<bool, AppError> {
-    let changed = conn.execute(
-        "UPDATE contacts SET deleted_at = ?2, updated_at = ?2
-         WHERE id = ?1 AND deleted_at IS NULL",
-        params![id, now_iso],
-    )?;
-    Ok(changed > 0)
-}
+use everything_domain::{MoneyOwe, OweKind};
+use rusqlite::{Connection, params};
 
 pub fn list_active_owes(
     conn: &Connection,

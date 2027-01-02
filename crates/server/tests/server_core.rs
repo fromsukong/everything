@@ -318,7 +318,7 @@ fn file_pool_sets_user_version_permissions_and_read_only_reader()
     let (writer, reader) = db::open_pool(&db_path)?;
 
     let user_version: i64 = writer.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(user_version, 20);
+    assert_eq!(user_version, 21);
 
     #[cfg(unix)]
     {

@@ -1,7 +1,9 @@
 use crate::error::AppError;
+use crate::features::blocks::people_repo;
 use crate::features::blocks::repo::{BLOCK_COLS, ensure_refs_exist, map_block_row};
 use everything_domain::{BlockRepeatRule, PlanBlock, normalize_block_bounds};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::collections::HashSet;
 
 #[derive(Debug)]
 pub struct BlockPatch {
@@ -11,6 +13,7 @@ pub struct BlockPatch {
     pub start_iso: Option<String>,
     pub end_iso: Option<String>,
     pub repeat: Option<Option<BlockRepeatRule>>,
+    pub contact_ids: Option<Option<Vec<String>>>,
 }
 
 #[derive(Debug)]
@@ -20,6 +23,12 @@ pub enum RemoveOutcome {
     NotFound,
 }
 
+fn set_changed(current: &[String], desired: &[String]) -> bool {
+    let cur: HashSet<&str> = current.iter().map(String::as_str).collect();
+    let des: HashSet<&str> = desired.iter().map(String::as_str).collect();
+    cur != des
+}
+
 pub fn patch(
     conn: &mut Connection,
     id: &str,
@@ -27,7 +36,7 @@ pub fn patch(
     now_iso: &str,
 ) -> Result<PlanBlock, AppError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let Some(current) = tx
+    let Some(mut current) = tx
         .query_row(
             &format!(
                 "SELECT {BLOCK_COLS} FROM plan_blocks WHERE id = ?1 AND deleted_at IS NULL LIMIT 1"
@@ -40,6 +49,19 @@ pub fn patch(
         tx.commit()?;
         return Err(AppError::NotFound(format!("block not found: {id}")));
     };
+    current.people = people_repo::load_block_people(&tx, &current.id)?;
+    let desired_people = match &fields.contact_ids {
+        None => None,
+        Some(None) => Some(Vec::new()),
+        Some(Some(ids)) => Some(ids.clone()),
+    };
+    if let Some(desired) = desired_people.as_deref() {
+        people_repo::ensure_contacts_exist(&tx, desired)?;
+    }
+    let current_ids = people_repo::load_block_contact_ids(&tx, id)?;
+    let people_changed = desired_people
+        .as_ref()
+        .is_some_and(|desired| set_changed(&current_ids, desired));
 
     let title = fields.title.as_deref().unwrap_or(&current.title);
     let task_id = fields
@@ -61,7 +83,8 @@ pub fn patch(
         || para_item_id != current.para_item_id.as_deref()
         || start_iso != current.start_iso
         || end_iso != current.end_iso
-        || repeat != current.repeat;
+        || repeat != current.repeat
+        || people_changed;
     if !changed {
         tx.commit()?;
         return Ok(current);
@@ -87,6 +110,16 @@ pub fn patch(
             id,
         ],
     )?;
+    let people = if people_changed {
+        people_repo::replace_block_people(
+            &tx,
+            id,
+            desired_people.as_deref().unwrap_or(&[]),
+            now_iso,
+        )?
+    } else {
+        current.people
+    };
     let updated = PlanBlock {
         id: current.id,
         title: title.to_string(),
@@ -97,6 +130,7 @@ pub fn patch(
         repeat,
         rev: current.rev + 1,
         updated_at: now_iso.to_string(),
+        people,
     };
     tx.commit()?;
     Ok(updated)

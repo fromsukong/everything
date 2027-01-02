@@ -15,7 +15,6 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/goals", get(list))
         .route("/goals/{id}", put(upsert).delete(remove))
-        .route("/goals/{id}/complete", post(complete))
         .route("/goals/{id}/drop", post(drop_goal))
         .route("/goals/{id}/reopen", post(reopen))
 }
@@ -45,15 +44,6 @@ async fn upsert(
         StatusCode::OK
     };
     Ok((code, Json(json!({ "goal": goal }))))
-}
-
-async fn complete(
-    State(state): State<AppState>,
-    Extension(token): Extension<VerifiedToken>,
-    Path(id): Path<String>,
-) -> Result<Json<Value>, AppError> {
-    let goal = service::change_status(&state, &token, &id, GoalStatus::Done).await?;
-    Ok(Json(json!({ "goal": goal })))
 }
 
 async fn drop_goal(

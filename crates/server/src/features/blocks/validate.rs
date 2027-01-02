@@ -1,5 +1,6 @@
 use crate::error::AppError;
 use everything_domain::BlockRepeatRule;
+use std::collections::HashSet;
 
 #[derive(Debug)]
 pub struct CreateBlockInput {
@@ -10,6 +11,7 @@ pub struct CreateBlockInput {
     pub start_iso: String,
     pub end_iso: String,
     pub repeat: Option<BlockRepeatRule>,
+    pub contact_ids: Option<Vec<String>>,
 }
 
 #[derive(Debug)]
@@ -20,6 +22,7 @@ pub struct PatchBlockInput {
     pub start_iso: Option<String>,
     pub end_iso: Option<String>,
     pub repeat: Option<Option<BlockRepeatRule>>,
+    pub contact_ids: Option<Option<Vec<String>>>,
 }
 
 pub(super) fn validate_id(raw: &str, field: &str) -> Result<String, AppError> {
@@ -51,4 +54,27 @@ pub(super) fn validate_title(raw: &str) -> Result<String, AppError> {
         ));
     }
     Ok(trimmed)
+}
+
+const MAX_BLOCK_PEOPLE: usize = 20;
+
+pub(super) fn validate_contact_ids(raw: &[String]) -> Result<Vec<String>, AppError> {
+    if raw.len() > MAX_BLOCK_PEOPLE {
+        return Err(AppError::BadRequest(format!(
+            "contactIds must contain at most {MAX_BLOCK_PEOPLE} entries"
+        )));
+    }
+    let mut seen = HashSet::with_capacity(raw.len());
+    let mut out = Vec::with_capacity(raw.len());
+    for raw_id in raw {
+        let trimmed = raw_id.trim();
+        let count = trimmed.chars().count();
+        if count == 0 || count > 200 || trimmed.chars().any(char::is_control) {
+            return Err(AppError::BadRequest("contactId is invalid".to_string()));
+        }
+        if seen.insert(trimmed.to_string()) {
+            out.push(trimmed.to_string());
+        }
+    }
+    Ok(out)
 }

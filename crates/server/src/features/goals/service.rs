@@ -31,7 +31,13 @@ pub async fn list_goals(state: &AppState, token: &VerifiedToken) -> Result<Vec<G
         .into_iter()
         .map(repo::decode_goal)
         .collect::<Result<Vec<_>, _>>()?;
-    evaluate_goals(state, decoded, today).await
+    let mut goals = evaluate_goals(state, decoded, today).await?;
+    goals.sort_by_key(|g| match g.status {
+        GoalStatus::Active => 0u8,
+        GoalStatus::Done => 1u8,
+        GoalStatus::Dropped => 2u8,
+    });
+    Ok(goals)
 }
 
 pub async fn put_goal(

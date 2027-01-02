@@ -1,81 +1,17 @@
 use crate::error::AppError;
-use crate::features::money::contacts_dto::{
-    MAX_ID_CHARS, MAX_NAME_CHARS, MAX_NOTE_CHARS, MAX_OWE_SATANG, PutContactBody, PutOweBody,
-    validate_date, validate_optional_text, validate_required,
+use crate::features::contacts::repo as contacts_repo;
+use crate::features::contacts::validate::{MAX_ID_CHARS, validate_required};
+use crate::features::money::owes_dto::{
+    MAX_OWE_NOTE_CHARS, MAX_OWE_SATANG, PutOweBody, validate_date, validate_optional_text,
 };
-use crate::features::money::{contacts_repo, month_tx_repo, rules_repo};
+use crate::features::money::{month_tx_repo, owes_repo, rules_repo};
 use crate::state::AppState;
 use chrono::{SecondsFormat, Utc};
-use everything_domain::{
-    Contact, ContactView, MoneyOwe, OweKind, compute_contact_balances, contact_balance_delta,
-    drop_alerts_with_remap, validate_owe_against_tx,
-};
+use everything_domain::{MoneyOwe, OweKind, drop_alerts_with_remap, validate_owe_against_tx};
 use std::collections::HashMap;
 
 fn now_iso() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
-}
-
-pub async fn list_contacts(state: &AppState) -> Result<Vec<ContactView>, AppError> {
-    state
-        .read(|conn| {
-            let contacts = contacts_repo::list_active_contacts(conn)?;
-            let owes = contacts_repo::list_active_owes(conn, None)?;
-            let (views, _, _) = compute_contact_balances(&contacts, &owes);
-            Ok(views)
-        })
-        .await
-}
-
-pub async fn put_contact(
-    state: &AppState,
-    id: &str,
-    body: PutContactBody,
-) -> Result<ContactView, AppError> {
-    let contact = Contact {
-        id: validate_required(id, "id", MAX_ID_CHARS)?,
-        name: validate_required(&body.name, "name", MAX_NAME_CHARS)?,
-        note: validate_optional_text(body.note.as_deref(), "note", MAX_NOTE_CHARS)?,
-    };
-    let now = now_iso();
-    state
-        .write(move |conn| {
-            contacts_repo::upsert_contact(conn, &contact, &now)?;
-            let owes = contacts_repo::list_active_owes(conn, Some(&contact.id))?;
-            let balance_satang = owes.iter().fold(0i64, |acc, o| {
-                acc.saturating_add(contact_balance_delta(o.kind, o.amount_satang))
-            });
-            Ok(ContactView {
-                id: contact.id,
-                name: contact.name,
-                note: contact.note,
-                balance_satang,
-            })
-        })
-        .await
-}
-
-pub async fn delete_contact(state: &AppState, id: &str) -> Result<(), AppError> {
-    let id = validate_required(id, "id", MAX_ID_CHARS)?;
-    let now = now_iso();
-    state
-        .write(move |conn| {
-            if !contacts_repo::contact_exists(conn, &id)? {
-                return Err(AppError::NotFound("contact not found".to_string()));
-            }
-            let owes = contacts_repo::list_active_owes(conn, Some(&id))?;
-            let balance = owes.iter().fold(0i64, |acc, o| {
-                acc.saturating_add(contact_balance_delta(o.kind, o.amount_satang))
-            });
-            if balance != 0 {
-                return Err(AppError::Conflict(
-                    "contact balance is not zero".to_string(),
-                ));
-            }
-            contacts_repo::soft_delete_contact(conn, &id, &now)?;
-            Ok(())
-        })
-        .await
 }
 
 pub async fn list_owes(
@@ -88,7 +24,7 @@ pub async fn list_owes(
         .map(|s| validate_required(s, "contactId", MAX_ID_CHARS))
         .transpose()?;
     state
-        .read(move |conn| contacts_repo::list_active_owes(conn, filter.as_deref()))
+        .read(move |conn| owes_repo::list_active_owes(conn, filter.as_deref()))
         .await
 }
 
@@ -116,7 +52,7 @@ pub async fn put_owe(state: &AppState, id: &str, body: PutOweBody) -> Result<Mon
         amount_satang: body.amount_satang,
         tx_id,
         occurred_on: validate_date(&body.occurred_on)?,
-        note: validate_optional_text(body.note.as_deref(), "note", MAX_NOTE_CHARS)?,
+        note: validate_optional_text(body.note.as_deref(), "note", MAX_OWE_NOTE_CHARS)?,
         space,
     };
     let now = now_iso();
@@ -151,7 +87,7 @@ pub async fn put_owe(state: &AppState, id: &str, body: PutOweBody) -> Result<Mon
                     .map(|t| t.amount_satang)
                     .or(raw_amount)
                     .ok_or_else(|| AppError::NotFound("transaction not found".to_string()))?;
-                let all_owes = contacts_repo::list_active_owes(conn, None)?;
+                let all_owes = owes_repo::list_active_owes(conn, None)?;
                 let existing: Vec<&MoneyOwe> = all_owes
                     .iter()
                     .filter(|o| {
@@ -164,7 +100,7 @@ pub async fn put_owe(state: &AppState, id: &str, body: PutOweBody) -> Result<Mon
                 validate_owe_against_tx(owe.kind, owe.amount_satang, tx_amount, &existing, &owe.id)
                     .map_err(|e| AppError::BadRequest(e.message().to_string()))?;
             }
-            contacts_repo::upsert_owe(conn, &owe, &now)?;
+            owes_repo::upsert_owe(conn, &owe, &now)?;
             Ok(owe)
         })
         .await
@@ -174,7 +110,7 @@ pub async fn delete_owe(state: &AppState, id: &str) -> Result<(), AppError> {
     let id = validate_required(id, "id", MAX_ID_CHARS)?;
     let now = now_iso();
     let found = state
-        .write(move |conn| contacts_repo::soft_delete_owe(conn, &id, &now))
+        .write(move |conn| owes_repo::soft_delete_owe(conn, &id, &now))
         .await?;
     if !found {
         return Err(AppError::NotFound("owe not found".to_string()));

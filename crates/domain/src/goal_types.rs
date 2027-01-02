@@ -52,6 +52,10 @@ pub enum GoalMeasure {
         #[serde(rename = "habitId")]
         habit_id: String,
     },
+    Career {
+        #[serde(rename = "roleId", default, skip_serializing_if = "Option::is_none")]
+        role_id: Option<String>,
+    },
 }
 
 impl GoalMeasure {
@@ -62,6 +66,7 @@ impl GoalMeasure {
             Self::Save { .. } => "save",
             Self::Spend { .. } => "spend",
             Self::Habit { .. } => "habit",
+            Self::Career { .. } => "career",
         }
     }
 }

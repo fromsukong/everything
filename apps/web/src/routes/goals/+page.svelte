@@ -160,13 +160,12 @@
     }
   }
 
-  async function handleStatus(goal: Goal, action: 'complete' | 'drop' | 'reopen'): Promise<void> {
+  async function handleStatus(goal: Goal, action: 'drop' | 'reopen'): Promise<void> {
     if (!config || busyGoalId) return;
     busyGoalId = goal.id;
     const api = createApiClient(config);
     try {
-      if (action === 'complete') await api.completeGoal(goal.id);
-      else if (action === 'drop') await api.dropGoal(goal.id);
+      if (action === 'drop') await api.dropGoal(goal.id);
       else await api.reopenGoal(goal.id);
       await load();
     } catch (error) {

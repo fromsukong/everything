@@ -33,6 +33,22 @@ impl BlockRepeatRule {
     }
 }
 
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockPerson {
+    pub contact_id: String,
+    pub name: String,
+}
+
+impl std::fmt::Debug for BlockPerson {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BlockPerson")
+            .field("contact_id", &self.contact_id)
+            .field("name", &"<redacted>")
+            .finish()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanBlockOccurrence {
@@ -46,6 +62,7 @@ pub struct PlanBlockOccurrence {
     pub date: String,
     pub rev: i64,
     pub series_start_iso: String,
+    pub people: Vec<BlockPerson>,
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +76,8 @@ pub struct PlanBlockSeries {
     pub repeat: Option<BlockRepeatRule>,
     pub rev: i64,
     pub skipped_dates: HashSet<String>,
+    pub people: Vec<BlockPerson>,
+    pub removed_at: Option<String>,
 }
 
 pub fn bkk_offset() -> Result<FixedOffset, String> {
@@ -172,6 +191,7 @@ pub fn expand_block_series(
                 date: start_bkk.format("%Y-%m-%d").to_string(),
                 rev: block.rev,
                 series_start_iso: start_str,
+                people: block.people.clone(),
             }]);
         }
         return Ok(Vec::new());
@@ -212,6 +232,7 @@ pub fn expand_block_series(
                     date: date_str,
                     rev: block.rev,
                     series_start_iso: series_start_str.clone(),
+                    people: block.people.clone(),
                 });
             }
         }

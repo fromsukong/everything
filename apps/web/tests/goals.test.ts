@@ -205,4 +205,64 @@ describe('goals parsing and formatting', () => {
     expect(byId.get('new-dated')?.dueDate).toBe('2027-03-01');
     expect('dueDate' in byId.get('new-plain')!).toBe(false);
   });
+
+  test('parses career milestone goals and preserves career measure in drafts', () => {
+    const base = {
+      id: 'g-career',
+      title: 'Career step',
+      note: null,
+      areaId: null,
+      startDate: '2027-01-01',
+      targetDate: null,
+      steps: [{ id: 's1', title: 'Plan', done: false }],
+      status: 'active',
+      progress: {
+        percent: null,
+        current: null,
+        target: null,
+        start: null,
+        pace: 'no_data',
+        asOf: null,
+        weekDone: null,
+        perWeek: null,
+        streak: null,
+        streakUnit: null,
+      },
+    };
+    const parsed = parseGoalsResponse({
+      goals: [
+        { ...base, measure: { kind: 'career' } },
+        { ...base, id: 'g-role', measure: { kind: 'career', roleId: 'r-1' } },
+        { ...base, id: 'g-null-role', measure: { kind: 'career', roleId: null } },
+      ],
+    });
+    expect(parsed).not.toBeNull();
+    expect(parsed?.[0]?.measure).toEqual({ kind: 'career' });
+    expect(goalSummaryLine(parsed![0]!)).toBe('Career milestone');
+    expect(parsed?.[1]?.measure).toEqual({ kind: 'career', roleId: 'r-1' });
+    expect(parsed?.[2]?.measure).toEqual({ kind: 'career' });
+
+    expect(
+      parseGoalsResponse({ goals: [{ ...base, measure: { kind: 'career', roleId: 42 } }] }),
+    ).toBeNull();
+
+    const withRole = parsed![1]!;
+    const draft = draftFromGoal(withRole, '2027-01-02', []);
+    expect(draft.measureKind).toBe('career');
+    const validated = validateGoalDraft(draft, withRole);
+    expect(validated.ok).toBe(true);
+    if (validated.ok) {
+      expect(validated.body.measure).toEqual({ kind: 'career', roleId: 'r-1' });
+      expect(validated.body.title).toBe('Career step');
+      expect(validated.body.startDate).toBe('2027-01-01');
+      expect(validated.body.targetDate).toBeNull();
+    }
+
+    const anyDraft = draftFromGoal(parsed![0]!, '2027-01-02', []);
+    const anyValidated = validateGoalDraft(anyDraft, parsed![0]!);
+    expect(anyValidated.ok).toBe(true);
+    if (anyValidated.ok) {
+      expect(anyValidated.body.measure).toEqual({ kind: 'career' });
+    }
+  });
 });

@@ -34,8 +34,7 @@ pub fn list_goals(conn: &Connection) -> Result<Vec<RawGoalRow>, AppError> {
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT {GOAL_COLS} FROM goals
          WHERE deleted_at IS NULL
-         ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'done' THEN 1 ELSE 2 END,
-                  created_at ASC, id ASC"
+         ORDER BY created_at ASC, id ASC"
     ))?;
     let rows = stmt.query_map([], map_goal)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)

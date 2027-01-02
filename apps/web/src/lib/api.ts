@@ -635,15 +635,6 @@ export function createApiClient(config: ServerConfig) {
       return goal;
     },
 
-    async completeGoal(id: string): Promise<Goal> {
-      const payload = await request(`/v1/goals/${encodeURIComponent(id)}/complete`, {
-        method: 'POST',
-      });
-      const goal = parseGoalResponse(payload);
-      if (!goal) throw new ApiError(200, 'Unexpected response from POST /v1/goals/complete.');
-      return goal;
-    },
-
     async dropGoal(id: string): Promise<Goal> {
       const payload = await request(`/v1/goals/${encodeURIComponent(id)}/drop`, {
         method: 'POST',

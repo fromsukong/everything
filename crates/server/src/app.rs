@@ -1,14 +1,13 @@
 use crate::features::{
-    activity, blocks, calendar, career, goals, habits, health, mcp, money, para, profile, tasks,
-    timeline, today,
+    activity, blocks, calendar, career, contacts, goals, habits, health, mcp, money, para, profile,
+    tasks, timeline, today,
 };
 use crate::middleware::auth::require_auth;
 use crate::state::AppState;
-use axum::Router;
-use axum::extract::DefaultBodyLimit;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{HeaderValue, Method};
 use axum::middleware::from_fn_with_state;
+use axum::{Router, extract::DefaultBodyLimit};
 use std::net::SocketAddr;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -34,6 +33,7 @@ pub fn build_router(state: AppState) -> Router {
     let v1 = Router::new()
         .merge(activity::routes::router())
         .merge(blocks::routes::router())
+        .merge(contacts::routes::router())
         .merge(para::routes::router())
         .merge(calendar::routes::router())
         .merge(career::routes::router())

@@ -3,21 +3,8 @@ use chrono::{Datelike, NaiveDate};
 use serde::Deserialize;
 use std::fmt;
 
-pub const MAX_ID_CHARS: usize = 200;
-pub const MAX_NAME_CHARS: usize = 120;
-pub const MAX_NOTE_CHARS: usize = 500;
 pub const MAX_OWE_SATANG: i64 = 1_000_000_000_000;
-
-pub fn validate_required(raw: &str, field: &str, max_chars: usize) -> Result<String, AppError> {
-    let s = raw.trim();
-    let count = s.chars().count();
-    if count == 0 || count > max_chars || s.chars().any(char::is_control) {
-        return Err(AppError::BadRequest(format!(
-            "{field} must be 1..={max_chars} non-control characters"
-        )));
-    }
-    Ok(s.to_string())
-}
+pub const MAX_OWE_NOTE_CHARS: usize = 500;
 
 pub fn validate_optional_text(
     raw: Option<&str>,
@@ -42,22 +29,6 @@ pub fn validate_date(raw: &str) -> Result<String, AppError> {
         .filter(|d| s.len() == 10 && (2000..=2100).contains(&d.year()))
         .map(|_| s.to_string())
         .ok_or_else(|| AppError::BadRequest("occurredOn must be YYYY-MM-DD".to_string()))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PutContactBody {
-    pub name: String,
-    pub note: Option<String>,
-}
-
-impl fmt::Debug for PutContactBody {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PutContactBody")
-            .field("name", &"<redacted>")
-            .field("note", &self.note.as_ref().map(|_| "<redacted>"))
-            .finish()
-    }
 }
 
 #[derive(Debug, Deserialize)]

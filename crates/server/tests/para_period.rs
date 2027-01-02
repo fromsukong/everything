@@ -29,7 +29,7 @@ fn v20_migration_is_safe_to_rerun_and_handles_partial_columns()
 
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 20);
+    assert_eq!(ver, 21);
 
     // Existing row has NULL start_date/target_date.
     let (s, t): (Option<String>, Option<String>) = conn.query_row(

@@ -11,14 +11,15 @@ import {
 
 export type GoalStatus = 'active' | 'done' | 'dropped';
 export type GoalPace = 'on_track' | 'behind' | 'over' | 'no_data';
-export type GoalMeasureKind = 'none' | 'weight' | 'save' | 'spend' | 'habit';
+export type GoalMeasureKind = 'none' | 'weight' | 'save' | 'spend' | 'habit' | 'career';
 
 export type GoalMeasure =
   | { kind: 'none' }
   | { kind: 'weight'; targetKg: number }
   | { kind: 'save'; targetSatang: number }
   | { kind: 'spend'; limitSatang: number; space: string }
-  | { kind: 'habit'; habitId: string };
+  | { kind: 'habit'; habitId: string }
+  | { kind: 'career'; roleId?: string };
 
 export interface GoalStep {
   id: string;
@@ -122,6 +123,11 @@ function parseMeasure(raw: unknown): GoalMeasure | null {
   }
   if (raw.kind === 'habit' && typeof raw.habitId === 'string') {
     return { kind: 'habit', habitId: raw.habitId };
+  }
+  if (raw.kind === 'career') {
+    if (raw.roleId === undefined || raw.roleId === null) return { kind: 'career' };
+    if (typeof raw.roleId === 'string') return { kind: 'career', roleId: raw.roleId };
+    return null;
   }
   return null;
 }
@@ -261,6 +267,7 @@ export function goalSummaryLine(goal: Goal): string {
     if (progress.weekDone === null || progress.perWeek === null) return 'Habit unavailable';
     return `${progress.weekDone} of ${progress.perWeek} this week`;
   }
+  if (measure.kind === 'career') return 'Career milestone';
   if (steps.length === 0) return 'No steps yet';
   const done = steps.filter((s) => s.done).length;
   return `${done} of ${steps.length} steps`;
@@ -439,6 +446,12 @@ export function validateGoalDraft(
     if (satang === null) return { ok: false, error: 'Enter a positive monthly spending limit.' };
     const space = draft.spendSpace.trim() || 'all';
     measure = { kind: 'spend', limitSatang: satang, space };
+  } else if (draft.measureKind === 'career') {
+    const existing =
+      originalGoal && originalGoal.measure.kind === 'career' ? originalGoal.measure : null;
+    measure = existing?.roleId
+      ? { kind: 'career', roleId: existing.roleId }
+      : { kind: 'career' };
   } else if (draft.habitMode === 'new') {
     const res = validateHabitDraft(draft.newHabit);
     if (!res.ok) return { ok: false, error: res.error };

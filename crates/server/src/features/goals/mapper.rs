@@ -104,6 +104,15 @@ pub fn decode_goal(row: RawGoalRow) -> Result<DecodedGoal, AppError> {
                 .ok_or_else(|| AppError::Internal("stored habit habitId missing".into()))?
                 .to_string(),
         },
+        "career" => GoalMeasure::Career {
+            role_id: match params.get("roleId") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) => Some(s.clone()),
+                Some(_) => {
+                    return Err(AppError::Internal("stored career roleId is invalid".into()));
+                }
+            },
+        },
         _ => {
             return Err(AppError::Internal(
                 "stored goal measure kind is invalid".into(),

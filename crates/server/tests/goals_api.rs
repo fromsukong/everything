@@ -26,7 +26,7 @@ struct Tokens {
 async fn server() -> Result<(SocketAddr, Tokens), Box<dyn std::error::Error>> {
     let conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 20);
+    assert_eq!(version, 21);
     let (_, full) = issue_token(&conn, "full", &parse_scopes_csv(ALL_SCOPES)?, None, None)?;
     let (_, read_both) = issue_token(
         &conn,
@@ -115,7 +115,7 @@ async fn goals_scopes_validation_and_privacy_safe_errors() -> TestResult {
     .await?;
     assert_eq!(st, 403);
     let (st, _) = call(addr, "POST", "/v1/goals/g1/complete", &t.read_both, None).await?;
-    assert_eq!(st, 403);
+    assert_eq!(st, 404);
     let (st, _) = call(addr, "DELETE", "/v1/goals/g1", &t.read_both, None).await?;
     assert_eq!(st, 403);
 
@@ -282,13 +282,9 @@ async fn goals_crud_status_idempotency_and_live_progress() -> TestResult {
     assert_eq!(gw["goal"]["progress"]["target"], 68.0);
     assert_eq!(gw["goal"]["progress"]["pace"], "on_track");
 
-    // Complete -> PUT does NOT reset status -> reopen -> drop -> delete.
-    let (st, body) = call(addr, "POST", "/v1/goals/g-w/complete", &t.full, None).await?;
-    assert_eq!(st, 200);
-    assert_eq!(
-        serde_json::from_str::<Value>(&body)?["goal"]["status"],
-        "done"
-    );
+    // Manual complete is removed -> PUT updates while keeping active -> reopen -> drop -> delete.
+    let (st, _) = call(addr, "POST", "/v1/goals/g-w/complete", &t.full, None).await?;
+    assert_eq!(st, 404);
     let (st, body) = call(
         addr,
         "PUT",
@@ -307,7 +303,7 @@ async fn goals_crud_status_idempotency_and_live_progress() -> TestResult {
     assert_eq!(st, 200);
     assert_eq!(
         serde_json::from_str::<Value>(&body)?["goal"]["status"],
-        "done"
+        "active"
     );
 
     let (st, body) = call(addr, "POST", "/v1/goals/g-w/drop", &t.full, None).await?;

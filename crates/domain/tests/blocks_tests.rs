@@ -29,6 +29,8 @@ fn series(
             .iter()
             .map(|s| (*s).to_string())
             .collect::<HashSet<_>>(),
+        people: Vec::new(),
+        removed_at: None,
     }
 }
 

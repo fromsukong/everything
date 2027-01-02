@@ -14,7 +14,7 @@
     busy: boolean;
     onEdit: (goal: Goal) => void;
     onToggleStep: (goal: Goal, stepId: string) => void;
-    onChangeStatus: (goal: Goal, action: 'complete' | 'drop' | 'reopen') => void;
+    onChangeStatus: (goal: Goal, action: 'drop' | 'reopen') => void;
   }
 
   let { goal, areaName, todayIso, busy, onEdit, onToggleStep, onChangeStatus }: Props = $props();
@@ -116,9 +116,6 @@
 
   <div class="card-actions">
     {#if goal.status === 'active'}
-      <button type="button" class="ghost-btn" disabled={busy} onclick={() => onChangeStatus(goal, 'complete')}>
-        Mark done
-      </button>
       <button type="button" class="ghost-btn muted" disabled={busy} onclick={() => onChangeStatus(goal, 'drop')}>
         Drop
       </button>

@@ -110,8 +110,22 @@ pub(crate) fn parse_measure(raw: &Value) -> Result<(GoalMeasure, String), AppErr
                 json!({ "habitId": habit_id }).to_string(),
             ))
         }
+        "career" => {
+            let role_id = match obj.get("roleId") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) => {
+                    Some(validate_id(s).map_err(|_| bad("measure.roleId is invalid"))?)
+                }
+                Some(_) => return Err(bad("measure.roleId must be a string or null")),
+            };
+            let params = match &role_id {
+                Some(id) => json!({ "roleId": id }).to_string(),
+                None => "{}".to_string(),
+            };
+            Ok((GoalMeasure::Career { role_id }, params))
+        }
         _ => Err(bad(
-            "measure.kind must be none, weight, save, spend, or habit",
+            "measure.kind must be none, weight, save, spend, habit, or career",
         )),
     }
 }

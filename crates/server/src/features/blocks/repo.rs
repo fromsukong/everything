@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::features::blocks::people_repo;
 use everything_domain::{BlockRepeatRule, PlanBlock, PlanBlockSeries};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -6,13 +7,6 @@ use std::collections::{HashMap, HashSet};
 
 pub(super) const BLOCK_COLS: &str =
     "id, title, task_id, para_item_id, start_iso, end_iso, repeat_rule, rev, updated_at";
-
-#[derive(Debug)]
-pub enum SkipOutcome {
-    Skipped,
-    NotFound,
-    NotRepeating,
-}
 
 fn parse_repeat(raw: &str, col: usize) -> Result<BlockRepeatRule, rusqlite::Error> {
     BlockRepeatRule::parse_str(raw).ok_or_else(|| {
@@ -43,6 +37,7 @@ pub(super) fn map_block_row(r: &Row<'_>) -> Result<PlanBlock, rusqlite::Error> {
         repeat,
         rev: r.get(7)?,
         updated_at: r.get(8)?,
+        people: Vec::new(),
     })
 }
 
@@ -98,7 +93,7 @@ pub fn list_series(
         let (block_id, date) = row?;
         skip_map.entry(block_id).or_default().insert(date);
     }
-
+    let mut people_map = people_repo::load_people_map(conn)?;
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT {BLOCK_COLS} FROM plan_blocks
          WHERE deleted_at IS NULL
@@ -118,7 +113,7 @@ pub fn list_series(
                 HashSet::new()
             };
             PlanBlockSeries {
-                id: b.id,
+                id: b.id.clone(),
                 title: b.title,
                 task_id: b.task_id,
                 para_item_id: b.para_item_id,
@@ -127,6 +122,8 @@ pub fn list_series(
                 repeat: b.repeat,
                 rev: b.rev,
                 skipped_dates,
+                people: people_map.remove(&b.id).unwrap_or_default(),
+                removed_at: None,
             }
         })
         .collect())
@@ -135,9 +132,10 @@ pub fn list_series(
 pub fn insert_or_get(
     conn: &mut Connection,
     block: &PlanBlock,
+    contact_ids: &[String],
 ) -> Result<(PlanBlock, bool), AppError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if let Some(existing) = tx
+    if let Some(mut existing) = tx
         .query_row(
             &format!("SELECT {BLOCK_COLS} FROM plan_blocks WHERE id = ?1 LIMIT 1"),
             params![block.id],
@@ -145,10 +143,12 @@ pub fn insert_or_get(
         )
         .optional()?
     {
+        existing.people = people_repo::load_block_people(&tx, &existing.id)?;
         tx.commit()?;
         return Ok((existing, false));
     }
     ensure_refs_exist(&tx, block.task_id.as_deref(), block.para_item_id.as_deref())?;
+    people_repo::ensure_contacts_exist(&tx, contact_ids)?;
     tx.execute(
         "INSERT INTO plan_blocks (
             id, title, task_id, para_item_id, start_iso, end_iso, repeat_rule, rev, updated_at
@@ -164,36 +164,9 @@ pub fn insert_or_get(
             block.updated_at,
         ],
     )?;
+    let mut saved = block.clone();
+    saved.people =
+        people_repo::replace_block_people(&tx, &block.id, contact_ids, &block.updated_at)?;
     tx.commit()?;
-    Ok((block.clone(), true))
-}
-
-pub fn add_skip(
-    conn: &mut Connection,
-    id: &str,
-    date: &str,
-    now_iso: &str,
-) -> Result<SkipOutcome, AppError> {
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let row: Option<Option<String>> = tx
-        .query_row(
-            "SELECT repeat_rule FROM plan_blocks WHERE id = ?1 AND deleted_at IS NULL LIMIT 1",
-            params![id],
-            |r| r.get(0),
-        )
-        .optional()?;
-    let Some(repeat_rule) = row else {
-        tx.commit()?;
-        return Ok(SkipOutcome::NotFound);
-    };
-    if repeat_rule.is_none() {
-        tx.commit()?;
-        return Ok(SkipOutcome::NotRepeating);
-    }
-    tx.execute(
-        "INSERT OR IGNORE INTO plan_block_skips (block_id, date, created_at) VALUES (?1, ?2, ?3)",
-        params![id, date, now_iso],
-    )?;
-    tx.commit()?;
-    Ok(SkipOutcome::Skipped)
+    Ok((saved, true))
 }

@@ -1,6 +1,9 @@
 pub mod blocks;
 pub mod career;
+pub mod contact_time;
+pub mod contact_time_types;
 pub mod drive_guard;
+mod goal_achievement;
 mod goal_types;
 pub mod goals;
 mod habit_types;
@@ -30,9 +33,9 @@ mod timeline_evidence;
 mod timeline_signals;
 
 pub use blocks::{
-    BlockRepeatRule, MAX_BLOCK_DURATION_SECS, MAX_BLOCK_RANGE_DAYS, PlanBlockOccurrence,
-    PlanBlockSeries, bkk_offset, expand_block_series, expand_blocks, format_bkk_iso,
-    normalize_bkk_iso, normalize_block_bounds,
+    BlockPerson, BlockRepeatRule, MAX_BLOCK_DURATION_SECS, MAX_BLOCK_RANGE_DAYS,
+    PlanBlockOccurrence, PlanBlockSeries, bkk_offset, expand_block_series, expand_blocks,
+    format_bkk_iso, normalize_bkk_iso, normalize_block_bounds,
 };
 
 pub use career::{
@@ -40,7 +43,15 @@ pub use career::{
     build_career_view, change_percent, current_monthly_satang, days_to_months,
     first_monthly_satang, period_months, union_months,
 };
+pub use contact_time::{
+    ContactEventInstance, ContactEventPersonLink, ContactLog, ContactTimeEntry, ContactTimeSource,
+    ContactTimeSummary, compute_contact_time_entries, contact_history, contact_time_summary,
+};
 pub use drive_guard::{DriveNodeMetadata, is_allowed_drive_node, is_denied_drive_entry};
+pub use goal_achievement::{
+    career_goal_achieved, derive_goal_status, evaluate_career_goal, save_goal_achieved,
+    steps_goal_achieved, weight_goal_achieved,
+};
 pub use goals::{
     Goal, GoalMeasure, GoalMetricValue, GoalPace, GoalProgress, GoalStatus, GoalStep,
     evaluate_habit_goal, evaluate_save_goal, evaluate_spend_goal, evaluate_steps_goal,

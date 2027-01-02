@@ -65,6 +65,14 @@ pub struct ContactView {
     pub name: String,
     pub note: Option<String>,
     pub balance_satang: i64,
+    pub relationship: Option<String>,
+    pub how_met: Option<String>,
+    pub first_met_on: Option<String>,
+    pub birthday: Option<String>,
+    pub has_photo: bool,
+    pub photo_updated_at: Option<String>,
+    pub last_met_on: Option<String>,
+    pub minutes_together_90d: i64,
 }
 
 impl fmt::Debug for ContactView {
@@ -74,6 +82,20 @@ impl fmt::Debug for ContactView {
             .field("name", &"<redacted>")
             .field("note", &self.note.as_ref().map(|_| "<redacted>"))
             .field("balance_satang", &"<redacted>")
+            .field(
+                "relationship",
+                &self.relationship.as_ref().map(|_| "<redacted>"),
+            )
+            .field("how_met", &self.how_met.as_ref().map(|_| "<redacted>"))
+            .field(
+                "first_met_on",
+                &self.first_met_on.as_ref().map(|_| "<redacted>"),
+            )
+            .field("birthday", &self.birthday.as_ref().map(|_| "<redacted>"))
+            .field("has_photo", &self.has_photo)
+            .field("photo_updated_at", &self.photo_updated_at)
+            .field("last_met_on", &self.last_met_on)
+            .field("minutes_together_90d", &self.minutes_together_90d)
             .finish()
     }
 }
@@ -189,6 +211,14 @@ pub fn compute_contact_balances(
                 name: c.name.clone(),
                 note: c.note.clone(),
                 balance_satang,
+                relationship: None,
+                how_met: None,
+                first_met_on: None,
+                birthday: None,
+                has_photo: false,
+                photo_updated_at: None,
+                last_met_on: None,
+                minutes_together_90d: 0,
             }
         })
         .collect();

@@ -1,3 +1,4 @@
+pub mod achievement;
 pub mod mapper;
 pub mod progress;
 pub mod repo;

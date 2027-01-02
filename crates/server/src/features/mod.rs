@@ -2,6 +2,7 @@ pub mod activity;
 pub mod blocks;
 pub mod calendar;
 pub mod career;
+pub mod contacts;
 pub mod goals;
 pub mod habits;
 pub mod health;
