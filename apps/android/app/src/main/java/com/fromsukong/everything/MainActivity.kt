@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
                         onDismissKeyCalendars = viewModel::dismissKeyCalendarsSheet,
                         onToggleKeyCalendar = viewModel::toggleKeyCalendar,
                         onSetCalendarSpace = viewModel::setCalendarSpace,
+                        onSyncCalendarsNow = viewModel::syncCalendarsNow,
                         onOpenSettings = viewModel::openSettings,
                         onCloseSettings = viewModel::closeSettings,
                         onTestConnection = viewModel::testConnection,

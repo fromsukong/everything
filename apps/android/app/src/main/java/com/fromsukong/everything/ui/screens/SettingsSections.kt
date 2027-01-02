@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.calendar.CalendarSendState
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.calendar.formatCalendarLastSent
 import com.fromsukong.everything.calendar.resolveCalendarSpace
@@ -54,6 +57,9 @@ internal fun KeyCalendarsSettingsSection(
     lastSentAtMs: Long? = null,
     syncError: String? = null,
     nowInstant: Instant = Instant.now(),
+    serverConfigured: Boolean = false,
+    send: CalendarSendState? = null,
+    onSyncNow: () -> Unit = {},
     onToggle: (Long) -> Unit,
     onSetCalendarSpace: (Long, String?) -> Unit,
     onRequestPermission: () -> Unit,
@@ -132,7 +138,11 @@ internal fun KeyCalendarsSettingsSection(
             HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
         }
     }
-    if (!syncError.isNullOrBlank()) {
+    if (permissionGranted && serverConfigured) {
+        CalendarSyncNowRow(send = send, nowInstant = nowInstant, onSyncNow = onSyncNow)
+    }
+    // The row above already says it when a manual send hit the same refusal.
+    if (!syncError.isNullOrBlank() && syncError != (send as? CalendarSendState.Failed)?.message) {
         Text(
             text = syncError,
             style = MaterialTheme.typography.bodySmall,
@@ -150,6 +160,44 @@ internal fun KeyCalendarsSettingsSection(
         )
     }
     HairlineDivider()
+}
+
+@Composable
+private fun CalendarSyncNowRow(send: CalendarSendState?, nowInstant: Instant, onSyncNow: () -> Unit) {
+    val colors = EverythingThemeTokens.colors
+    val sending = send == CalendarSendState.Sending
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !sending, onClick = onSyncNow)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Sync calendars now",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (sending) colors.muted else colors.accent,
+        )
+        when (send) {
+            CalendarSendState.Sending ->
+                CircularProgressIndicator(strokeWidth = 2.dp, color = colors.accent, modifier = Modifier.size(16.dp))
+            is CalendarSendState.Sent -> Text(
+                text = "Sent ${formatCalendarLastSent(send.atMs, nowInstant)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+            )
+            else -> Unit
+        }
+    }
+    if (send is CalendarSendState.Failed) {
+        Text(
+            text = send.message,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.warn,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+        )
+    }
 }
 
 @Composable

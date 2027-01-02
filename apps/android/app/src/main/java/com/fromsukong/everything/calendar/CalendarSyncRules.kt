@@ -144,7 +144,11 @@ fun shouldUploadCalendarSync(
     nowMs: Long,
     force: Boolean = false,
 ): Boolean {
-    if (!force && state.deferUntilMs != null && nowMs < state.deferUntilMs) {
+    // Forced means the owner asked: send even when unchanged or backing off.
+    if (force) {
+        return true
+    }
+    if (state.deferUntilMs != null && nowMs < state.deferUntilMs) {
         return false
     }
     if (state.lastPayloadHash == null || state.lastSentAtMs == null) {

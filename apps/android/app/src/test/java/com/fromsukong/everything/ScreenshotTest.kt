@@ -3,6 +3,8 @@ package com.fromsukong.everything
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fromsukong.everything.calendar.CalendarSendState
+import com.fromsukong.everything.calendar.CalendarSyncStore
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.calendar.EventRemovalDetails
@@ -425,6 +427,33 @@ class ScreenshotTest {
                     accountType = "com.microsoft.office.outlook.USER_ACCOUNT",
                 ),
             ),
+        ),
+    )
+
+    @Test
+    fun settingsCalendarsSent() = capture(
+        "settings_calendars_sent",
+        state = baseState().copy(
+            showSettingsScreen = true,
+            calendarLastSentAtMs = now.toEpochMilli(),
+            calendarSend = CalendarSendState.Sent(now.toEpochMilli()),
+        ),
+    )
+
+    @Test
+    fun settingsCalendarsSending() = capture(
+        "settings_calendars_sending",
+        dark = true,
+        state = baseState().copy(showSettingsScreen = true, calendarSend = CalendarSendState.Sending),
+    )
+
+    @Test
+    fun settingsCalendarsRefused() = capture(
+        "settings_calendars_refused",
+        state = baseState().copy(
+            showSettingsScreen = true,
+            calendarSyncError = CalendarSyncStore.MISSING_WRITE_CALENDAR_MESSAGE,
+            calendarSend = CalendarSendState.Failed(CalendarSyncStore.MISSING_WRITE_CALENDAR_MESSAGE),
         ),
     )
 }

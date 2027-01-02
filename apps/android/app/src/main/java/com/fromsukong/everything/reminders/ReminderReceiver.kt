@@ -3,6 +3,7 @@ package com.fromsukong.everything.reminders
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.fromsukong.everything.calendar.CalendarChangeWorker
 import com.fromsukong.everything.data.EverythingDatabase
 import com.fromsukong.everything.data.ServerConfigStore
 import com.fromsukong.everything.tracking.TrackingService
@@ -70,7 +71,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Restores alarms and location recording after a reboot or an app update. */
+/** Restores alarms, location recording and the calendar watch after a reboot or an app update. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
@@ -84,6 +85,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 ReminderScheduler.rescheduleFromDatabase(appContext)
                 TrackingService.startIfEnabled(appContext)
+                CalendarChangeWorker.arm(appContext)
             } finally {
                 pendingResult.finish()
             }

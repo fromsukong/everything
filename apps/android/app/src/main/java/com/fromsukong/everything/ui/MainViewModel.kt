@@ -5,6 +5,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fromsukong.everything.calendar.CalendarSyncObserver
+import com.fromsukong.everything.calendar.CalendarChangeWorker
+import com.fromsukong.everything.calendar.CalendarSendState
 import com.fromsukong.everything.calendar.CalendarSyncRunner
 import com.fromsukong.everything.calendar.CalendarSyncStore
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
@@ -12,6 +14,7 @@ import com.fromsukong.everything.calendar.DeviceCalendarReader
 import com.fromsukong.everything.calendar.DeviceCalendarWriter
 import com.fromsukong.everything.calendar.eventCopyKey
 import com.fromsukong.everything.calendar.hideRemovedCopies
+import com.fromsukong.everything.calendar.sendCalendarsNow
 import com.fromsukong.everything.calendar.EventRemoveScope
 import com.fromsukong.everything.calendar.NewCalendarEventDraft
 import com.fromsukong.everything.data.BlocksListResponse
@@ -389,6 +392,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshCalendars() {
         viewModelScope.launch(Dispatchers.IO) {
+            // Covers app start and a permission just granted, here or in system settings.
+            runCatching { CalendarChangeWorker.arm(appContext) }
             val snap = readCalendarWindow(calendarReader)
             val canWrite = calendarWriter.hasWritePermission()
             val events = hideRemovedCopies(snap.events, snap.calendars, uiPrefs.removedEventCopies(snap.now.toEpochMilli()))
@@ -538,6 +543,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val calSync = calendarSyncStore.load()
         _uiState.update { it.copy(calendarLastSentAtMs = calSync.lastSentAtMs, calendarSyncError = calSync.lastError) }
     }
+    fun syncCalendarsNow() {
+        if (_uiState.value.calendarSend == CalendarSendState.Sending) return
+        _uiState.update { it.copy(calendarSend = CalendarSendState.Sending) }
+        refreshCalendars()
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { sendCalendarsNow(appContext, _uiState.value.config, api) }
+            val calSync = calendarSyncStore.load()
+            _uiState.update { it.copy(calendarSend = result, calendarLastSentAtMs = calSync.lastSentAtMs, calendarSyncError = calSync.lastError) }
+        }
+    }
     fun setMoneyBankPickerVisible(visible: Boolean) {
         _uiState.update { it.copy(showMoneyBankPicker = visible) }
         if (visible) refreshMoneyStatus()
@@ -635,7 +650,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCaptureKind(kind: CaptureKind) { _uiState.update { it.copy(quickCaptureKind = kind) } }
     fun setCaptureSpace(spaceId: String?) { _uiState.update { it.copy(quickCaptureSpaceId = spaceId) } }
     fun selectTask(task: TaskDto?) { _uiState.update { it.copy(selectedTask = task) } }
-    fun openSettings() { _uiState.update { it.copy(showAppsSheet = false, showSettingsScreen = true, connectionTestStatus = null) } }
+    fun openSettings() { _uiState.update { it.copy(showAppsSheet = false, showSettingsScreen = true, connectionTestStatus = null, calendarSend = it.calendarSend as? CalendarSendState.Sending) } }
     fun closeSettings() { _uiState.update { it.copy(showSettingsScreen = false, connectionTestStatus = null) } }
     fun clearTransientMessage() { _uiState.update { it.copy(transientMessage = null) } }
 

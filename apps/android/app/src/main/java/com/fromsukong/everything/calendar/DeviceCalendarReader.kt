@@ -16,6 +16,10 @@ class DeviceCalendarReader(private val context: Context) {
             Manifest.permission.READ_CALENDAR,
         ) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * The calendars switched on on this phone. One switched off does not exist for the app:
+     * everything that shows or uploads calendars and events reads them through this class.
+     */
     fun listCalendars(): List<DeviceCalendarInfo> {
         if (!hasPermission()) return emptyList()
         return runCatching {
@@ -46,6 +50,7 @@ class DeviceCalendarReader(private val context: Context) {
                 val ownerIdx = cursor.getColumnIndex(CalendarContract.Calendars.OWNER_ACCOUNT)
                 val accountTypeIdx = cursor.getColumnIndex(CalendarContract.Calendars.ACCOUNT_TYPE)
                 while (cursor.moveToNext()) {
+                    if (cursor.getInt(visibleIdx) != 1) continue
                     val name = cursor.getString(nameIdx)?.trim().orEmpty().ifEmpty { "Calendar" }
                     results.add(
                         DeviceCalendarInfo(
@@ -53,7 +58,7 @@ class DeviceCalendarReader(private val context: Context) {
                             displayName = name,
                             accountName = cursor.getString(accountIdx)?.trim().orEmpty(),
                             color = cursor.getInt(colorIdx),
-                            visible = cursor.getInt(visibleIdx) == 1,
+                            visible = true,
                             accessLevel = cursor.getInt(accessIdx),
                             ownerAccount = if (ownerIdx >= 0) cursor.getString(ownerIdx)?.trim().orEmpty() else "",
                             accountType = if (accountTypeIdx >= 0) cursor.getString(accountTypeIdx)?.trim().orEmpty() else "",
@@ -67,6 +72,7 @@ class DeviceCalendarReader(private val context: Context) {
 
     fun readEvents(startEpochMs: Long, endEpochMs: Long): List<DeviceCalendarEvent> {
         if (!hasPermission()) return emptyList()
+        val shownIds = listCalendars().mapTo(HashSet()) { it.id }
         return runCatching {
             val uriBuilder = CalendarContract.Instances.CONTENT_URI.buildUpon()
             ContentUris.appendId(uriBuilder, startEpochMs)
@@ -104,7 +110,7 @@ class DeviceCalendarReader(private val context: Context) {
                     val title = cursor.getString(titleIdx)?.trim().orEmpty().ifEmpty { "Untitled" }
                     val begin = cursor.getLong(beginIdx)
                     val end = cursor.getLong(endIdx)
-                    if (end <= begin) continue
+                    if (end <= begin || cursor.getLong(calIdIdx) !in shownIds) continue
                     val attendeeStatus = cursor.getInt(statusIdx)
                     results.add(
                         DeviceCalendarEvent(

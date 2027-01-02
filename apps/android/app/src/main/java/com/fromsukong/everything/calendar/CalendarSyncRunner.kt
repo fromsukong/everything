@@ -25,7 +25,8 @@ sealed class CalendarSyncOutcome {
     data class Uploaded(val sentAtMs: Long) : CalendarSyncOutcome()
     data object MissingWriteScope : CalendarSyncOutcome()
     data object MissingApi : CalendarSyncOutcome()
-    data object Failed : CalendarSyncOutcome()
+    /** [httpCode] is null when no answer came back from the server. */
+    data class Failed(val httpCode: Int? = null) : CalendarSyncOutcome()
 }
 
 object CalendarSyncRunner {
@@ -80,7 +81,7 @@ object CalendarSyncRunner {
                         store.recordMissingApi(nowMs)
                         CalendarSyncOutcome.MissingApi
                     }
-                    else -> CalendarSyncOutcome.Failed
+                    else -> CalendarSyncOutcome.Failed((err as? HttpStatusException)?.code)
                 }
             },
         )

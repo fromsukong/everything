@@ -12,6 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.fromsukong.everything.calendar.CalendarChangeWorker
 import com.fromsukong.everything.calendar.CalendarSyncRunner
 import com.fromsukong.everything.data.AddTaskItemOutboxPayload
 import com.fromsukong.everything.data.CompleteTaskOutboxPayload
@@ -77,6 +78,8 @@ class SyncWorker(
 
     override suspend fun doWork(): Result {
         return try {
+            // Re-arms the calendar watch if it was ever lost.
+            runCatchingNonCancellation { CalendarChangeWorker.arm(applicationContext) }
             val isPeriodic = inputData.getBoolean(KEY_REFRESH_LISTS, false)
             val outcome = syncNow(applicationContext, forceRefreshLists = isPeriodic)
             if (outcome.shouldRetry) Result.retry() else Result.success()

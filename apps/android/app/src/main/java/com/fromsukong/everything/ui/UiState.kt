@@ -1,6 +1,7 @@
 package com.fromsukong.everything.ui
 
 import androidx.compose.ui.graphics.Color
+import com.fromsukong.everything.calendar.CalendarSendState
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.data.BangkokZone
@@ -120,6 +121,7 @@ data class MainUiState(
     val hasPromptedKeyCalendars: Boolean = false,
     val calendarLastSentAtMs: Long? = null,
     val calendarSyncError: String? = null,
+    val calendarSend: CalendarSendState? = null,
     val trackingStatus: TrackingStatus = TrackingStatus(),
     val activeDestination: AppDestination = AppDestination.TODAY,
     val pinnedSlot1: AppDestination = AppDestination.TASKS,
