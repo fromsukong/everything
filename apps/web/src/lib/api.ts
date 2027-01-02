@@ -2,6 +2,7 @@ import {
   type ParaItem,
   ParaItemSchema,
   type Task,
+  type TaskRepeat,
   TaskSchema,
   type TaskStatus,
 } from '@everything/api-contract';
@@ -57,6 +58,41 @@ export interface HealthCheckResponse {
 export interface ListTasksOptions {
   status?: TaskStatus | 'all';
   limit?: number;
+  paraItemId?: string;
+}
+
+export interface CreateTaskRequest {
+  /** Client-generated UUID; the server returns the existing task when it is sent again. */
+  id: string;
+  title: string;
+  paraItemId?: string | null;
+  plannedDate?: string | null;
+  plannedTime?: string | null;
+  dueDate?: string | null;
+  repeat?: TaskRepeat | null;
+  notify?: boolean;
+  items?: { id: string; title: string }[];
+}
+
+export interface PatchTaskRequest {
+  expectedRev: number;
+  title?: string;
+  notes?: string | null;
+  dueDate?: string | null;
+  plannedDate?: string | null;
+  plannedTime?: string | null;
+  notify?: boolean;
+  repeat?: TaskRepeat | null;
+}
+
+export interface CompleteTaskResult {
+  rev: number;
+  nextTaskId: string | null;
+}
+
+export interface ItemSuggestion {
+  title: string;
+  count: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -217,12 +253,96 @@ export function createApiClient(config: ServerConfig) {
     return fetchJson(`${baseUrl}${path}`, { ...init, headers });
   }
 
+  function parseTask(payload: unknown, from: string): Task {
+    const parsed = TaskSchema.safeParse(isRecord(payload) ? payload.task : null);
+    if (!parsed.success) throw new ApiError(502, `Unexpected response from ${from}.`);
+    return parsed.data;
+  }
+
+  function parseRev(payload: unknown, from: string): number {
+    if (isRecord(payload) && typeof payload.rev === 'number') return payload.rev;
+    throw new ApiError(502, `Unexpected response from ${from}.`);
+  }
+
+  async function postTask(path: string, method: 'POST' | 'PATCH', body?: unknown): Promise<Task> {
+    const payload = await request(path, {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return parseTask(payload, `${method} ${path}`);
+  }
+
+  const taskPath = (id: string): string => `/v1/tasks/${encodeURIComponent(id)}`;
+  const itemPath = (id: string, itemId: string): string =>
+    `${taskPath(id)}/items/${encodeURIComponent(itemId)}`;
+
   return {
+    async getTask(id: string): Promise<Task> {
+      return parseTask(await request(taskPath(id), { method: 'GET' }), 'GET /v1/tasks/:id');
+    },
+
+    createTask(body: CreateTaskRequest): Promise<Task> {
+      return postTask('/v1/tasks', 'POST', body);
+    },
+
+    patchTask(id: string, body: PatchTaskRequest): Promise<Task> {
+      return postTask(taskPath(id), 'PATCH', body);
+    },
+
+    async completeTask(id: string): Promise<CompleteTaskResult> {
+      const payload = await request(`${taskPath(id)}/complete`, { method: 'POST' });
+      return {
+        rev: parseRev(payload, 'POST /v1/tasks/:id/complete'),
+        nextTaskId:
+          isRecord(payload) && typeof payload.nextTaskId === 'string' ? payload.nextTaskId : null,
+      };
+    },
+
+    async reopenTask(id: string, expectedRev: number): Promise<number> {
+      const payload = await request(`${taskPath(id)}/reopen`, {
+        method: 'POST',
+        body: JSON.stringify({ expectedRev }),
+      });
+      return parseRev(payload, 'POST /v1/tasks/:id/reopen');
+    },
+
+    rescheduleTask(
+      id: string,
+      body: { plannedDate: string; plannedTime?: string | null },
+    ): Promise<Task> {
+      return postTask(`${taskPath(id)}/reschedule`, 'POST', body);
+    },
+
+    addTaskItem(id: string, item: { id: string; title: string }): Promise<Task> {
+      return postTask(`${taskPath(id)}/items`, 'POST', item);
+    },
+
+    patchTaskItem(id: string, itemId: string, body: { done: boolean }): Promise<Task> {
+      return postTask(itemPath(id, itemId), 'PATCH', body);
+    },
+
+    removeTaskItem(id: string, itemId: string): Promise<Task> {
+      return postTask(`${itemPath(id, itemId)}/remove`, 'POST');
+    },
+
+    async listItemSuggestions(limit = 30): Promise<ItemSuggestion[]> {
+      const payload = await request(`/v1/tasks/item-suggestions?limit=${limit}`, {
+        method: 'GET',
+      });
+      const raw = isRecord(payload) && Array.isArray(payload.suggestions) ? payload.suggestions : [];
+      return raw.flatMap((entry: unknown) =>
+        isRecord(entry) && typeof entry.title === 'string'
+          ? [{ title: entry.title, count: typeof entry.count === 'number' ? entry.count : 1 }]
+          : [],
+      );
+    },
+
     async listTasks(opts: ListTasksOptions = {}): Promise<Task[]> {
       const params = new URLSearchParams();
       const wanted = opts.status && opts.status !== 'all' ? opts.status : 'inbox,todo,doing';
       params.set('status', wanted);
       params.set('limit', String(opts.limit ?? 200));
+      if (opts.paraItemId) params.set('paraItemId', opts.paraItemId);
       const payload = await request(`/v1/tasks?${params.toString()}`, { method: 'GET' });
       const raw = isRecord(payload) && Array.isArray(payload.tasks) ? payload.tasks : [];
       return TaskSchema.array().parse(raw);

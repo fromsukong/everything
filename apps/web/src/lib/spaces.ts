@@ -73,14 +73,18 @@ export function isTaskOpen(task: Task): boolean {
   return task.status === 'inbox' || task.status === 'todo' || task.status === 'doing';
 }
 
-export function filterOpenTasksForSpace(
+/**
+ * Personal holds tasks with no PARA item or an area (or one unknown locally), a project space
+ * holds that project's tasks, and All holds everything. GitHub issues appear only in their own
+ * project space.
+ */
+export function filterTasksForSpace(
   tasks: readonly Task[],
   space: SpaceSelection,
   paraItems: readonly ParaItem[],
 ): Task[] {
   const paraById = new Map(paraItems.map((item) => [item.id, item]));
   return tasks.filter((task) => {
-    if (!isTaskOpen(task)) return false;
     const paraId = task.paraItemId?.trim() || null;
     const isGh = isTaskGitHubSynced(task);
     if (space.kind === 'personal') {
@@ -94,6 +98,14 @@ export function filterOpenTasksForSpace(
     }
     return !isGh;
   });
+}
+
+export function filterOpenTasksForSpace(
+  tasks: readonly Task[],
+  space: SpaceSelection,
+  paraItems: readonly ParaItem[],
+): Task[] {
+  return filterTasksForSpace(tasks.filter(isTaskOpen), space, paraItems);
 }
 
 export function resolveBlockSpace(

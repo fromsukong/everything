@@ -79,6 +79,18 @@ export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
 export const TaskStatusSchema = z.enum(['inbox', 'todo', 'doing', 'done', 'archived']);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
+export const TaskRepeatSchema = z.enum(['daily', 'weekly', 'monthly']);
+export type TaskRepeat = z.infer<typeof TaskRepeatSchema>;
+
+export const TaskItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  position: z.number().int(),
+  done: z.boolean(),
+  doneAt: z.string().nullable().optional(),
+});
+export type TaskItem = z.infer<typeof TaskItemSchema>;
+
 export const TaskSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -88,6 +100,11 @@ export const TaskSchema = z.object({
   estimateMinutes: z.number().int().positive().nullable(),
   paraItemId: z.string().nullable(),
   dueDate: z.string().nullable(),
+  plannedDate: z.string().nullable().default(null),
+  plannedTime: z.string().nullable().default(null),
+  notify: z.boolean().default(true),
+  repeat: TaskRepeatSchema.nullable().default(null),
+  items: z.array(TaskItemSchema).default([]),
   rev: z.number().int().nonnegative(),
   createdAt: z.string().optional(),
   completedAt: z.string().optional(),
