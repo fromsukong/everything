@@ -66,9 +66,13 @@ fun buildKeyAgendaDays(
     today: LocalDate,
     days: Int = 28,
     zone: ZoneId = BangkokZone,
+    calendars: List<DeviceCalendarInfo> = emptyList(),
 ): List<CalendarAgendaDay> {
     if (keyCalendarIds.isEmpty()) return emptyList()
-    val filtered = events.filter { !it.isDeclined && it.calendarId in keyCalendarIds }
+    val filtered = dedupeCalendarEvents(
+        events = events.filter { !it.isDeclined && it.calendarId in keyCalendarIds },
+        calendars = calendars,
+    )
     return (0 until days.coerceAtLeast(1)).mapNotNull { offset ->
         val day = today.plusDays(offset.toLong())
         val dayEvents = filtered
@@ -95,8 +99,12 @@ fun buildAllWeekDays(
     today: LocalDate,
     days: Int = 7,
     zone: ZoneId = BangkokZone,
+    calendars: List<DeviceCalendarInfo> = emptyList(),
 ): List<CalendarAgendaDay> {
-    val active = events.filter { !it.isDeclined }
+    val active = dedupeCalendarEvents(
+        events = events.filter { !it.isDeclined },
+        calendars = calendars,
+    )
     return (0 until days.coerceAtLeast(1)).map { offset ->
         val day = today.plusDays(offset.toLong())
         val dayEvents = active
@@ -173,13 +181,18 @@ fun scopeEventsForSpace(
     calendarSpaceMap: Map<Long, String>,
     activeProjectIds: Set<String>,
     calendarPermissionGranted: Boolean,
+    calendars: List<DeviceCalendarInfo> = emptyList(),
 ): List<DeviceCalendarEvent> {
     if (!calendarPermissionGranted) return emptyList()
     val spaceEvents = filterEventsForSpace(events, space, calendarSpaceMap, activeProjectIds)
-    if (space is SpaceSelection.Project) return spaceEvents
-    if (!useKeyMode) return spaceEvents
-    if (keyCalendarIds.isEmpty()) return emptyList()
-    return spaceEvents.filter { it.calendarId in keyCalendarIds }
+    val filtered = if (space is SpaceSelection.Project || !useKeyMode) {
+        spaceEvents
+    } else if (keyCalendarIds.isEmpty()) {
+        emptyList()
+    } else {
+        spaceEvents.filter { it.calendarId in keyCalendarIds }
+    }
+    return dedupeCalendarEvents(filtered, calendars)
 }
 
 /**

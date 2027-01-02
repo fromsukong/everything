@@ -4,8 +4,12 @@ import android.app.Application
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarReader
 import com.fromsukong.everything.calendar.DeviceCalendarWriter
+import com.fromsukong.everything.calendar.eventCopyKey
+import com.fromsukong.everything.calendar.hideRemovedCopies
+import com.fromsukong.everything.calendar.EventRemoveScope
 import com.fromsukong.everything.calendar.NewCalendarEventDraft
 import com.fromsukong.everything.data.BlocksListResponse
 import com.fromsukong.everything.data.CreateTaskItemDto
@@ -68,6 +72,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val calendarReader = DeviceCalendarReader(appContext)
     private val calendarWriter = DeviceCalendarWriter(appContext)
     private val blockWindowLoader = BlockWindowLoader()
+    private val eventSheetController by lazy {
+        EventSheetController(_uiState, viewModelScope, calendarReader, calendarWriter, ::refreshCalendars) { removed ->
+            eventCopyKey(removed, _uiState.value.deviceCalendars)?.let { uiPrefs.addRemovedEventCopy(it, removed.endEpochMs) }
+        }
+    }
     private val captureSelection = CaptureSelection(appContext)
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
@@ -295,11 +304,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val snap = readCalendarWindow(calendarReader)
             val canWrite = calendarWriter.hasWritePermission()
-            _uiState.update { it.copy(calendarPermissionGranted = snap.permissionGranted, writeCalendarPermissionGranted = canWrite, deviceCalendars = snap.calendars, calendarEvents = snap.events, nowInstant = snap.now) }
+            val events = hideRemovedCopies(snap.events, snap.calendars, uiPrefs.removedEventCopies(snap.now.toEpochMilli()))
+            _uiState.update { it.copy(calendarPermissionGranted = snap.permissionGranted, writeCalendarPermissionGranted = canWrite, deviceCalendars = snap.calendars, calendarEvents = events, nowInstant = snap.now) }
         }
     }
 
     fun onWriteCalendarPermissionResult(granted: Boolean) {
+        if (eventSheetController.handleWritePermissionResult(granted)) {
+            if (granted) refreshCalendars()
+            return
+        }
         val hasWrite = granted && calendarWriter.hasWritePermission()
         _uiState.update { s ->
             val nextSheet = s.blockSheet?.let {
@@ -378,6 +392,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+    fun openEventSheet(event: DeviceCalendarEvent) = eventSheetController.open(event)
+    fun dismissEventSheet() = eventSheetController.dismiss()
+    fun requestRemoveEvent(launchWritePermission: () -> Unit) = eventSheetController.requestRemove(launchWritePermission)
+    fun setEventRemoveScope(scope: EventRemoveScope) = eventSheetController.setRemoveScope(scope)
+    fun cancelEventRemoval() = eventSheetController.cancelRemoval()
+    fun confirmRemoveEvent() = eventSheetController.confirmRemove()
     fun closeBlockSheet() { _uiState.update { it.copy(blockSheet = null) } }
     fun saveBlock(existing: PlanBlockDto?, scope: BlockEditScope, draft: BlockDraft) {
         _uiState.update { it.copy(blockSheet = null) }

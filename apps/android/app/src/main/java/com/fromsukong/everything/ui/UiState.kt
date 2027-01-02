@@ -112,6 +112,7 @@ data class MainUiState(
     val timeTab: TimeTab = TimeTab.DAY,
     val timeSelectedDate: LocalDate? = null,
     val blockSheet: BlockSheetState? = null,
+    val eventSheet: EventSheetState? = null,
     val showAppsSheet: Boolean = false,
     val showSpacesSheet: Boolean = false,
     val showQuickCaptureSheet: Boolean = false,

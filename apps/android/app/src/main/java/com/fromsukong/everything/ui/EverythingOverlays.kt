@@ -8,6 +8,7 @@ import com.fromsukong.everything.domain.isTaskClosed
 import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.ui.components.AppsSheetContent
 import com.fromsukong.everything.ui.components.BlockSheetContent
+import com.fromsukong.everything.ui.components.EventSheetContent
 import com.fromsukong.everything.ui.components.KeyCalendarsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBankAppsSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
@@ -126,6 +127,22 @@ internal fun EverythingOverlays(
                     }
                 },
                 onCreateEvent = actions.onCreateCalendarEvent,
+            )
+        }
+    }
+
+    state.eventSheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissEventSheet,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            EventSheetContent(
+                sheet = sheet,
+                onOpenInCalendarApp = { actions.onOpenEventInCalendarApp(sheet.event) },
+                onRequestRemove = actions.onRequestRemoveEvent,
+                onScopeChange = actions.onEventRemoveScopeChange,
+                onCancelRemove = actions.onCancelEventRemoval,
+                onConfirmRemove = actions.onConfirmRemoveEvent,
             )
         }
     }

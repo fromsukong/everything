@@ -5,6 +5,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.calendar.EventRemovalDetails
+import com.fromsukong.everything.calendar.EventRemoveKind
+import com.fromsukong.everything.calendar.EventRemoveScope
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.HealthSummaryDto
 import com.fromsukong.everything.data.ItemSuggestionDto
@@ -23,6 +26,7 @@ import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.BlockSheetMode
 import com.fromsukong.everything.ui.BlockSheetState
 import com.fromsukong.everything.ui.CaptureKind
+import com.fromsukong.everything.ui.EventSheetState
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
@@ -350,6 +354,46 @@ class ScreenshotTest {
                     startTime = LocalTime.of(14, 0),
                     durationMinutes = 30,
                     repeat = "weekdays",
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun eventSheet() = capture(
+        "event_sheet",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TIME,
+            timeTab = TimeTab.DAY,
+            selectedSpace = SpaceSelection.All,
+            eventSheet = EventSheetState(
+                event = demoEvents.first { it.id == 5L },
+                calendar = demoCalendars.first { it.id == 1L },
+            ),
+        ),
+    )
+
+    @Test
+    fun eventSheetRepeatingConfirm() = capture(
+        "event_sheet_repeating_confirm",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TIME,
+            timeTab = TimeTab.DAY,
+            selectedSpace = SpaceSelection.All,
+            eventSheet = EventSheetState(
+                event = demoEvents.first { it.id == 5L },
+                calendar = demoCalendars.first { it.id == 1L }.copy(
+                    accountType = "com.microsoft.office.outlook.USER_ACCOUNT",
+                ),
+                removeScope = EventRemoveScope.THIS_DAY,
+                removalDetails = EventRemovalDetails(
+                    kind = EventRemoveKind.REPEATING,
+                    originalId = null,
+                    isOrganizer = true,
+                    otherAttendeeCount = 3,
+                    accountType = "com.microsoft.office.outlook.USER_ACCOUNT",
                 ),
             ),
         ),

@@ -9,8 +9,8 @@ import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 
 /**
- * Insert-only writer for device calendar events.
- * Never updates or deletes any calendar row, and never logs event titles.
+ * Writer for device calendar events: supports creating events and the explicit, confirmed
+ * Remove action only. Performs no other updates or deletes, and never logs event titles.
  */
 class DeviceCalendarWriter(private val context: Context) {
     private val appContext: Context = context.applicationContext
@@ -48,6 +48,46 @@ class DeviceCalendarWriter(private val context: Context) {
                 contentValues,
             ) ?: error("Calendar insert returned no URI")
             ContentUris.parseId(insertedUri)
+        }
+    }
+
+    /**
+     * Executes the explicit, confirmed event removal operation produced by
+     * [planCalendarEventRemoval]. Never logs event titles.
+     */
+    fun removeEvent(op: CalendarRemoveOp): Result<Unit> {
+        if (!hasWritePermission()) {
+            return Result.failure(SecurityException("Calendar write permission is required."))
+        }
+        return runCatching {
+            when (op) {
+                is CalendarRemoveOp.DeleteEvent -> {
+                    val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, op.eventId)
+                    val deleted = appContext.contentResolver.delete(uri, null, null)
+                    check(deleted > 0) { "Calendar delete affected 0 rows" }
+                }
+                is CalendarRemoveOp.InsertCanceledException -> {
+                    val uri = ContentUris.withAppendedId(
+                        CalendarContract.Events.CONTENT_EXCEPTION_URI,
+                        op.seriesEventId,
+                    )
+                    val values = ContentValues().apply {
+                        put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, op.originalInstanceTimeMs)
+                        put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED)
+                    }
+                    val inserted = appContext.contentResolver.insert(uri, values)
+                        ?: error("Calendar exception insert returned no URI")
+                    check(inserted.toString().isNotEmpty())
+                }
+                is CalendarRemoveOp.CancelModifiedOccurrence -> {
+                    val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, op.eventId)
+                    val values = ContentValues().apply {
+                        put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED)
+                    }
+                    val updated = appContext.contentResolver.update(uri, values, null, null)
+                    check(updated > 0) { "Calendar update affected 0 rows" }
+                }
+            }
         }
     }
 }

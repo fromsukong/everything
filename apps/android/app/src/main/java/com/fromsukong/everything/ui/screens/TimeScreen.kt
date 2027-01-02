@@ -129,6 +129,7 @@ fun TimeScreen(
                 paraItems = state.paraItems,
                 calendarPermissionGranted = state.calendarPermissionGranted,
                 zone = BangkokZone,
+                calendars = state.deviceCalendars,
             )
             TimeDayView(
                 schedule = daySchedule,
@@ -156,6 +157,7 @@ fun TimeScreen(
                 paraItems = state.paraItems,
                 calendarPermissionGranted = state.calendarPermissionGranted,
                 zone = BangkokZone,
+                calendars = state.deviceCalendars,
             )
             val emptyMessage = if (!isProjectSpace && useKeyMode) {
                 "No key events or blocks in the next 28 days."

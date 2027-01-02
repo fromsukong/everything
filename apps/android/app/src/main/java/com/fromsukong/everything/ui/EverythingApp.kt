@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
+import com.fromsukong.everything.calendar.EventRemoveScope
 import com.fromsukong.everything.calendar.NewCalendarEventDraft
 import com.fromsukong.everything.data.PatchTaskOutboxPayload
 import com.fromsukong.everything.data.PlanBlockDto
@@ -51,6 +52,12 @@ data class EverythingAppActions(
     val onTimeTabChange: (TimeTab) -> Unit = {},
     val onTimeDateChange: (LocalDate) -> Unit = {},
     val onEventClick: (DeviceCalendarEvent) -> Unit = {},
+    val onOpenEventInCalendarApp: (DeviceCalendarEvent) -> Unit = {},
+    val onRequestRemoveEvent: () -> Unit = {},
+    val onEventRemoveScopeChange: (EventRemoveScope) -> Unit = {},
+    val onCancelEventRemoval: () -> Unit = {},
+    val onConfirmRemoveEvent: () -> Unit = {},
+    val onDismissEventSheet: () -> Unit = {},
     val onOpenNewBlock: (LocalDate, LocalTime) -> Unit = { _, _ -> },
     val onOpenBlockForTask: (TaskDto) -> Unit = {},
     val onOpenExistingBlock: (PlanBlockDto) -> Unit = {},
@@ -133,6 +140,7 @@ fun EverythingApp(
         state.showKeyCalendarsSheet ||
         state.showMoneyBankPicker ||
         state.blockSheet != null ||
+        state.eventSheet != null ||
         state.selectedTask != null ||
         state.showSettingsScreen
 
@@ -145,6 +153,7 @@ fun EverythingApp(
             state.showKeyCalendarsSheet -> actions.onDismissKeyCalendars()
             state.showMoneyBankPicker -> actions.onDismissMoneyBankPicker()
             state.blockSheet != null -> actions.onDismissBlockSheet()
+            state.eventSheet != null -> actions.onDismissEventSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
             state.showSpacesSheet -> actions.onDismissSpaces()
             state.showAppsSheet -> actions.onDismissApps()
@@ -229,6 +238,7 @@ private fun ActiveDestinationContent(
             onOpenSpaces = actions.onOpenSpaces,
             onTimeModeChange = actions.onTimeModeChange,
             onOpenTime = { actions.onNavigate(AppDestination.TIME) },
+            onSelectEvent = actions.onEventClick,
             onSelectBlock = actions.onOpenExistingBlock,
             onOpenTasks = { actions.onNavigate(AppDestination.TASKS) },
             onOpenBody = { actions.onNavigate(AppDestination.BODY) },

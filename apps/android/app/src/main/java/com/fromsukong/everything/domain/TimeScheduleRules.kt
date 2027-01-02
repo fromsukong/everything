@@ -1,6 +1,8 @@
 package com.fromsukong.everything.domain
 
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
+import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.calendar.dedupeCalendarEvents
 import com.fromsukong.everything.calendar.eventOverlapsDay
 import com.fromsukong.everything.calendar.resolveCalendarSpace
 import com.fromsukong.everything.data.BangkokZone
@@ -141,6 +143,7 @@ fun buildDaySchedule(
     paraItems: List<ParaItemDto>,
     calendarPermissionGranted: Boolean,
     zone: ZoneId = BangkokZone,
+    calendars: List<DeviceCalendarInfo> = emptyList(),
 ): DaySchedule {
     val activeProjects = activeProjectsOf(paraItems)
     val activeProjectIds = activeProjects.mapTo(LinkedHashSet()) { it.id }
@@ -155,8 +158,9 @@ fun buildDaySchedule(
         emptyList()
     }
 
-    val allDayEvents = mutableListOf<DeviceCalendarEvent>()
-    val timedItems = mutableListOf<DayTimelineItem>()
+    val rawAllDayEvents = mutableListOf<DeviceCalendarEvent>()
+    val rawTimedEvents = mutableListOf<DeviceCalendarEvent>()
+    val projectEventsById = LinkedHashMap<String, MutableList<DeviceCalendarEvent>>()
     val rawProjectIntervals = mutableListOf<RawProjectInterval>()
 
     for (ev in activeEvents) {
@@ -164,24 +168,33 @@ fun buildDaySchedule(
         when (space) {
             SpaceSelection.Personal -> {
                 if (evSpace is SpaceSelection.Project) {
-                    if (!ev.allDay) {
-                        val name = projectNames[evSpace.projectId] ?: continue
-                        rawProjectIntervals.add(RawProjectInterval(evSpace.projectId, name, ev.startEpochMs, ev.endEpochMs))
+                    if (!ev.allDay && evSpace.projectId in projectNames) {
+                        projectEventsById.getOrPut(evSpace.projectId) { mutableListOf() }.add(ev)
                     }
                 } else if (!useKeyMode || ev.calendarId in keyCalendarIds) {
-                    if (ev.allDay) allDayEvents.add(ev) else timedItems.add(DayTimelineItem.EventItem(ev))
+                    if (ev.allDay) rawAllDayEvents.add(ev) else rawTimedEvents.add(ev)
                 }
             }
             is SpaceSelection.Project -> {
                 if (evSpace == space) {
-                    if (ev.allDay) allDayEvents.add(ev) else timedItems.add(DayTimelineItem.EventItem(ev))
+                    if (ev.allDay) rawAllDayEvents.add(ev) else rawTimedEvents.add(ev)
                 }
             }
             SpaceSelection.All -> {
                 if (!useKeyMode || ev.calendarId in keyCalendarIds) {
-                    if (ev.allDay) allDayEvents.add(ev) else timedItems.add(DayTimelineItem.EventItem(ev))
+                    if (ev.allDay) rawAllDayEvents.add(ev) else rawTimedEvents.add(ev)
                 }
             }
+        }
+    }
+
+    val allDayEvents = dedupeCalendarEvents(rawAllDayEvents, calendars).toMutableList()
+    val timedItems = dedupeCalendarEvents(rawTimedEvents, calendars)
+        .mapTo(mutableListOf<DayTimelineItem>()) { DayTimelineItem.EventItem(it) }
+    for ((projectId, projectEvents) in projectEventsById) {
+        val name = projectNames[projectId] ?: continue
+        dedupeCalendarEvents(projectEvents, calendars).forEach { ev ->
+            rawProjectIntervals.add(RawProjectInterval(projectId, name, ev.startEpochMs, ev.endEpochMs))
         }
     }
 

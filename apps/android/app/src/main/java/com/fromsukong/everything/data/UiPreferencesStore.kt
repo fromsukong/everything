@@ -112,6 +112,21 @@ class UiPreferencesStore(context: Context) {
             .apply()
     }
 
+    /** Removed events whose end is not more than a day past; see `hideRemovedCopies`. */
+    fun removedEventCopies(nowMs: Long): Set<String> =
+        prefs.getStringSet(KEY_REMOVED_EVENTS, emptySet()).orEmpty()
+            .mapNotNull { row ->
+                val endMs = row.substringBefore('|').toLongOrNull() ?: return@mapNotNull null
+                row.substringAfter('|').takeIf { endMs > nowMs - REMOVED_KEEP_MS }
+            }
+            .toSet()
+
+    fun addRemovedEventCopy(key: String, endEpochMs: Long, nowMs: Long = System.currentTimeMillis()) {
+        val kept = prefs.getStringSet(KEY_REMOVED_EVENTS, emptySet()).orEmpty()
+            .filter { (it.substringBefore('|').toLongOrNull() ?: 0L) > nowMs - REMOVED_KEEP_MS }
+        prefs.edit().putStringSet(KEY_REMOVED_EVENTS, (kept + "$endEpochMs|$key").toSet()).apply()
+    }
+
     fun setTimeMode(mode: String) {
         prefs.edit().putString(KEY_TIME_MODE, mode).apply()
     }
@@ -126,5 +141,7 @@ class UiPreferencesStore(context: Context) {
         private const val KEY_LAST_EVENT_CALENDARS = "last_event_calendar_by_space"
         private const val KEY_HAS_PROMPTED_CALENDARS = "has_prompted_key_calendars"
         private const val KEY_TIME_MODE = "time_mode"
+        private const val KEY_REMOVED_EVENTS = "removed_event_copies"
+        private const val REMOVED_KEEP_MS = 24 * 60 * 60 * 1000L
     }
 }

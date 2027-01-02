@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.filterCalendarsForSpace
 import com.fromsukong.everything.calendar.keyCalendarIdsInSpace
 import com.fromsukong.everything.data.BangkokZone
@@ -59,6 +60,7 @@ fun TodayScreen(
     onOpenSpaces: () -> Unit,
     onTimeModeChange: (TimeMode) -> Unit,
     onOpenTime: () -> Unit,
+    onSelectEvent: (DeviceCalendarEvent) -> Unit = {},
     onSelectBlock: (PlanBlockDto) -> Unit = {},
     onOpenTasks: () -> Unit,
     onOpenBody: () -> Unit,
@@ -105,6 +107,7 @@ fun TodayScreen(
         paraItems = state.paraItems,
         calendarPermissionGranted = state.calendarPermissionGranted,
         zone = BangkokZone,
+        calendars = state.deviceCalendars,
     )
     val headline = computeTodayHeadlineFromIntervals(
         intervals = todayIntervalsFromSchedule(todaySchedule),
@@ -217,7 +220,7 @@ fun TodayScreen(
                 }
                 remainingRows.take(3).forEach { row ->
                     when (row) {
-                        is AgendaRow.EventRow -> TodayEventRow(event = row.event, onClick = onOpenTime)
+                        is AgendaRow.EventRow -> TodayEventRow(event = row.event, onClick = { onSelectEvent(row.event) })
                         is AgendaRow.BlockRow -> AgendaBlockItemRow(row = row, onClick = { onSelectBlock(row.block) })
                         is AgendaRow.StripRow -> AgendaStripItemRow(row = row, onClick = onOpenTime)
                     }

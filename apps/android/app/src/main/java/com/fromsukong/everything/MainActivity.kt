@@ -101,7 +101,17 @@ class MainActivity : ComponentActivity() {
                         onTimeModeChange = viewModel::setTimeMode,
                         onTimeTabChange = viewModel::setTimeTab,
                         onTimeDateChange = viewModel::setTimeDate,
-                        onEventClick = { ev -> openDeviceCalendarEvent(this@MainActivity, ev) },
+                        onEventClick = viewModel::openEventSheet,
+                        onOpenEventInCalendarApp = { ev -> openDeviceCalendarEvent(this@MainActivity, ev) },
+                        onRequestRemoveEvent = {
+                            viewModel.requestRemoveEvent {
+                                writeCalendarPermissionLauncher.launch(Manifest.permission.WRITE_CALENDAR)
+                            }
+                        },
+                        onEventRemoveScopeChange = viewModel::setEventRemoveScope,
+                        onCancelEventRemoval = viewModel::cancelEventRemoval,
+                        onConfirmRemoveEvent = viewModel::confirmRemoveEvent,
+                        onDismissEventSheet = viewModel::dismissEventSheet,
                         onOpenNewBlock = viewModel::openNewBlockSheet,
                         onOpenBlockForTask = viewModel::openBlockForTask,
                         onOpenExistingBlock = viewModel::openExistingBlockSheet,

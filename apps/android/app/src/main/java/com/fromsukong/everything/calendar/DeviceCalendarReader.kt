@@ -26,6 +26,8 @@ class DeviceCalendarReader(private val context: Context) {
                 CalendarContract.Calendars.CALENDAR_COLOR,
                 CalendarContract.Calendars.VISIBLE,
                 CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+                CalendarContract.Calendars.OWNER_ACCOUNT,
+                CalendarContract.Calendars.ACCOUNT_TYPE,
             )
             val results = mutableListOf<DeviceCalendarInfo>()
             appContext.contentResolver.query(
@@ -41,6 +43,8 @@ class DeviceCalendarReader(private val context: Context) {
                 val colorIdx = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_COLOR)
                 val visibleIdx = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.VISIBLE)
                 val accessIdx = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
+                val ownerIdx = cursor.getColumnIndex(CalendarContract.Calendars.OWNER_ACCOUNT)
+                val accountTypeIdx = cursor.getColumnIndex(CalendarContract.Calendars.ACCOUNT_TYPE)
                 while (cursor.moveToNext()) {
                     val name = cursor.getString(nameIdx)?.trim().orEmpty().ifEmpty { "Calendar" }
                     results.add(
@@ -51,6 +55,8 @@ class DeviceCalendarReader(private val context: Context) {
                             color = cursor.getInt(colorIdx),
                             visible = cursor.getInt(visibleIdx) == 1,
                             accessLevel = cursor.getInt(accessIdx),
+                            ownerAccount = if (ownerIdx >= 0) cursor.getString(ownerIdx)?.trim().orEmpty() else "",
+                            accountType = if (accountTypeIdx >= 0) cursor.getString(accountTypeIdx)?.trim().orEmpty() else "",
                         ),
                     )
                 }
@@ -117,5 +123,82 @@ class DeviceCalendarReader(private val context: Context) {
             }
             results
         }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Reads RRULE, ORIGINAL_ID, IS_ORGANIZER, and attendees for a single event row.
+     * Returns null if permission is missing or the event row does not exist.
+     * Never logs event titles or attendee details.
+     */
+    fun readEventRemovalMetadata(eventId: Long): CalendarEventMetadata? {
+        if (!hasPermission()) return null
+        return runCatching {
+            val eventUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+            val projection = arrayOf(
+                CalendarContract.Events.RRULE,
+                CalendarContract.Events.ORIGINAL_ID,
+                CalendarContract.Events.IS_ORGANIZER,
+            )
+            var found = false
+            var rrule: String? = null
+            var originalId: Long? = null
+            var isOrganizer = false
+            appContext.contentResolver.query(eventUri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    found = true
+                    val rruleIdx = cursor.getColumnIndex(CalendarContract.Events.RRULE)
+                    val origIdIdx = cursor.getColumnIndex(CalendarContract.Events.ORIGINAL_ID)
+                    val isOrgIdx = cursor.getColumnIndex(CalendarContract.Events.IS_ORGANIZER)
+                    if (rruleIdx >= 0 && !cursor.isNull(rruleIdx)) {
+                        rrule = cursor.getString(rruleIdx)?.trim()?.takeIf { it.isNotEmpty() }
+                    }
+                    if (origIdIdx >= 0 && !cursor.isNull(origIdIdx)) {
+                        val rawOrig = cursor.getLong(origIdIdx)
+                        if (rawOrig > 0L) originalId = rawOrig
+                    }
+                    if (isOrgIdx >= 0 && !cursor.isNull(isOrgIdx)) {
+                        isOrganizer = cursor.getInt(isOrgIdx) == 1
+                    }
+                }
+            }
+            if (!found) return@runCatching null
+
+            val attendees = mutableListOf<CalendarAttendeeInfo>()
+            val attendeeProjection = arrayOf(
+                CalendarContract.Attendees.ATTENDEE_EMAIL,
+                CalendarContract.Attendees.ATTENDEE_RELATIONSHIP,
+            )
+            appContext.contentResolver.query(
+                CalendarContract.Attendees.CONTENT_URI,
+                attendeeProjection,
+                "${CalendarContract.Attendees.EVENT_ID} = ?",
+                arrayOf(eventId.toString()),
+                null,
+            )?.use { cursor ->
+                val emailIdx = cursor.getColumnIndex(CalendarContract.Attendees.ATTENDEE_EMAIL)
+                val relIdx = cursor.getColumnIndex(CalendarContract.Attendees.ATTENDEE_RELATIONSHIP)
+                while (cursor.moveToNext()) {
+                    val email = if (emailIdx >= 0 && !cursor.isNull(emailIdx)) {
+                        cursor.getString(emailIdx)
+                    } else {
+                        null
+                    }
+                    val relationship = if (relIdx >= 0 && !cursor.isNull(relIdx)) {
+                        cursor.getInt(relIdx)
+                    } else {
+                        CalendarContract.Attendees.RELATIONSHIP_ATTENDEE
+                    }
+                    attendees.add(CalendarAttendeeInfo(email = email, relationship = relationship))
+                }
+            }
+
+            CalendarEventMetadata(
+                eventId = eventId,
+                rrule = rrule,
+                originalId = originalId,
+                isOrganizer = isOrganizer,
+                attendees = attendees,
+            )
+        }.getOrNull()
     }
 }

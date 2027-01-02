@@ -1,6 +1,7 @@
 package com.fromsukong.everything.domain
 
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
+import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.calendar.formatDayGroupLabel
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.ParaItemDto
@@ -71,6 +72,7 @@ fun buildAgendaDays(
     paraItems: List<ParaItemDto>,
     calendarPermissionGranted: Boolean,
     zone: ZoneId = BangkokZone,
+    calendars: List<DeviceCalendarInfo> = emptyList(),
 ): List<AgendaDay> {
     val result = mutableListOf<AgendaDay>()
     for (offset in 0 until days.coerceAtLeast(1)) {
@@ -91,6 +93,7 @@ fun buildAgendaDays(
             paraItems = paraItems,
             calendarPermissionGranted = calendarPermissionGranted,
             zone = zone,
+            calendars = calendars,
         )
         val rows = buildAgendaRowsFromSchedule(schedule, zone)
         if (rows.isNotEmpty()) {
