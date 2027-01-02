@@ -35,6 +35,7 @@ import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.formatDurationMinutes
 import com.fromsukong.everything.data.formatWeightKg
 import com.fromsukong.everything.domain.SleepPill
+import com.fromsukong.everything.domain.TaskSecondLine
 import com.fromsukong.everything.domain.formatNapBadge
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.components.HairlineDivider
@@ -89,6 +90,7 @@ internal fun TodayTaskRow(
     onComplete: () -> Unit,
     onOpen: () -> Unit,
     spaceLabel: String? = null,
+    secondLine: TaskSecondLine? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     Row(
@@ -110,16 +112,29 @@ internal fun TodayTaskRow(
                     .border(1.4.dp, colors.muted, CircleShape),
             )
         }
-        Text(
-            text = task.title,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = 12.dp),
-        )
+                .padding(vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = task.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (secondLine != null) {
+                Text(
+                    text = secondLine.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (secondLine.isWarn) colors.warn else colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (!spaceLabel.isNullOrBlank() || !rightLabel.isNullOrBlank()) {
             Spacer(modifier = Modifier.width(10.dp))
             Row(

@@ -46,6 +46,7 @@ fun SettingsScreen(
     onToggleKeyCalendar: (Long) -> Unit,
     onSetCalendarSpace: (Long, String?) -> Unit = { _, _ -> },
     onRequestCalendarPermission: () -> Unit,
+    onRequestNotificationPermission: () -> Unit = {},
     onRequestHealthPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
     onRetryFailedSync: () -> Unit = {},
@@ -104,6 +105,30 @@ fun SettingsScreen(
             onRequestPermissions = onRequestHealthPermissions,
             onOpenHealthSettings = onOpenHealthSettings,
         )
+
+        if (!state.notificationPermissionGranted) {
+            SectionHeader(title = "NOTIFICATIONS")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onRequestNotificationPermission)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Task reminders are off",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                )
+                Text(
+                    text = "Allow",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.accent,
+                )
+            }
+            HairlineDivider()
+        }
 
         if (state.deadOutboxCount > 0 || state.authError) {
             SectionHeader(title = "SYNC")

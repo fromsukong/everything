@@ -4,15 +4,21 @@ import android.content.Context
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.calendar.DeviceCalendarReader
+import com.fromsukong.everything.data.AddTaskItemOutboxPayload
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.CompleteTaskOutboxPayload
+import com.fromsukong.everything.data.CreateTaskItemDto
 import com.fromsukong.everything.data.CreateTaskRequest
 import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.EverythingJson
 import com.fromsukong.everything.data.OutboxDao
 import com.fromsukong.everything.data.OutboxEntity
 import com.fromsukong.everything.data.OutboxKind
+import com.fromsukong.everything.data.PatchTaskOutboxPayload
+import com.fromsukong.everything.data.RemoveTaskItemOutboxPayload
+import com.fromsukong.everything.data.RescheduleTaskOutboxPayload
 import com.fromsukong.everything.data.ServerConfig
+import com.fromsukong.everything.data.SetTaskItemDoneOutboxPayload
 import com.fromsukong.everything.data.SnapshotEntity
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.WeightLogRequest
@@ -23,6 +29,7 @@ import kotlinx.serialization.encodeToString
 
 internal const val SNAPSHOT_TASKS_KEY = "tasks"
 internal const val SNAPSHOT_PARA_KEY = "para"
+internal const val SNAPSHOT_SUGGESTIONS_KEY = "task_item_suggestions"
 internal const val COMPLETE_UNDO_DELAY_MS = 5_000L
 
 internal data class CalendarSnapshot(
@@ -60,6 +67,9 @@ internal suspend fun refreshSecondarySnapshots(
     api.listPara(config, limit = 200).onSuccess { res ->
         dao.upsertSnapshot(SnapshotEntity(SNAPSHOT_PARA_KEY, EverythingJson.encodeToString(res), nowMs))
     }
+    api.fetchItemSuggestions(config, limit = 30).onSuccess { res ->
+        dao.upsertSnapshot(SnapshotEntity(SNAPSHOT_SUGGESTIONS_KEY, EverythingJson.encodeToString(res), nowMs))
+    }
 }
 
 internal suspend fun enqueueCreateTask(
@@ -69,6 +79,11 @@ internal suspend fun enqueueCreateTask(
     title: String,
     spaceId: String?,
     dueDate: String?,
+    plannedDate: String? = null,
+    plannedTime: String? = null,
+    notify: Boolean = true,
+    repeat: String? = null,
+    items: List<CreateTaskItemDto> = emptyList(),
     taskId: String = UUID.randomUUID().toString(),
     nowMs: Long = System.currentTimeMillis(),
 ): String {
@@ -79,6 +94,11 @@ internal suspend fun enqueueCreateTask(
         status = "inbox",
         paraItemId = spaceId,
         dueDate = dueDate,
+        plannedDate = plannedDate,
+        plannedTime = plannedTime,
+        notify = notify,
+        repeat = repeat,
+        items = items,
     )
     dao.insertIgnore(
         OutboxEntity(
@@ -119,6 +139,137 @@ internal suspend fun enqueueCompleteTask(
             SyncWorker.enqueueOneTime(context)
         }
     }
+    return key
+}
+
+internal suspend fun enqueueRescheduleTask(
+    dao: OutboxDao,
+    context: Context,
+    isConfigured: Boolean,
+    taskId: String,
+    plannedDate: String,
+    setPlannedTime: Boolean = false,
+    plannedTime: String? = null,
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    val opId = UUID.randomUUID().toString()
+    val key = "task:reschedule:$taskId:$opId"
+    val payload = RescheduleTaskOutboxPayload(
+        taskId = taskId,
+        plannedDate = plannedDate,
+        setPlannedTime = setPlannedTime,
+        plannedTime = plannedTime,
+    )
+    dao.insertIgnore(
+        OutboxEntity(
+            idempotencyKey = key,
+            kind = OutboxKind.RESCHEDULE_TASK,
+            payloadJson = EverythingJson.encodeToString(payload),
+            createdAtMs = nowMs,
+        ),
+    )
+    if (isConfigured) SyncWorker.enqueueOneTime(context)
+    return key
+}
+
+internal suspend fun enqueuePatchTask(
+    dao: OutboxDao,
+    context: Context,
+    isConfigured: Boolean,
+    payload: PatchTaskOutboxPayload,
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    val opId = UUID.randomUUID().toString()
+    val key = "task:patch:${payload.taskId}:$opId"
+    dao.insertIgnore(
+        OutboxEntity(
+            idempotencyKey = key,
+            kind = OutboxKind.PATCH_TASK,
+            payloadJson = EverythingJson.encodeToString(payload),
+            createdAtMs = nowMs,
+        ),
+    )
+    if (isConfigured) SyncWorker.enqueueOneTime(context)
+    return key
+}
+
+internal suspend fun enqueueAddTaskItem(
+    dao: OutboxDao,
+    context: Context,
+    isConfigured: Boolean,
+    taskId: String,
+    title: String,
+    itemId: String = UUID.randomUUID().toString(),
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    val key = "task:item:add:$itemId"
+    val payload = AddTaskItemOutboxPayload(
+        taskId = taskId,
+        itemId = itemId,
+        title = title,
+    )
+    dao.insertIgnore(
+        OutboxEntity(
+            idempotencyKey = key,
+            kind = OutboxKind.ADD_TASK_ITEM,
+            payloadJson = EverythingJson.encodeToString(payload),
+            createdAtMs = nowMs,
+        ),
+    )
+    if (isConfigured) SyncWorker.enqueueOneTime(context)
+    return itemId
+}
+
+internal suspend fun enqueueSetTaskItemDone(
+    dao: OutboxDao,
+    context: Context,
+    isConfigured: Boolean,
+    taskId: String,
+    itemId: String,
+    done: Boolean,
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    // One row per tap: replacing a row that is being sent would delete the newer tap with it.
+    val key = "task:item:done:$itemId:${UUID.randomUUID()}"
+    val payload = SetTaskItemDoneOutboxPayload(
+        taskId = taskId,
+        itemId = itemId,
+        done = done,
+    )
+    dao.insertIgnore(
+        OutboxEntity(
+            idempotencyKey = key,
+            kind = OutboxKind.SET_TASK_ITEM_DONE,
+            payloadJson = EverythingJson.encodeToString(payload),
+            createdAtMs = nowMs,
+        ),
+    )
+    if (isConfigured) SyncWorker.enqueueOneTime(context)
+    return key
+}
+
+internal suspend fun enqueueRemoveTaskItem(
+    dao: OutboxDao,
+    context: Context,
+    isConfigured: Boolean,
+    taskId: String,
+    itemId: String,
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    val key = "task:item:remove:$itemId"
+    val payload = RemoveTaskItemOutboxPayload(
+        taskId = taskId,
+        itemId = itemId,
+    )
+    dao.insertIgnore(
+        OutboxEntity(
+            idempotencyKey = key,
+            kind = OutboxKind.REMOVE_TASK_ITEM,
+            payloadJson = EverythingJson.encodeToString(payload),
+            createdAtMs = nowMs,
+        ),
+    )
+    if (isConfigured) SyncWorker.enqueueOneTime(context)
     return key
 }
 

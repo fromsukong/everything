@@ -5,10 +5,14 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fromsukong.everything.calendar.DeviceCalendarReader
+import com.fromsukong.everything.data.CreateTaskItemDto
 import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.EverythingDatabase
 import com.fromsukong.everything.data.EverythingJson
+import com.fromsukong.everything.data.ItemSuggestionsResponse
+import com.fromsukong.everything.data.OutboxEntity
 import com.fromsukong.everything.data.ParaListResponse
+import com.fromsukong.everything.data.PatchTaskOutboxPayload
 import com.fromsukong.everything.data.SERVER_URL_POLICY_MESSAGE
 import com.fromsukong.everything.data.ServerConfigStore
 import com.fromsukong.everything.data.TaskDto
@@ -18,14 +22,20 @@ import com.fromsukong.everything.data.UiPreferencesStore
 import com.fromsukong.everything.data.isAllowedServerUrl
 import com.fromsukong.everything.data.normalizeBaseUrl
 import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.domain.applyPendingOutboxToTasks
+import com.fromsukong.everything.domain.parseChecklistDraft
 import com.fromsukong.everything.domain.parseQuickCaptureDate
 import com.fromsukong.everything.domain.resolveStoredSpace
+import com.fromsukong.everything.domain.splitPastedChecklistLines
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.BankApps
 import com.fromsukong.everything.money.CaptureSelection
+import com.fromsukong.everything.reminders.ReminderScheduler
+import com.fromsukong.everything.reminders.ReminderStore
 import com.fromsukong.everything.sync.SyncWorker
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,9 +57,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val healthReader = HealthConnectReader(appContext)
     private val calendarReader = DeviceCalendarReader(appContext)
     private val captureSelection = CaptureSelection(appContext)
+    private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
     private val keyCalendarLock = Any()
     private val undoSeq = AtomicLong(1L)
+    private val notifPermSeq = AtomicLong(1L)
+    private var syncedTasks: List<TaskDto> = emptyList()
+    private var pendingOutboxRows: List<OutboxEntity> = emptyList()
+    private var pendingOpenTaskId: String? = null
 
     private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -59,6 +74,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshHealthStatus()
         refreshCalendars()
         refreshMoneyStatus()
+        refreshNotificationStatus()
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { ReminderScheduler.rescheduleFromDatabase(appContext) }
+        }
         if (_uiState.value.config.isConfigured) {
             SyncWorker.schedulePeriodic(appContext)
             syncNow()
@@ -71,6 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             config = configStore.load(),
             healthAvailability = healthReader.availability(),
             calendarPermissionGranted = calendarReader.hasPermission(),
+            notificationPermissionGranted = ReminderScheduler.hasNotificationPermission(appContext),
             keyCalendarIds = prefs.keyCalendarIds,
             calendarSpaceIds = prefs.calendarSpaceIds,
             hasPromptedKeyCalendars = prefs.hasPromptedKeyCalendars,
@@ -89,6 +109,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dao.observeDeadCount().collect { count -> _uiState.update { it.copy(deadOutboxCount = count) } }
         }
         viewModelScope.launch {
+            dao.observePendingRows().collect { rows ->
+                pendingOutboxRows = rows
+                applyTaskOverlayAndReschedule()
+            }
+        }
+        viewModelScope.launch {
             dao.observeSnapshot(EverythingDatabase.SNAPSHOT_TODAY_KEY).collect { snapshot ->
                 val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<TodayResponse>(it.payloadJson) }.getOrNull() }
                 var migratedSpace: SpaceSelection? = null
@@ -98,13 +124,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (resolved != s.selectedSpace) migratedSpace = resolved
                     s.copy(today = decoded, paraItems = nextPara, selectedSpace = resolved, snapshotFetchedAtMs = snapshot?.fetchedAtMs)
                 }
+                if (syncedTasks.isEmpty() && decoded != null && decoded.topTasks.isNotEmpty()) {
+                    syncedTasks = decoded.topTasks
+                    applyTaskOverlayAndReschedule()
+                }
                 migratedSpace?.let(uiPrefs::setSelectedSpace)
             }
         }
         viewModelScope.launch {
             dao.observeSnapshot(SNAPSHOT_TASKS_KEY).collect { snapshot ->
                 val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<TasksListResponse>(it.payloadJson) }.getOrNull() }
-                if (decoded != null) _uiState.update { it.copy(allTasks = decoded.tasks) }
+                if (decoded != null) {
+                    syncedTasks = decoded.tasks
+                    applyTaskOverlayAndReschedule()
+                }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeSnapshot(SNAPSHOT_SUGGESTIONS_KEY).collect { snapshot ->
+                val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<ItemSuggestionsResponse>(it.payloadJson) }.getOrNull() }
+                if (decoded != null) {
+                    _uiState.update { it.copy(itemSuggestions = decoded.suggestions) }
+                }
             }
         }
         viewModelScope.launch {
@@ -123,12 +164,72 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun applyTaskOverlayAndReschedule() {
+        val overlaid = applyPendingOutboxToTasks(syncedTasks, pendingOutboxRows)
+        val openTargetId = pendingOpenTaskId
+        _uiState.update { s ->
+            val currentSelectedId = s.selectedTask?.id
+            val nextSelected = when {
+                openTargetId != null -> overlaid.firstOrNull { it.id == openTargetId } ?: s.selectedTask
+                currentSelectedId != null -> overlaid.firstOrNull { it.id == currentSelectedId } ?: s.selectedTask
+                else -> null
+            }
+            if (openTargetId != null && overlaid.any { it.id == openTargetId }) {
+                pendingOpenTaskId = null
+            }
+            s.copy(allTasks = overlaid, selectedTask = nextSelected)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { ReminderScheduler.rescheduleAll(appContext, overlaid) }
+        }
+    }
+
     fun refreshOnResume() {
         _uiState.update { it.copy(nowInstant = Instant.now()) }
         refreshHealthStatus()
         refreshCalendars()
         refreshMoneyStatus()
+        refreshNotificationStatus()
         if (_uiState.value.activeDestination == AppDestination.MONEY) refreshMoneySummary()
+    }
+
+    fun refreshNotificationStatus() {
+        val granted = ReminderScheduler.hasNotificationPermission(appContext)
+        _uiState.update { it.copy(notificationPermissionGranted = granted) }
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        _uiState.update {
+            it.copy(
+                notificationPermissionGranted = granted && ReminderScheduler.hasNotificationPermission(appContext),
+                requestNotificationPermissionNonce = 0L,
+            )
+        }
+    }
+
+    fun clearNotificationPermissionRequest() {
+        _uiState.update { it.copy(requestNotificationPermissionNonce = 0L) }
+    }
+
+    fun openTaskById(taskId: String) {
+        val trimmed = taskId.trim()
+        if (trimmed.isEmpty()) return
+        val match = _uiState.value.allTasks.firstOrNull { it.id == trimmed }
+        if (match != null) {
+            pendingOpenTaskId = null
+            _uiState.update { it.copy(activeDestination = AppDestination.TASKS, selectedTask = match, showSettingsScreen = false) }
+        } else {
+            pendingOpenTaskId = trimmed
+            _uiState.update { it.copy(activeDestination = AppDestination.TASKS, showSettingsScreen = false) }
+        }
+    }
+
+    private fun maybeRequestNotificationPermission(wouldNotify: Boolean) {
+        if (!wouldNotify) return
+        if (ReminderScheduler.hasNotificationPermission(appContext)) return
+        if (reminderStore.hasRequestedNotificationPermission()) return
+        reminderStore.markRequestedNotificationPermission()
+        _uiState.update { it.copy(requestNotificationPermissionNonce = notifPermSeq.incrementAndGet()) }
     }
 
     fun refreshHealthStatus() {
@@ -331,7 +432,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isSyncing = true) }
             val outcome = SyncWorker.syncNow(appContext, api)
             if (!outcome.authFailed && !outcome.shouldRetry) {
-                withContext(Dispatchers.IO) { refreshSecondarySnapshots(api, dao, config) }
+                withContext(Dispatchers.IO) {
+                    refreshSecondarySnapshots(api, dao, config)
+                    runCatching { ReminderScheduler.rescheduleFromDatabase(appContext) }
+                }
             }
             _uiState.update { s ->
                 s.copy(
@@ -367,16 +471,136 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun captureTask(rawText: String, spaceId: String?): Boolean {
-        val trimmed = rawText.trim()
-        if (trimmed.isEmpty()) return false
-        val parsed = parseQuickCaptureDate(trimmed, _uiState.value.todayBkk)
+    fun captureTask(input: NewTaskInput): Boolean {
+        val rawText = input.rawText.trim()
+        if (rawText.isEmpty()) return false
+        val today = _uiState.value.todayBkk
+        val checklist = parseChecklistDraft(rawText)
+        val titleSource = checklist?.title ?: rawText
+        val parsedDate = parseQuickCaptureDate(titleSource, today)
+        val cleanTitle = parsedDate.cleanTitle.ifBlank { titleSource }.take(300)
+        val effectivePlannedDate = input.plannedDate?.takeIf { it.isNotBlank() }
+            ?: parsedDate.dueDate?.toString()
+            ?: if (!input.repeat.isNullOrBlank()) today.toString() else null
+        val effectiveRepeat = input.repeat?.takeIf { it.isNotBlank() }
+        val effectiveNotify = input.notify
+        val items = checklist?.items.orEmpty().map { itemTitle ->
+            CreateTaskItemDto(
+                id = UUID.randomUUID().toString(),
+                title = itemTitle.take(200),
+            )
+        }
+        val wouldNotify = effectiveNotify && (effectivePlannedDate != null || !input.dueDate.isNullOrBlank())
+        maybeRequestNotificationPermission(wouldNotify)
         viewModelScope.launch {
-            enqueueCreateTask(dao, appContext, _uiState.value.config.isConfigured, parsed.cleanTitle.take(300), spaceId, parsed.dueDate?.toString())
+            enqueueCreateTask(
+                dao = dao,
+                context = appContext,
+                isConfigured = _uiState.value.config.isConfigured,
+                title = cleanTitle,
+                spaceId = input.spaceId,
+                dueDate = input.dueDate?.takeIf { it.isNotBlank() },
+                plannedDate = effectivePlannedDate,
+                plannedTime = input.plannedTime?.takeIf { it.isNotBlank() },
+                notify = effectiveNotify,
+                repeat = effectiveRepeat,
+                items = items,
+            )
             _uiState.update { it.copy(showQuickCaptureSheet = false, quickCaptureInitialText = "", transientMessage = "Task saved") }
             syncNow()
         }
         return true
+    }
+
+    fun captureTask(rawText: String, spaceId: String?): Boolean =
+        captureTask(NewTaskInput(rawText = rawText, spaceId = spaceId))
+
+    fun rescheduleTask(
+        taskId: String,
+        plannedDate: String,
+        setPlannedTime: Boolean = false,
+        plannedTime: String? = null,
+    ) {
+        val current = _uiState.value.allTasks.firstOrNull { it.id == taskId }
+        maybeRequestNotificationPermission(current?.notify != false)
+        viewModelScope.launch {
+            enqueueRescheduleTask(
+                dao = dao,
+                context = appContext,
+                isConfigured = _uiState.value.config.isConfigured,
+                taskId = taskId,
+                plannedDate = plannedDate,
+                setPlannedTime = setPlannedTime,
+                plannedTime = plannedTime,
+            )
+            syncNow()
+        }
+    }
+
+    fun patchTask(payload: PatchTaskOutboxPayload) {
+        val current = _uiState.value.allTasks.firstOrNull { it.id == payload.taskId }
+        val nextNotify = payload.notify ?: current?.notify ?: true
+        val nextPlanDate = if (payload.setPlannedDate) payload.plannedDate else current?.plannedDate
+        val nextDueDate = if (payload.setDueDate) payload.dueDate else current?.dueDate
+        maybeRequestNotificationPermission(nextNotify && (nextPlanDate != null || nextDueDate != null))
+        val withRev = if (payload.expectedRev != null) payload else payload.copy(expectedRev = current?.rev)
+        viewModelScope.launch {
+            enqueuePatchTask(
+                dao = dao,
+                context = appContext,
+                isConfigured = _uiState.value.config.isConfigured,
+                payload = withRev,
+            )
+            syncNow()
+        }
+    }
+
+    fun addTaskItem(taskId: String, rawInput: String): Int {
+        val lines = splitPastedChecklistLines(rawInput)
+        if (lines.isEmpty()) return 0
+        viewModelScope.launch {
+            val configured = _uiState.value.config.isConfigured
+            val baseNow = System.currentTimeMillis()
+            lines.forEachIndexed { idx, line ->
+                enqueueAddTaskItem(
+                    dao = dao,
+                    context = appContext,
+                    isConfigured = configured,
+                    taskId = taskId,
+                    title = line.take(200),
+                    nowMs = baseNow + idx,
+                )
+            }
+            syncNow()
+        }
+        return lines.size
+    }
+
+    fun setTaskItemDone(taskId: String, itemId: String, done: Boolean) {
+        viewModelScope.launch {
+            enqueueSetTaskItemDone(
+                dao = dao,
+                context = appContext,
+                isConfigured = _uiState.value.config.isConfigured,
+                taskId = taskId,
+                itemId = itemId,
+                done = done,
+            )
+            syncNow()
+        }
+    }
+
+    fun removeTaskItem(taskId: String, itemId: String) {
+        viewModelScope.launch {
+            enqueueRemoveTaskItem(
+                dao = dao,
+                context = appContext,
+                isConfigured = _uiState.value.config.isConfigured,
+                taskId = taskId,
+                itemId = itemId,
+            )
+            syncNow()
+        }
     }
 
     fun requestCompleteTask(task: TaskDto) {

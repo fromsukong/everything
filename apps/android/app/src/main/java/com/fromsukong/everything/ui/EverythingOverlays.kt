@@ -67,10 +67,17 @@ internal fun EverythingOverlays(
             TaskDetailSheetContent(
                 task = task,
                 space = state.paraItems.firstOrNull { it.id == task.paraItemId },
+                today = state.todayBkk,
+                suggestions = state.itemSuggestions,
                 onComplete = {
                     actions.onSelectTask(null)
                     actions.onCompleteTask(it)
                 },
+                onReschedule = actions.onRescheduleTask,
+                onPatch = actions.onPatchTask,
+                onAddItem = actions.onAddTaskItem,
+                onSetItemDone = actions.onSetTaskItemDone,
+                onRemoveItem = actions.onRemoveTaskItem,
             )
         }
     }

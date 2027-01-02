@@ -7,10 +7,12 @@ import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.HealthSummaryDto
+import com.fromsukong.everything.data.ItemSuggestionDto
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.SleepNightDto
 import com.fromsukong.everything.data.TaskDto
+import com.fromsukong.everything.data.TaskItemDto
 import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.data.WeightEntryDto
 import com.fromsukong.everything.domain.SpaceSelection
@@ -47,14 +49,41 @@ class ScreenshotTest {
     )
 
     private val demoTasks = listOf(
-        TaskDto(id = "t-1", title = "Draft release notes", status = "todo", priority = 2, dueDate = "2027-01-01", paraItemId = "proj-a", createdAt = "2027-01-01T01:00:00Z", updatedAt = "2027-01-01T01:00:00Z"),
-        TaskDto(id = "t-2", title = "Fix build runner", status = "todo", priority = 2, paraItemId = "proj-b", createdAt = "2026-12-31T08:00:00Z", updatedAt = "2026-12-31T08:00:00Z"),
-        TaskDto(id = "t-3", title = "Order spare filament", status = "todo", priority = 3, paraItemId = "proj-a", createdAt = "2026-12-30T08:00:00Z", updatedAt = "2026-12-30T08:00:00Z"),
-        TaskDto(id = "t-4", title = "Review checklist", status = "inbox", priority = 3, createdAt = "2026-12-29T08:00:00Z", updatedAt = "2026-12-29T08:00:00Z"),
-        TaskDto(id = "t-5", title = "Book dental checkup", status = "todo", priority = 2, dueDate = "2027-01-01", paraItemId = "area-1", createdAt = "2026-12-28T08:00:00Z", updatedAt = "2026-12-28T08:00:00Z"),
-        TaskDto(id = "t-6", title = "Clean desk", status = "inbox", priority = 4, createdAt = "2026-12-28T07:00:00Z", updatedAt = "2026-12-28T07:00:00Z"),
+        TaskDto(id = "t-1", title = "Submit expense sheet", status = "todo", priority = 2, plannedDate = "2026-12-30", dueDate = "2026-12-31", paraItemId = "proj-a", createdAt = "2026-12-28T01:00:00Z", updatedAt = "2026-12-28T01:00:00Z"),
+        TaskDto(
+            id = "t-2",
+            title = "Weekly groceries",
+            status = "todo",
+            priority = 2,
+            plannedDate = "2027-01-01",
+            plannedTime = "18:30",
+            paraItemId = "area-1",
+            items = listOf(
+                TaskItemDto("i-1", "Milk", 0, done = true),
+                TaskItemDto("i-2", "Eggs", 1, done = true),
+                TaskItemDto("i-3", "Bread", 2, done = false),
+                TaskItemDto("i-4", "Apples", 3, done = false),
+                TaskItemDto("i-5", "Coffee beans", 4, done = false),
+            ),
+            createdAt = "2027-01-01T01:00:00Z",
+            updatedAt = "2027-01-01T01:00:00Z",
+        ),
+        TaskDto(id = "t-3", title = "Draft release notes", status = "todo", priority = 2, plannedDate = "2027-01-02", dueDate = "2027-01-05", paraItemId = "proj-a", createdAt = "2026-12-31T08:00:00Z", updatedAt = "2026-12-31T08:00:00Z"),
+        TaskDto(id = "t-4", title = "Pay utility bill", status = "todo", priority = 3, plannedDate = "2027-01-10", dueDate = "2027-01-12", repeat = "monthly", paraItemId = "area-1", createdAt = "2026-12-30T08:00:00Z", updatedAt = "2026-12-30T08:00:00Z"),
+        TaskDto(id = "t-5", title = "Clean desk", status = "inbox", priority = 4, createdAt = "2026-12-28T07:00:00Z", updatedAt = "2026-12-28T07:00:00Z"),
+        TaskDto(id = "t-6", title = "Book dental checkup", status = "todo", priority = 2, plannedDate = "2027-01-01", paraItemId = "area-1", createdAt = "2026-12-28T08:00:00Z", updatedAt = "2026-12-28T08:00:00Z"),
         TaskDto(id = "t-7", title = "Archive old docs", status = "todo", priority = 4, paraItemId = "proj-a", externalSource = "github", externalId = "org/repo#12", createdAt = "2026-12-27T08:00:00Z", updatedAt = "2026-12-27T08:00:00Z"),
         TaskDto(id = "t-8", title = "Update README", status = "todo", priority = 3, paraItemId = "proj-a", externalSource = "github", externalId = "org/repo#15", createdAt = "2026-12-26T08:00:00Z", updatedAt = "2026-12-26T08:00:00Z"),
+    )
+
+    private val demoSuggestions = listOf(
+        ItemSuggestionDto("Milk", 9),
+        ItemSuggestionDto("Bananas", 7),
+        ItemSuggestionDto("Yogurt", 6),
+        ItemSuggestionDto("Oats", 5),
+        ItemSuggestionDto("Spinach", 4),
+        ItemSuggestionDto("Olive oil", 3),
+        ItemSuggestionDto("Rice", 3),
     )
 
     private fun ms(day: Int, hour: Int, min: Int): Long =
@@ -106,6 +135,7 @@ class ScreenshotTest {
         today = TodayResponse(todayDateBkk = "2027-01-01", topTasks = demoTasks.take(5), inboxCount = 2, openTaskCount = 7, paraItems = demoProjects, health = demoHealth),
         allTasks = demoTasks,
         paraItems = demoProjects,
+        itemSuggestions = demoSuggestions,
         healthAvailability = HealthAvailability.AVAILABLE,
         healthPermissionsGranted = true,
         calendarPermissionGranted = true,
@@ -187,8 +217,29 @@ class ScreenshotTest {
         state = baseState().copy(
             showQuickCaptureSheet = true,
             quickCaptureKind = CaptureKind.TASK,
-            quickCaptureInitialText = "Call supplier tomorrow · พรุ่งนี้",
+            quickCaptureInitialText = "Groceries tomorrow: milk, eggs, bread, coffee",
             quickCaptureSpaceId = "proj-a",
+        ),
+    )
+
+    @Test
+    fun taskDetailChecklist() = capture(
+        "task_detail_checklist",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TASKS,
+            selectedSpace = SpaceSelection.All,
+            selectedTask = demoTasks.first { it.id == "t-2" },
+        ),
+    )
+
+    @Test
+    fun tasksAllGrouped() = capture(
+        "tasks_all_grouped",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TASKS,
+            selectedSpace = SpaceSelection.All,
         ),
     )
 }

@@ -27,6 +27,7 @@ import com.fromsukong.everything.data.formatAsOfTimeBkk
 import com.fromsukong.everything.data.issueBadgeLabel
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildSevenNightPills
+import com.fromsukong.everything.domain.buildTaskSecondLine
 import com.fromsukong.everything.domain.computeTodayHeadline
 import com.fromsukong.everything.domain.isTaskDueToday
 import com.fromsukong.everything.domain.isTaskOverdue
@@ -244,6 +245,7 @@ fun TodayScreen(
                     rightLabel = badge?.first,
                     isWarn = badge?.second == true,
                     spaceLabel = taskSpaceLabel(task, state.paraItems, effectiveSpace),
+                    secondLine = buildTaskSecondLine(task, today, BangkokZone),
                     onComplete = { onCompleteTask(task) },
                     onOpen = { onSelectTask(task) },
                 )
@@ -273,6 +275,7 @@ fun TodayScreen(
                     rightLabel = issue.issueBadgeLabel(),
                     isWarn = false,
                     spaceLabel = taskSpaceLabel(issue, state.paraItems, effectiveSpace),
+                    secondLine = buildTaskSecondLine(issue, today, BangkokZone),
                     onComplete = { onCompleteTask(issue) },
                     onOpen = { onSelectTask(issue) },
                 )

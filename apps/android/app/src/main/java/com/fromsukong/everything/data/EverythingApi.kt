@@ -9,6 +9,9 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -91,6 +94,18 @@ class EverythingApi(
             EverythingJson.decodeFromString<CreateTaskResponse>(body)
         }
 
+    suspend fun getTask(
+        config: ServerConfig,
+        taskId: String,
+    ): Result<CreateTaskResponse> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "tasks", taskId),
+            bearerToken = config.bearerToken,
+        ) { body ->
+            EverythingJson.decodeFromString<CreateTaskResponse>(body)
+        }
+
     suspend fun completeTask(
         config: ServerConfig,
         taskId: String,
@@ -104,6 +119,113 @@ class EverythingApi(
             idempotencyKey = idempotencyKey,
         ) { body ->
             EverythingJson.decodeFromString<CompleteTaskResponse>(body)
+        }
+
+    suspend fun rescheduleTask(
+        config: ServerConfig,
+        payload: RescheduleTaskOutboxPayload,
+        idempotencyKey: String? = null,
+    ): Result<CreateTaskResponse> {
+        val body = buildJsonObject {
+            put("plannedDate", JsonPrimitive(payload.plannedDate))
+            if (payload.setPlannedTime) {
+                put("plannedTime", payload.plannedTime?.let(::JsonPrimitive) ?: JsonNull)
+            }
+        }.toString()
+        return executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "tasks", payload.taskId, "reschedule"),
+            bearerToken = config.bearerToken,
+            jsonBody = body,
+            idempotencyKey = idempotencyKey,
+        ) { raw ->
+            EverythingJson.decodeFromString<CreateTaskResponse>(raw)
+        }
+    }
+
+    suspend fun patchTask(
+        config: ServerConfig,
+        payload: PatchTaskOutboxPayload,
+        expectedRev: Long,
+        idempotencyKey: String? = null,
+    ): Result<CreateTaskResponse> {
+        val body = buildPatchTaskJson(payload, expectedRev)
+        return executePatch(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "tasks", payload.taskId),
+            bearerToken = config.bearerToken,
+            jsonBody = body,
+            idempotencyKey = idempotencyKey,
+        ) { raw ->
+            EverythingJson.decodeFromString<CreateTaskResponse>(raw)
+        }
+    }
+
+    suspend fun addTaskItem(
+        config: ServerConfig,
+        payload: AddTaskItemOutboxPayload,
+        idempotencyKey: String? = null,
+    ): Result<CreateTaskResponse> {
+        val body = buildJsonObject {
+            put("id", JsonPrimitive(payload.itemId))
+            put("title", JsonPrimitive(payload.title))
+        }.toString()
+        return executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "tasks", payload.taskId, "items"),
+            bearerToken = config.bearerToken,
+            jsonBody = body,
+            idempotencyKey = idempotencyKey,
+        ) { raw ->
+            EverythingJson.decodeFromString<CreateTaskResponse>(raw)
+        }
+    }
+
+    suspend fun setTaskItemDone(
+        config: ServerConfig,
+        payload: SetTaskItemDoneOutboxPayload,
+        idempotencyKey: String? = null,
+    ): Result<CreateTaskResponse> {
+        val body = buildJsonObject {
+            put("done", JsonPrimitive(payload.done))
+        }.toString()
+        return executePatch(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "tasks", payload.taskId, "items", payload.itemId),
+            bearerToken = config.bearerToken,
+            jsonBody = body,
+            idempotencyKey = idempotencyKey,
+        ) { raw ->
+            EverythingJson.decodeFromString<CreateTaskResponse>(raw)
+        }
+    }
+
+    suspend fun removeTaskItem(
+        config: ServerConfig,
+        payload: RemoveTaskItemOutboxPayload,
+        idempotencyKey: String? = null,
+    ): Result<CreateTaskResponse> =
+        executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "tasks", payload.taskId, "items", payload.itemId, "remove"),
+            bearerToken = config.bearerToken,
+            jsonBody = "",
+            idempotencyKey = idempotencyKey,
+        ) { raw ->
+            EverythingJson.decodeFromString<CreateTaskResponse>(raw)
+        }
+
+    suspend fun fetchItemSuggestions(
+        config: ServerConfig,
+        limit: Int = 30,
+    ): Result<ItemSuggestionsResponse> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "tasks", "item-suggestions"),
+            bearerToken = config.bearerToken,
+            queryParams = mapOf("limit" to limit.coerceIn(1, 200).toString()),
+        ) { raw ->
+            EverythingJson.decodeFromString<ItemSuggestionsResponse>(raw)
         }
 
     suspend fun postSleep(
@@ -238,6 +360,30 @@ class EverythingApi(
         }
     }
 
+    private suspend fun <T> executePatch(
+        baseUrl: String,
+        pathSegments: List<String>,
+        bearerToken: String,
+        jsonBody: String,
+        idempotencyKey: String?,
+        includeErrorBody: Boolean = true,
+        parser: (String) -> T,
+    ): Result<T> = withContext(Dispatchers.IO) {
+        runCatchingNonCancellation {
+            val url = buildUrl(baseUrl, pathSegments, emptyMap())
+            val body = jsonBody.toRequestBody(JSON_MEDIA_TYPE)
+            val requestBuilder = Request.Builder()
+                .url(url)
+                .patch(body)
+                .header("Authorization", "Bearer $bearerToken")
+                .header("Content-Type", "application/json")
+            if (!idempotencyKey.isNullOrBlank()) {
+                requestBuilder.header("Idempotency-Key", idempotencyKey)
+            }
+            executeRequest(requestBuilder.build(), includeErrorBody = includeErrorBody, parser = parser)
+        }
+    }
+
     private suspend fun executeDelete(
         baseUrl: String,
         pathSegments: List<String>,
@@ -302,3 +448,26 @@ class EverythingApi(
             .build()
     }
 }
+
+internal fun buildPatchTaskJson(payload: PatchTaskOutboxPayload, expectedRev: Long): String =
+    buildJsonObject {
+        put("expectedRev", JsonPrimitive(expectedRev))
+        payload.title?.let { put("title", JsonPrimitive(it)) }
+        payload.status?.let { put("status", JsonPrimitive(it)) }
+        if (payload.setDueDate) {
+            put("dueDate", payload.dueDate?.let(::JsonPrimitive) ?: JsonNull)
+        }
+        if (payload.setPlannedDate) {
+            put("plannedDate", payload.plannedDate?.let(::JsonPrimitive) ?: JsonNull)
+        }
+        if (payload.setPlannedTime) {
+            put("plannedTime", payload.plannedTime?.let(::JsonPrimitive) ?: JsonNull)
+        }
+        payload.notify?.let { put("notify", JsonPrimitive(it)) }
+        if (payload.setRepeat) {
+            put("repeat", payload.repeat?.let(::JsonPrimitive) ?: JsonNull)
+        }
+        if (payload.setParaItemId) {
+            put("paraItemId", payload.paraItemId?.let(::JsonPrimitive) ?: JsonNull)
+        }
+    }.toString()

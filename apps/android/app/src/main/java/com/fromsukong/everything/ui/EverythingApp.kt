@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.data.PatchTaskOutboxPayload
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.ui.components.BottomNavBar
@@ -43,13 +44,19 @@ data class EverythingAppActions(
     val onDismissCapture: () -> Unit = {},
     val onCaptureKindChange: (CaptureKind) -> Unit = {},
     val onCaptureSpaceChange: (String?) -> Unit = {},
-    val onSubmitTask: (String, String?) -> Boolean = { _, _ -> false },
+    val onSubmitTask: (NewTaskInput) -> Boolean = { false },
     val onSubmitWeight: (String) -> Boolean = { false },
     val onCompleteTask: (TaskDto) -> Unit = {},
+    val onRescheduleTask: (String, String, Boolean, String?) -> Unit = { _, _, _, _ -> },
+    val onPatchTask: (PatchTaskOutboxPayload) -> Unit = {},
+    val onAddTaskItem: (String, String) -> Int = { _, _ -> 0 },
+    val onSetTaskItemDone: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    val onRemoveTaskItem: (String, String) -> Unit = { _, _ -> },
     val onUndoComplete: (Long) -> Unit = {},
     val onCommitUndo: (Long) -> Unit = {},
     val onSelectTask: (TaskDto?) -> Unit = {},
     val onRequestCalendarPermission: () -> Unit = {},
+    val onRequestNotificationPermission: () -> Unit = {},
     val onOpenKeyCalendars: () -> Unit = {},
     val onDismissKeyCalendars: () -> Unit = {},
     val onToggleKeyCalendar: (Long) -> Unit = {},
@@ -149,6 +156,7 @@ fun EverythingApp(
                 onToggleKeyCalendar = actions.onToggleKeyCalendar,
                 onSetCalendarSpace = actions.onSetCalendarSpace,
                 onRequestCalendarPermission = actions.onRequestCalendarPermission,
+                onRequestNotificationPermission = actions.onRequestNotificationPermission,
                 onRequestHealthPermissions = actions.onRequestHealthPermissions,
                 onOpenHealthSettings = actions.onOpenHealthSettings,
                 onRetryFailedSync = actions.onRetryFailedSync,

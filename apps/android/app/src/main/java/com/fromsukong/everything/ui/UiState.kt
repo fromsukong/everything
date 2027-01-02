@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.ItemSuggestionDto
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.TaskDto
@@ -57,11 +58,22 @@ data class PendingTaskUndo(
     val idempotencyKey: String,
 )
 
+data class NewTaskInput(
+    val rawText: String,
+    val spaceId: String? = null,
+    val plannedDate: String? = null,
+    val plannedTime: String? = null,
+    val dueDate: String? = null,
+    val repeat: String? = null,
+    val notify: Boolean = true,
+)
+
 data class MainUiState(
     val config: ServerConfig = ServerConfig(baseUrl = "", bearerToken = "", deviceId = ""),
     val today: TodayResponse? = null,
     val allTasks: List<TaskDto> = emptyList(),
     val paraItems: List<ParaItemDto> = emptyList(),
+    val itemSuggestions: List<ItemSuggestionDto> = emptyList(),
     val snapshotFetchedAtMs: Long? = null,
     val optimisticallyCompletedIds: Set<String> = emptySet(),
     val pendingUndo: PendingTaskUndo? = null,
@@ -76,6 +88,8 @@ data class MainUiState(
     val healthPermissionState: HealthPermissionState = HealthPermissionState(),
     val requestableHealthPermissions: Set<String> = HealthConnectReader.REQUIRED_PERMISSIONS,
     val calendarPermissionGranted: Boolean = false,
+    val notificationPermissionGranted: Boolean = true,
+    val requestNotificationPermissionNonce: Long = 0L,
     val deviceCalendars: List<DeviceCalendarInfo> = emptyList(),
     val calendarEvents: List<DeviceCalendarEvent> = emptyList(),
     val keyCalendarIds: Set<Long> = emptySet(),

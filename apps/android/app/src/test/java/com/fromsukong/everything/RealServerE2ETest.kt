@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fromsukong.everything.data.CreateTaskItemDto
 import com.fromsukong.everything.data.DeleteHealthOutboxPayload
 import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.EverythingDatabase
@@ -22,6 +23,8 @@ import com.fromsukong.everything.money.ParsedStatement
 import com.fromsukong.everything.money.StatementImport
 import com.fromsukong.everything.sync.SyncWorker
 import com.fromsukong.everything.ui.enqueueCreateTask
+import com.fromsukong.everything.ui.enqueueRescheduleTask
+import com.fromsukong.everything.ui.enqueueSetTaskItemDone
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.request.ReadRecordsRequest
 import java.time.Instant
@@ -278,5 +281,74 @@ class RealServerE2ETest {
 
         val summaryAfterDelete = api.fetchHealthSummary(configStore.load()).getOrThrow()
         assertNull(summaryAfterDelete.latestSleep)
+    }
+
+    @Test
+    fun tasksChecklistSetDoneAndRescheduleEndToEndAgainstRealServer() = runTest {
+        val dao = db.outboxDao()
+        configStore.save(testUrl, testToken, deviceId)
+        val item1Id = UUID.randomUUID().toString()
+        val item2Id = UUID.randomUUID().toString()
+        val title = "e2e-groceries-${UUID.randomUUID()}"
+
+        // 1. Create task with checklist items + plannedDate/time + repeat.
+        val taskId = enqueueCreateTask(
+            dao = dao,
+            context = context,
+            isConfigured = false,
+            title = title,
+            spaceId = null,
+            dueDate = "2027-01-15",
+            plannedDate = "2027-01-10",
+            plannedTime = "18:00",
+            notify = true,
+            repeat = "weekly",
+            items = listOf(
+                CreateTaskItemDto(id = item1Id, title = "Milk"),
+                CreateTaskItemDto(id = item2Id, title = "Eggs"),
+            ),
+        )
+        val createOutcome = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth)
+        assertEquals(1, createOutcome.flushedCount)
+        assertTrue(dao.listAll().isEmpty())
+
+        val created = api.getTask(configStore.load(), taskId).getOrThrow().task
+        assertEquals("2027-01-10", created.plannedDate)
+        assertEquals("18:00", created.plannedTime)
+        assertEquals("weekly", created.repeat)
+        assertEquals(listOf("Milk", "Eggs"), created.items.map { it.title })
+
+        // 2. Set item done = true, replay set-done = true, verify doneAt stays stable.
+        enqueueSetTaskItemDone(dao, context, false, taskId, item1Id, done = true)
+        assertEquals(1, SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth).flushedCount)
+        val afterDone = api.getTask(configStore.load(), taskId).getOrThrow().task
+        val item1DoneAt = afterDone.items.first { it.id == item1Id }.doneAt
+        assertTrue(afterDone.items.first { it.id == item1Id }.done)
+        assertNotNull(item1DoneAt)
+
+        enqueueSetTaskItemDone(dao, context, false, taskId, item1Id, done = true)
+        assertEquals(1, SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth).flushedCount)
+        val afterDoneReplay = api.getTask(configStore.load(), taskId).getOrThrow().task
+        assertEquals(item1DoneAt, afterDoneReplay.items.first { it.id == item1Id }.doneAt)
+
+        // 3. Reschedule to a new date/time and verify server reflects it.
+        enqueueRescheduleTask(
+            dao = dao,
+            context = context,
+            isConfigured = false,
+            taskId = taskId,
+            plannedDate = "2027-01-12",
+            setPlannedTime = true,
+            plannedTime = "19:30",
+        )
+        assertEquals(1, SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth).flushedCount)
+        val afterReschedule = api.getTask(configStore.load(), taskId).getOrThrow().task
+        assertEquals("2027-01-12", afterReschedule.plannedDate)
+        assertEquals("19:30", afterReschedule.plannedTime)
+
+        // 4. Suggestions endpoint returns created items.
+        val suggestions = api.fetchItemSuggestions(configStore.load(), limit = 20).getOrThrow().suggestions
+        val normTitles = suggestions.map { it.title.trim().lowercase() }.toSet()
+        assertTrue("milk" in normTitles && "eggs" in normTitles)
     }
 }

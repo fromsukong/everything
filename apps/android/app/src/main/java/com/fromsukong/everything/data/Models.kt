@@ -37,6 +37,11 @@ inline fun <T> runCatchingNonCancellation(block: () -> T): Result<T> =
 object OutboxKind {
     const val CREATE_TASK = "create_task"
     const val COMPLETE_TASK = "complete_task"
+    const val RESCHEDULE_TASK = "reschedule_task"
+    const val PATCH_TASK = "patch_task"
+    const val ADD_TASK_ITEM = "add_task_item"
+    const val SET_TASK_ITEM_DONE = "set_task_item_done"
+    const val REMOVE_TASK_ITEM = "remove_task_item"
     const val SLEEP_LOG = "sleep_log"
     const val WEIGHT_LOG = "weight_log"
     const val DELETE_HEALTH = "delete_health"
@@ -75,6 +80,21 @@ data class ParaListResponse(
 )
 
 @Serializable
+data class TaskItemDto(
+    val id: String,
+    val title: String,
+    val position: Int = 0,
+    val done: Boolean = false,
+    val doneAt: String? = null,
+)
+
+@Serializable
+data class CreateTaskItemDto(
+    val id: String,
+    val title: String,
+)
+
+@Serializable
 data class TaskDto(
     val id: String,
     val title: String,
@@ -84,6 +104,11 @@ data class TaskDto(
     val estimateMinutes: Int? = null,
     val paraItemId: String? = null,
     val dueDate: String? = null,
+    val plannedDate: String? = null,
+    val plannedTime: String? = null,
+    val notify: Boolean = true,
+    val repeat: String? = null,
+    val items: List<TaskItemDto> = emptyList(),
     val externalSource: String? = null,
     val externalId: String? = null,
     val externalUrl: String? = null,
@@ -158,11 +183,75 @@ data class CreateTaskRequest(
     val status: String = "inbox",
     val paraItemId: String? = null,
     val dueDate: String? = null,
+    val plannedDate: String? = null,
+    val plannedTime: String? = null,
+    val notify: Boolean? = null,
+    val repeat: String? = null,
+    val items: List<CreateTaskItemDto> = emptyList(),
 )
 
 @Serializable
 data class CreateTaskResponse(
     val task: TaskDto,
+)
+
+@Serializable
+data class RescheduleTaskOutboxPayload(
+    val taskId: String,
+    val plannedDate: String,
+    val setPlannedTime: Boolean = false,
+    val plannedTime: String? = null,
+)
+
+@Serializable
+data class PatchTaskOutboxPayload(
+    val taskId: String,
+    val expectedRev: Long? = null,
+    val title: String? = null,
+    val status: String? = null,
+    val setDueDate: Boolean = false,
+    val dueDate: String? = null,
+    val setPlannedDate: Boolean = false,
+    val plannedDate: String? = null,
+    val setPlannedTime: Boolean = false,
+    val plannedTime: String? = null,
+    val notify: Boolean? = null,
+    val setRepeat: Boolean = false,
+    val repeat: String? = null,
+    val setParaItemId: Boolean = false,
+    val paraItemId: String? = null,
+)
+
+@Serializable
+data class AddTaskItemOutboxPayload(
+    val taskId: String,
+    val itemId: String,
+    val title: String,
+)
+
+@Serializable
+data class SetTaskItemDoneOutboxPayload(
+    val taskId: String,
+    val itemId: String,
+    val done: Boolean,
+)
+
+@Serializable
+data class RemoveTaskItemOutboxPayload(
+    val taskId: String,
+    val itemId: String,
+)
+
+@Serializable
+data class ItemSuggestionDto(
+    val title: String,
+    val count: Int = 0,
+    val lastUsedAt: String? = null,
+)
+
+@Serializable
+data class ItemSuggestionsResponse(
+    val suggestions: List<ItemSuggestionDto> = emptyList(),
 )
 
 @Serializable

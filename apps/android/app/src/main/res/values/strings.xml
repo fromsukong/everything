@@ -5,4 +5,11 @@
     <string name="shortcut_add_task_long">Add a task</string>
     <string name="health_rationale_title">Health Connect Access</string>
     <string name="health_rationale_body">everything reads your sleep sessions and weight entries from Health Connect solely to sync them to your private Tailscale server. Data is never sent to third parties, and you can revoke access at any time in Health Connect settings.</string>
+    <string name="notification_channel_task_reminders">Task reminders</string>
+    <string name="notification_channel_task_reminders_desc">Reminders for planned tasks and deadlines today.</string>
+    <string name="notification_plan_title">Did you finish \"%1$s\"?</string>
+    <string name="notification_deadline_title">Deadline today: %1$s</string>
+    <string name="notification_action_done">Done</string>
+    <string name="notification_action_tomorrow">Tomorrow</string>
+    <string name="notification_action_pick_day">Pick day</string>
 </resources>

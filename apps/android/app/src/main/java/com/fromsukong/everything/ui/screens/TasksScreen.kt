@@ -30,9 +30,10 @@ import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.issueBadgeLabel
 import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.domain.TaskSecondLine
+import com.fromsukong.everything.domain.buildTaskSecondLine
 import com.fromsukong.everything.domain.groupTasksForTab
 import com.fromsukong.everything.domain.orderTasks
-import com.fromsukong.everything.domain.parseTaskDueDate
 import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.domain.taskSpaceLabel
 import com.fromsukong.everything.ui.EverythingThemeTokens
@@ -40,10 +41,6 @@ import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val DueShortFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.US)
 
 @Composable
 fun TasksScreen(
@@ -110,18 +107,12 @@ fun TasksScreen(
                     },
                 )
                 group.tasks.forEach { task ->
-                    val due = parseTaskDueDate(task.dueDate, BangkokZone)
-                    val metaLabel = when {
-                        due != null && due.isBefore(today) -> due.format(DueShortFormatter)
-                        due != null && due == today -> "today"
-                        due != null -> due.format(DueShortFormatter)
-                        else -> null
-                    }
+                    val secondLine = buildTaskSecondLine(task, today, BangkokZone)
                     TaskListRow(
                         task = task,
                         spaceLabel = taskSpaceLabel(task, state.paraItems, effectiveSpace),
-                        metaLabel = metaLabel,
-                        isWarn = group.isOverdue,
+                        trailingBadge = null,
+                        secondLine = secondLine,
                         onComplete = { onCompleteTask(task) },
                         onSelect = { onSelectTask(task) },
                     )
@@ -140,18 +131,12 @@ fun TasksScreen(
                     },
                 )
                 githubIssues.forEach { issue ->
-                    val due = parseTaskDueDate(issue.dueDate, BangkokZone)
-                    val dueLabel = when {
-                        due != null && due.isBefore(today) -> due.format(DueShortFormatter)
-                        due != null && due == today -> "today"
-                        due != null -> due.format(DueShortFormatter)
-                        else -> null
-                    }
+                    val secondLine = buildTaskSecondLine(issue, today, BangkokZone)
                     TaskListRow(
                         task = issue,
                         spaceLabel = taskSpaceLabel(issue, state.paraItems, effectiveSpace),
-                        metaLabel = dueLabel ?: issue.issueBadgeLabel(),
-                        isWarn = due != null && due.isBefore(today),
+                        trailingBadge = issue.issueBadgeLabel(),
+                        secondLine = secondLine,
                         onComplete = { onCompleteTask(issue) },
                         onSelect = { onSelectTask(issue) },
                     )
@@ -166,8 +151,8 @@ fun TasksScreen(
 private fun TaskListRow(
     task: TaskDto,
     spaceLabel: String?,
-    metaLabel: String?,
-    isWarn: Boolean,
+    trailingBadge: String?,
+    secondLine: TaskSecondLine?,
     onComplete: () -> Unit,
     onSelect: () -> Unit,
 ) {
@@ -191,17 +176,30 @@ private fun TaskListRow(
                     .border(1.4.dp, colors.muted, CircleShape),
             )
         }
-        Text(
-            text = task.title,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+        Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = 12.dp),
-        )
-        if (!spaceLabel.isNullOrBlank() || !metaLabel.isNullOrBlank()) {
+                .padding(vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = task.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (secondLine != null) {
+                Text(
+                    text = secondLine.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (secondLine.isWarn) colors.warn else colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (!spaceLabel.isNullOrBlank() || !trailingBadge.isNullOrBlank()) {
             Spacer(modifier = Modifier.width(10.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -217,11 +215,11 @@ private fun TaskListRow(
                         modifier = Modifier.widthIn(max = 100.dp),
                     )
                 }
-                if (!metaLabel.isNullOrBlank()) {
+                if (!trailingBadge.isNullOrBlank()) {
                     Text(
-                        text = metaLabel,
+                        text = trailingBadge,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isWarn) colors.warn else colors.muted,
+                        color = colors.muted,
                         maxLines = 1,
                     )
                 }

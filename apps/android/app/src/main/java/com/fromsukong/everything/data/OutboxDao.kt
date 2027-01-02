@@ -62,6 +62,9 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox ORDER BY created_at_ms ASC, id ASC")
     suspend fun listAll(): List<OutboxEntity>
 
+    @Query("SELECT * FROM outbox WHERE dead = 0 ORDER BY created_at_ms ASC, id ASC")
+    fun observePendingRows(): Flow<List<OutboxEntity>>
+
     @Query("SELECT COUNT(*) FROM outbox WHERE dead = 0")
     fun observePendingCount(): Flow<Int>
 

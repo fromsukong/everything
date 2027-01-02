@@ -2,6 +2,8 @@ package com.fromsukong.everything
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -13,6 +15,7 @@ import androidx.activity.viewModels
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +25,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.StatementImportActivity
+import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.ui.CaptureKind
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
@@ -51,6 +55,20 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestPermission(),
                 ) { granted ->
                     viewModel.onCalendarPermissionResult(granted)
+                }
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    viewModel.onNotificationPermissionResult(granted)
+                }
+                LaunchedEffect(state.requestNotificationPermissionNonce) {
+                    if (state.requestNotificationPermissionNonce > 0L) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            viewModel.clearNotificationPermissionRequest()
+                        }
+                    }
                 }
                 val statementPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.OpenDocument(),
@@ -82,11 +100,37 @@ class MainActivity : ComponentActivity() {
                         onSubmitTask = viewModel::captureTask,
                         onSubmitWeight = viewModel::logManualWeight,
                         onCompleteTask = viewModel::requestCompleteTask,
+                        onRescheduleTask = viewModel::rescheduleTask,
+                        onPatchTask = viewModel::patchTask,
+                        onAddTaskItem = viewModel::addTaskItem,
+                        onSetTaskItemDone = viewModel::setTaskItemDone,
+                        onRemoveTaskItem = viewModel::removeTaskItem,
                         onUndoComplete = viewModel::undoCompleteTask,
                         onCommitUndo = viewModel::commitUndoComplete,
                         onSelectTask = viewModel::selectTask,
                         onRequestCalendarPermission = {
                             calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                        },
+                        onRequestNotificationPermission = {
+                            val reminderStore = com.fromsukong.everything.reminders.ReminderStore(this@MainActivity)
+                            val canPrompt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                (!reminderStore.hasRequestedNotificationPermission() ||
+                                    shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+                            if (canPrompt) {
+                                reminderStore.markRequestedNotificationPermission()
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                val settingsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                runCatching { startActivity(settingsIntent) }.onFailure {
+                                    runCatching {
+                                        startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                                .setData(Uri.fromParts("package", packageName, null)),
+                                        )
+                                    }
+                                }
+                            }
                         },
                         onOpenKeyCalendars = { viewModel.setKeyCalendarsSheetVisible(true) },
                         onDismissKeyCalendars = viewModel::dismissKeyCalendarsSheet,
@@ -155,6 +199,9 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         when (intent.action) {
             ACTION_QUICK_CAPTURE -> viewModel.openCapture(initialText = "", kind = CaptureKind.TASK)
+            ReminderScheduler.ACTION_OPEN_TASK -> {
+                intent.getStringExtra(ReminderScheduler.EXTRA_TASK_ID)?.let(viewModel::openTaskById)
+            }
             Intent.ACTION_SEND -> {
                 if (intent.type?.startsWith("text/") == true) {
                     val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)

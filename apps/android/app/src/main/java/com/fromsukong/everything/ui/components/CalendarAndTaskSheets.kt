@@ -18,12 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
-import com.fromsukong.everything.data.ParaItemDto
-import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.ui.EverythingThemeTokens
 
 @Composable
@@ -126,105 +123,6 @@ fun KeyCalendarsSheetContent(
                 modifier = Modifier
                     .clickable(onClick = onDone)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-        }
-    }
-}
-
-@Composable
-fun TaskDetailSheetContent(
-    task: TaskDto,
-    space: ParaItemDto?,
-    onComplete: (TaskDto) -> Unit,
-) {
-    val colors = EverythingThemeTokens.colors
-    val uriHandler = LocalUriHandler.current
-    val safeUrl = task.externalUrl?.trim()?.takeIf {
-        it.startsWith("https://") || it.startsWith("http://")
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 12.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = task.title,
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink,
-            )
-
-            val metaParts = buildList {
-                if (!task.dueDate.isNullOrBlank()) add("Due ${task.dueDate.take(10)}")
-                add(task.status.replaceFirstChar { it.uppercaseChar() })
-                add("P${task.priority.coerceIn(1, 4)}")
-                if (space != null) add(space.title)
-            }
-            Text(
-                text = metaParts.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted,
-            )
-
-            HairlineDivider()
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "NOTES",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.muted,
-                )
-                Text(
-                    text = task.notes?.trim()?.takeIf { it.isNotEmpty() } ?: "No notes.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (task.notes.isNullOrBlank()) colors.muted else colors.ink,
-                )
-            }
-
-            if (safeUrl != null || !task.externalId.isNullOrBlank()) {
-                HairlineDivider()
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "GITHUB",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.muted,
-                    )
-                    Text(
-                        text = task.externalId?.takeIf { it.isNotBlank() } ?: safeUrl.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (safeUrl != null) colors.accent else colors.ink,
-                        modifier = if (safeUrl != null) {
-                            Modifier.clickable { runCatching { uriHandler.openUri(safeUrl) } }
-                        } else {
-                            Modifier
-                        },
-                    )
-                }
-            }
-        }
-
-        HairlineDivider()
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            Text(
-                text = "Mark done",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.accent,
-                modifier = Modifier
-                    .clickable { onComplete(task) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
     }

@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.fromsukong.everything.data.AddTaskItemOutboxPayload
 import com.fromsukong.everything.data.CompleteTaskOutboxPayload
 import com.fromsukong.everything.data.CreateTaskRequest
 import com.fromsukong.everything.data.DeleteHealthOutboxPayload
@@ -21,8 +22,12 @@ import com.fromsukong.everything.data.HttpStatusException
 import com.fromsukong.everything.data.OutboxDao
 import com.fromsukong.everything.data.OutboxEntity
 import com.fromsukong.everything.data.OutboxKind
+import com.fromsukong.everything.data.PatchTaskOutboxPayload
+import com.fromsukong.everything.data.RemoveTaskItemOutboxPayload
+import com.fromsukong.everything.data.RescheduleTaskOutboxPayload
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.ServerConfigStore
+import com.fromsukong.everything.data.SetTaskItemDoneOutboxPayload
 import com.fromsukong.everything.data.SleepLogRequest
 import com.fromsukong.everything.data.SnapshotEntity
 import com.fromsukong.everything.data.WeightLogRequest
@@ -33,6 +38,7 @@ import com.fromsukong.everything.money.MoneyNotificationItem
 import com.fromsukong.everything.money.MoneyStatementOutboxPayload
 import com.fromsukong.everything.money.PostMoneyNotificationsRequest
 import com.fromsukong.everything.money.StatementImport
+import com.fromsukong.everything.reminders.ReminderScheduler
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -211,6 +217,10 @@ class SyncWorker(
                         errorMessage = err.message ?: "Unable to reach server"
                     }
                 }
+            }
+
+            if (refreshedToday) {
+                runCatching { ReminderScheduler.rescheduleFromDatabase(context, nowMs) }
             }
 
             SyncOutcome(
@@ -428,6 +438,40 @@ class SyncWorker(
                         taskId = payload.taskId,
                         idempotencyKey = entry.idempotencyKey,
                     ).getOrThrow()
+                }
+
+                OutboxKind.RESCHEDULE_TASK -> {
+                    val payload = EverythingJson.decodeFromString<RescheduleTaskOutboxPayload>(entry.payloadJson)
+                    api.rescheduleTask(config, payload, entry.idempotencyKey).getOrThrow()
+                }
+
+                OutboxKind.PATCH_TASK -> {
+                    val payload = EverythingJson.decodeFromString<PatchTaskOutboxPayload>(entry.payloadJson)
+                    val initialRev = payload.expectedRev
+                        ?: api.getTask(config, payload.taskId).getOrThrow().task.rev
+                    val firstAttempt = api.patchTask(config, payload, initialRev, entry.idempotencyKey)
+                    if (firstAttempt.isFailure && (firstAttempt.exceptionOrNull() as? HttpStatusException)?.isConflict == true) {
+                        // Refetch latest task revision and retry the PATCH once.
+                        val latestRev = api.getTask(config, payload.taskId).getOrThrow().task.rev
+                        api.patchTask(config, payload, latestRev, entry.idempotencyKey).getOrThrow()
+                    } else {
+                        firstAttempt.getOrThrow()
+                    }
+                }
+
+                OutboxKind.ADD_TASK_ITEM -> {
+                    val payload = EverythingJson.decodeFromString<AddTaskItemOutboxPayload>(entry.payloadJson)
+                    api.addTaskItem(config, payload, entry.idempotencyKey).getOrThrow()
+                }
+
+                OutboxKind.SET_TASK_ITEM_DONE -> {
+                    val payload = EverythingJson.decodeFromString<SetTaskItemDoneOutboxPayload>(entry.payloadJson)
+                    api.setTaskItemDone(config, payload, entry.idempotencyKey).getOrThrow()
+                }
+
+                OutboxKind.REMOVE_TASK_ITEM -> {
+                    val payload = EverythingJson.decodeFromString<RemoveTaskItemOutboxPayload>(entry.payloadJson)
+                    api.removeTaskItem(config, payload, entry.idempotencyKey).getOrThrow()
                 }
 
                 OutboxKind.SLEEP_LOG -> {
