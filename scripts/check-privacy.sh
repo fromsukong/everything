@@ -69,6 +69,37 @@ scan_pattern "secret-token" 'AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{36}|github_pa
 scan_pattern "personal-email" '[A-Za-z0-9._%+-]+@(gmail|googlemail|outlook|hotmail|icloud|yahoo)\.com'
 scan_pattern "tailscale-ip" '\b100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}\b' '100\.64\.0\.0/10|ModelsTest\.kt:.*100\.(64\.0\.10|127\.255\.254)'
 
+# The age backup private key, by content and by file name. Only file names are
+# printed: a matching line is the key itself, and CI logs are public.
+AGE_KEY_PATTERN='AGE-SECRET-KEY-(PQ-)?1[0-9A-Z]{20,}'
+KEY_FILE_PATTERN='(^|/)([^/]*backup[-_]key[^/]*\.txt|[^/]*\.agekey|age[-_](key|identity)[^/]*)$'
+
+AGE_HITS="$(git grep -lE "$AGE_KEY_PATTERN" -- . "${SELF_EXCLUDES[@]}" 2>/dev/null || true)"
+if [[ -n "$AGE_HITS" ]]; then
+  echo "FAIL [age-private-key]:"
+  echo "$AGE_HITS"
+  FAIL=1
+fi
+KEY_FILES="$(git ls-files | grep -iE "$KEY_FILE_PATTERN" || true)"
+if [[ -n "$KEY_FILES" ]]; then
+  echo "FAIL [key-file-name]:"
+  echo "$KEY_FILES"
+  FAIL=1
+fi
+if [[ "$MODE" == "push" && -n "$RANGE" ]]; then
+  # grep -c reads all input; -q would close the pipe early and pipefail would hide the match.
+  AGE_COUNT="$(git log -p --format='%B' "$RANGE" -- . "${SELF_EXCLUDES[@]}" 2>/dev/null | grep -cE "$AGE_KEY_PATTERN" || true)"
+  if (( AGE_COUNT > 0 )); then
+    echo "FAIL [age-private-key-history]: a private key appears in commits $RANGE"
+    FAIL=1
+  fi
+  KEY_FILE_COUNT="$(git log --name-only --format= "$RANGE" 2>/dev/null | grep -ciE "$KEY_FILE_PATTERN" || true)"
+  if (( KEY_FILE_COUNT > 0 )); then
+    echo "FAIL [key-file-name-history]: a key file appears in commits $RANGE"
+    FAIL=1
+  fi
+fi
+
 # 3. Also scan unpushed/specified commit range patches + messages when pushing.
 if [[ "$MODE" == "push" && -n "$RANGE" ]]; then
   DIFF_OUT="$(git log -p --format='%B' "$RANGE" -- . "${SELF_EXCLUDES[@]}" 2>/dev/null || true)"
