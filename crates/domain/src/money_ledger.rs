@@ -3,11 +3,11 @@ use crate::money_ledger_types::{
     TxTreatment,
 };
 use crate::money_notif::{KPLUS_PACKAGE, MAKE_PACKAGE, normalize_payee};
+use crate::money_pairing::detect_own_transfer_pairs;
 use chrono::{DateTime, Datelike, NaiveDate};
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-const PAIR_WINDOW_SECS: i64 = 180;
 const SAME_TX_WINDOW_SECS: u64 = 300;
 const HISTORY_MONTH_COUNT: usize = 6;
 
@@ -201,46 +201,10 @@ fn drop_alerts_in_statements(
         .collect()
 }
 
-fn timestamp(iso: &str) -> Option<i64> {
+pub(crate) fn timestamp(iso: &str) -> Option<i64> {
     DateTime::parse_from_rfc3339(iso)
         .ok()
         .map(|dt| dt.timestamp())
-}
-
-fn detect_own_transfer_pairs(txs: &[LedgerInputTx]) -> HashSet<usize> {
-    let timestamps: Vec<Option<i64>> = txs.iter().map(|t| timestamp(&t.occurred_at)).collect();
-    let mut candidates: Vec<(i64, usize, usize)> = Vec::new();
-    for (i, a) in txs.iter().enumerate() {
-        if a.amount_satang >= 0 || a.kind == "reversal" {
-            continue;
-        }
-        let Some(ta) = timestamps[i] else { continue };
-        let Some(target_in) = a.amount_satang.checked_neg() else {
-            continue;
-        };
-        for (j, b) in txs.iter().enumerate() {
-            if b.amount_satang != target_in
-                || b.kind == "reversal"
-                || b.account_tail == a.account_tail
-            {
-                continue;
-            }
-            let Some(tb) = timestamps[j] else { continue };
-            let diff = ta.saturating_sub(tb).saturating_abs();
-            if diff <= PAIR_WINDOW_SECS {
-                candidates.push((diff, i, j));
-            }
-        }
-    }
-    candidates.sort_unstable();
-    let mut matched = HashSet::new();
-    for (_, i, j) in candidates {
-        if !matched.contains(&i) && !matched.contains(&j) {
-            matched.insert(i);
-            matched.insert(j);
-        }
-    }
-    matched
 }
 
 fn resolve_tx(ctx: &LedgerContext<'_>, raw: LedgerInputTx, paired_own: bool) -> ResolvedTx {

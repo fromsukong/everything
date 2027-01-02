@@ -10,6 +10,7 @@ pub mod money;
 pub mod money_ledger;
 pub mod money_ledger_types;
 pub mod money_notif;
+mod money_pairing;
 pub mod repeat;
 
 pub use blocks::{
