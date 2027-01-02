@@ -189,6 +189,7 @@ class MoneyScreenshotTest {
             EverythingTheme(darkTheme = dark) {
                 StatementImportScreen(
                     state = StatementImportUiState.NeedsPassword(wrongPassword = false),
+                    onConfirm = {},
                     onSubmitPassword = {},
                     onDone = {},
                 )

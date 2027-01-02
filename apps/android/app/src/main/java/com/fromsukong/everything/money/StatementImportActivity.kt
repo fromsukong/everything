@@ -51,6 +51,7 @@ class StatementImportActivity : ComponentActivity() {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
                 StatementImportScreen(
                     state = state,
+                    onConfirm = viewModel::confirm,
                     onSubmitPassword = viewModel::submitPassword,
                     onDone = { finish() },
                 )
@@ -71,6 +72,7 @@ class StatementImportActivity : ComponentActivity() {
 @Composable
 fun StatementImportScreen(
     state: StatementImportUiState,
+    onConfirm: () -> Unit,
     onSubmitPassword: (String) -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -106,6 +108,37 @@ fun StatementImportScreen(
                     text = "Checking the PDF.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.muted,
+                )
+            }
+
+            is StatementImportUiState.Confirm -> {
+                Text(
+                    text = "Import this PDF?",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.ink,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = state.filename,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.ink,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Its text is saved on this phone and uploaded to your server.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                ImportPillButton(label = "Import", onClick = onConfirm)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Cancel",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.muted,
+                    modifier = Modifier
+                        .clickable(onClick = onDone)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
                 )
             }
 

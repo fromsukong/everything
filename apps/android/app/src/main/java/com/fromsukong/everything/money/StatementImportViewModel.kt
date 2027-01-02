@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 
 sealed interface StatementImportUiState {
     data object Loading : StatementImportUiState
+    data class Confirm(val filename: String) : StatementImportUiState
     data class NeedsPassword(val wrongPassword: Boolean = false) : StatementImportUiState
     data class Saved(val pageCount: Int) : StatementImportUiState
     data class Error(val message: String) : StatementImportUiState
@@ -31,6 +32,13 @@ class StatementImportViewModel(application: Application) : AndroidViewModel(appl
     private var started = false
     private var passwordAttemptRunning = false
     private var pending: PendingFile? = null
+    private var offered: OfferedFile? = null
+
+    private data class OfferedFile(
+        val uri: Uri,
+        val filename: String,
+        val sourcePackage: String?,
+    )
 
     private data class PendingFile(
         val bytes: ByteArray,
@@ -50,14 +58,26 @@ class StatementImportViewModel(application: Application) : AndroidViewModel(appl
             _uiState.value = StatementImportUiState.Error(StatementImport.READ_ERROR_MESSAGE)
             return
         }
+        // Any app can send a PDF here, so only its name is read until the owner confirms.
+        viewModelScope.launch {
+            val filename = withContext(Dispatchers.IO) {
+                StatementImport.sanitizeFilename(StatementImport.queryDisplayName(app, uri))
+            }
+            offered = OfferedFile(uri, filename, sourcePackage)
+            _uiState.value = StatementImportUiState.Confirm(filename)
+        }
+    }
+
+    fun confirm() {
+        val file = offered ?: return
+        offered = null
         _uiState.value = StatementImportUiState.Loading
         viewModelScope.launch {
-            val loaded = withContext(Dispatchers.IO) { loadFile(uri, sourcePackage) }
-            when (loaded) {
+            when (val loaded = withContext(Dispatchers.IO) { loadFile(file) }) {
                 is LoadOutcome.Failed -> _uiState.value = StatementImportUiState.Error(loaded.message)
                 is LoadOutcome.Loaded -> handleParseResult(
                     result = loaded.result,
-                    file = PendingFile(loaded.bytes, loaded.filename, sourcePackage),
+                    file = PendingFile(loaded.bytes, file.filename, file.sourcePackage),
                 )
             }
         }
@@ -86,19 +106,17 @@ class StatementImportViewModel(application: Application) : AndroidViewModel(appl
     private sealed interface LoadOutcome {
         data class Loaded(
             val bytes: ByteArray,
-            val filename: String,
             val result: StatementParseResult,
         ) : LoadOutcome
 
         data class Failed(val message: String) : LoadOutcome
     }
 
-    private fun loadFile(uri: Uri, sourcePackage: String?): LoadOutcome {
+    private fun loadFile(file: OfferedFile): LoadOutcome {
         return try {
-            val bytes = StatementImport.readStatementBytes(app, uri)
-            val filename = StatementImport.sanitizeFilename(StatementImport.queryDisplayName(app, uri))
-            val result = StatementImport.parse(app, bytes, filename, sourcePackage, password = null)
-            LoadOutcome.Loaded(bytes, filename, result)
+            val bytes = StatementImport.readStatementBytes(app, file.uri)
+            val result = StatementImport.parse(app, bytes, file.filename, file.sourcePackage, password = null)
+            LoadOutcome.Loaded(bytes, result)
         } catch (_: StatementImport.StatementTooLargeException) {
             LoadOutcome.Failed(StatementImport.TOO_LARGE_MESSAGE)
         } catch (e: CancellationException) {
