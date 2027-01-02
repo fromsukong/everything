@@ -50,6 +50,38 @@ export interface DeviceCalendar {
   ownerKey: string;
 }
 
+export interface EventPerson {
+  contactId: string;
+  name: string;
+}
+
+export type EventRequestStatus = 'pending' | 'created' | 'failed' | 'cancelled';
+
+export interface CalendarEventRequest {
+  id: string;
+  calendarKey: string;
+  title: string;
+  date: string;
+  startTime: string;
+  durationMinutes: number;
+  repeat: BlockRepeatRule | null;
+  contactIds: string[];
+  status: EventRequestStatus;
+  eventId: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PutEventRequestBody {
+  calendarKey: string;
+  title: string;
+  date: string;
+  startTime: string;
+  durationMinutes: number;
+  repeat: BlockRepeatRule | null;
+  contactIds: string[];
+}
+
 export interface DeviceCalendarEvent {
   calendarKey: string;
   eventId: number;
@@ -59,6 +91,7 @@ export interface DeviceCalendarEvent {
   allDay: boolean;
   startDate?: string | null;
   endDate?: string | null;
+  people: EventPerson[];
 }
 
 export interface DeviceEventsResponse {
@@ -89,7 +122,17 @@ export interface ResolvedBlockItem {
   isArea: boolean;
 }
 
-export type DayTimelineItem = ResolvedEventItem | ResolvedBlockItem;
+export interface ResolvedEventRequestItem {
+  kind: 'request';
+  id: string;
+  request: CalendarEventRequest;
+  calendar: DeviceCalendar | undefined;
+  color: string;
+  startMin: number;
+  endMin: number;
+}
+
+export type DayTimelineItem = ResolvedEventItem | ResolvedBlockItem | ResolvedEventRequestItem;
 
 export interface ProjectTimeStrip {
   projectId: string;

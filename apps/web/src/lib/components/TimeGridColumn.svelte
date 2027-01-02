@@ -1,10 +1,14 @@
 <script lang="ts">
   import type { ActualSpan } from '$lib/actual';
   import { formatTimeRange } from '$lib/bkk';
+  import { eventRequestStatusLabel, formatPeopleSummary } from '$lib/events';
   import { layoutOverlappingItems } from '$lib/layout';
   import type {
+    CalendarEventRequest,
     DaySchedule,
     DayTimelineItem,
+    DeviceCalendar,
+    DeviceCalendarEvent,
     PlanBlockOccurrence,
     PopoverAnchor,
   } from '$lib/types';
@@ -38,6 +42,8 @@
       mode: 'move' | 'resize',
     ) => void;
     onBlockClick: (block: PlanBlockOccurrence, startMin: number, endMin: number, anchor: PopoverAnchor) => void;
+    onSelectEvent?: (event: DeviceCalendarEvent, calendar: DeviceCalendar | undefined, anchor: PopoverAnchor) => void;
+    onCancelRequest?: (request: CalendarEventRequest) => void;
     onTaskDragOver: (e: DragEvent, dateKey: string) => void;
     onTaskDrop: (e: DragEvent, dateKey: string) => void;
     onTaskDragLeave: (e: DragEvent, dateKey: string) => void;
@@ -59,6 +65,8 @@
     onColumnPointerDown,
     onBlockPointerDown,
     onBlockClick,
+    onSelectEvent,
+    onCancelRequest,
     onTaskDragOver,
     onTaskDrop,
     onTaskDragLeave,
@@ -79,6 +87,11 @@
       selKey: placed.item.kind === 'block' ? blockSelectionKey(placed.item.block) : '',
       isShort: placed.endMin - placed.startMin <= 30,
       timeLabel: formatTimeRange(placed.startMin, placed.endMin),
+      peopleText:
+        placed.item.kind === 'event' ? formatPeopleSummary(placed.item.event.people) : '',
+      reqFailed: placed.item.kind === 'request' && placed.item.request.status === 'failed',
+      reqStatus:
+        placed.item.kind === 'request' ? eventRequestStatusLabel(placed.item.request.status) : '',
     })),
   );
 
@@ -124,15 +137,55 @@
 
   {#each laidOut as placed (placed.item.id)}
     {#if placed.item.kind === 'event'}
-      <div
+      <button
+        type="button"
         class="event-card"
         style={`${itemStyle(placed.startMin, placed.endMin, placed.column, placed.totalColumns)} --ev-color: ${placed.item.color};`}
-        title={`${placed.item.event.title} · ${placed.timeLabel} (${placed.item.calendar?.name ?? 'Calendar'})`}
+        title={`${placed.item.event.title} · ${placed.timeLabel} (${placed.item.calendar?.name ?? 'Calendar'})${placed.peopleText ? ` · ${placed.peopleText}` : ''}`}
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={(e) => {
+          if (placed.item.kind !== 'event') return;
+          e.stopPropagation();
+          const rect = e.currentTarget.getBoundingClientRect();
+          const anchor = e.detail === 0 ? { x: rect.right, y: rect.top } : { x: e.clientX, y: e.clientY };
+          onSelectEvent?.(placed.item.event, placed.item.calendar, anchor);
+        }}
       >
         <div class="item-title">{placed.item.event.title}</div>
         {#if !placed.isShort}
-          <div class="item-time tabular">{placed.timeLabel}</div>
+          <div class="item-time tabular">{placed.timeLabel}{placed.peopleText ? ` · ${placed.peopleText}` : ''}</div>
+        {:else if placed.peopleText}
+          <div class="item-people-inline">{placed.peopleText}</div>
         {/if}
+      </button>
+    {:else if placed.item.kind === 'request'}
+      <div
+        class={['request-card', { failed: placed.reqFailed }]}
+        data-request-id={placed.item.request.id}
+        style={`${itemStyle(placed.startMin, placed.endMin, placed.column, placed.totalColumns)} --ev-color: ${placed.item.color};`}
+        title={`${placed.item.request.title} · ${placed.timeLabel} (${placed.reqStatus})`}
+        onpointerdown={(e) => e.stopPropagation()}
+        role="group"
+        aria-label={`${placed.item.request.title}, ${placed.reqStatus}`}
+      >
+        <div class="item-title">{placed.item.request.title}</div>
+        <div class="req-foot">
+          <span class="item-time req-status">{placed.reqStatus}</span>
+          {#if !placed.reqFailed && onCancelRequest}
+            <button
+              type="button"
+              class="req-cancel"
+              aria-label={`Cancel ${placed.item.request.title}`}
+              onclick={(e) => {
+                if (placed.item.kind !== 'request') return;
+                e.stopPropagation();
+                onCancelRequest(placed.item.request);
+              }}
+            >
+              Cancel
+            </button>
+          {/if}
+        </div>
       </div>
     {:else}
       <div
@@ -270,6 +323,9 @@
 
   .event-card {
     position: absolute;
+    display: block;
+    text-align: left;
+    font: inherit;
     border-radius: 6px;
     border: 1.5px solid var(--ev-color);
     background: color-mix(in srgb, var(--ev-color) 8%, var(--surface));
@@ -278,6 +334,71 @@
     overflow: hidden;
     z-index: 2;
     pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .event-card:hover {
+    background: color-mix(in srgb, var(--ev-color) 14%, var(--surface));
+    z-index: 4;
+  }
+
+  .item-people-inline {
+    font-size: 10px;
+    line-height: 1.1;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .request-card {
+    position: absolute;
+    border-radius: 6px;
+    border: 1.5px dashed var(--ev-color);
+    background: color-mix(in srgb, var(--ev-color) 6%, var(--surface));
+    color: var(--text);
+    padding: 3px 6px;
+    overflow: hidden;
+    z-index: 2;
+    pointer-events: auto;
+  }
+
+  .request-card.failed {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .req-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+    margin-top: 1px;
+  }
+
+  .req-status {
+    font-style: italic;
+  }
+
+  .req-cancel {
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1;
+    padding: 2px 6px;
+    cursor: pointer;
+  }
+
+  .req-cancel:hover {
+    background: var(--danger-soft);
+    border-color: var(--danger-border);
+    color: var(--danger);
   }
 
   .block-card {

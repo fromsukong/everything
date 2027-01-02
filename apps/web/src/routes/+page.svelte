@@ -26,11 +26,14 @@
   } from '$lib/time';
   import ActualPopover from '$lib/components/ActualPopover.svelte';
   import BlockPopover from '$lib/components/BlockPopover.svelte';
+  import EventPopover from '$lib/components/EventPopover.svelte';
   import MonthGrid from '$lib/components/MonthGrid.svelte';
   import SettingsModal from '$lib/components/SettingsModal.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
   import TimeGrid from '$lib/components/TimeGrid.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
+  import { eventCreateErrorMessage, newClientId } from '$lib/events';
+  import type { Contact } from '$lib/money-owe';
   import {
     type ServerConfig,
     clearConfig,
@@ -59,6 +62,7 @@
   import type {
     BlockEditScope,
     BlockMutation,
+    CalendarEventRequest,
     CalendarViewMode,
     DaySchedule,
     DeviceCalendar,
@@ -66,6 +70,7 @@
     PlanBlockOccurrence,
     PopoverAnchor,
     PopoverState,
+    PutEventRequestBody,
     SpaceSelection,
   } from '$lib/types';
 
@@ -84,10 +89,18 @@
   let blocks = $state<PlanBlockOccurrence[]>([]);
   let calendars = $state<DeviceCalendar[]>([]);
   let events = $state<DeviceCalendarEvent[]>([]);
+  let eventRequests = $state<CalendarEventRequest[]>([]);
+  let contacts = $state<Contact[]>([]);
+  let contactsNotice = $state<string | null>(null);
   let tasks = $state<Task[]>([]);
   let paraItems = $state<ParaItem[]>([]);
 
   let selectedBlock = $state<PlanBlockOccurrence | null>(null);
+  let selectedEvent = $state<{
+    event: DeviceCalendarEvent;
+    calendar: DeviceCalendar | undefined;
+    anchor: PopoverAnchor;
+  } | null>(null);
   let popover = $state<PopoverState | null>(null);
   let draggedTask = $state<Task | null>(null);
   let bannerMessage = $state<string | null>(null);
@@ -95,7 +108,7 @@
   let lastFetchedRange = $state('');
   let lastSyncedAt = $state<string | null>(null);
   let refreshesRunning = $state(0);
-  const loads = createLatestGate<'blocks' | 'calendar' | 'tasks' | 'para' | 'status'>();
+  const loads = createLatestGate<'blocks' | 'calendar' | 'requests' | 'contacts' | 'tasks' | 'para' | 'status'>();
 
   // Private activity data: kept in memory only, never in the saved snapshot.
   let showActual = $state(false);
@@ -138,6 +151,7 @@
           blocks,
           calendars,
           events,
+          eventRequests,
           paraItems,
           space,
           showAllCalendars,
@@ -199,7 +213,7 @@
 
   /** Nothing already requested may land after this, e.g. replies from a previous server. */
   function dropPendingLoads(): void {
-    loads.invalidate('blocks', 'calendar', 'tasks', 'para', 'status');
+    loads.invalidate('blocks', 'calendar', 'requests', 'contacts', 'tasks', 'para', 'status');
   }
 
   /**
@@ -223,9 +237,11 @@
     const client = createApiClient(activeConfig);
     const ticket = loads.begin();
 
-    const [blocksRes, eventsRes, tasksRes, paraRes] = await Promise.allSettled([
+    const [blocksRes, eventsRes, reqsRes, contactsRes, tasksRes, paraRes] = await Promise.allSettled([
       client.listBlocks(range.from, range.to),
       client.listDeviceEvents(range.from, range.to),
+      client.listEventRequests({ from: range.from, to: range.to }),
+      includeMeta ? client.listContacts() : Promise.resolve(null),
       includeMeta ? client.listTasks({ limit: 200 }) : Promise.resolve(null),
       includeMeta ? client.listPara() : Promise.resolve(null),
     ]);
@@ -239,6 +255,26 @@
       calendars = eventsRes.value.calendars;
       events = eventsRes.value.events;
       lastSyncedAt = eventsRes.value.lastSyncedAt;
+    }
+    if (sameRange && loads.accept('requests', ticket)) {
+      if (reqsRes.status === 'fulfilled') {
+        eventRequests = reqsRes.value;
+      } else if (reqsRes.reason instanceof ApiError && (reqsRes.reason.isNotFound || reqsRes.reason.isForbidden)) {
+        eventRequests = [];
+      }
+    }
+    if (includeMeta && loads.accept('contacts', ticket)) {
+      if (contactsRes.status === 'fulfilled' && contactsRes.value) {
+        contacts = contactsRes.value;
+        contactsNotice = null;
+      } else if (contactsRes.status === 'rejected') {
+        const err = contactsRes.reason;
+        if (err instanceof ApiError && err.isForbidden) {
+          contactsNotice = 'This token lacks read:money, so contacts cannot be listed.';
+        } else if (err instanceof ApiError && err.isNotFound) {
+          contactsNotice = 'This server has no contacts API yet.';
+        }
+      }
     }
     if (tasksRes.status === 'fulfilled' && tasksRes.value && loads.accept('tasks', ticket)) {
       tasks = tasksRes.value;
@@ -563,15 +599,84 @@
     else anchorDate = addMonths(anchorDate, dir);
   }
 
+  async function handleCreateEvent(body: PutEventRequestBody): Promise<void> {
+    if (!config) {
+      settingsOpen = true;
+      throw new ApiError(0, 'Connect to your server first.');
+    }
+    const client = createApiClient(config);
+    const id = newClientId('evr');
+    const created = await client.putEventRequest(id, body);
+    loads.invalidate('requests');
+    eventRequests = [...eventRequests.filter((r) => r.id !== created.id), created];
+    popover = null;
+  }
+
+  async function handleCancelEventRequest(request: CalendarEventRequest): Promise<void> {
+    if (!config) return;
+    const previous = eventRequests;
+    loads.invalidate('requests');
+    eventRequests = eventRequests.filter((r) => r.id !== request.id);
+    try {
+      const client = createApiClient(config);
+      await client.cancelEventRequest(request.id);
+    } catch (error) {
+      eventRequests = previous;
+      showError(eventCreateErrorMessage(error));
+    }
+  }
+
+  async function handleSaveEventPeople(
+    event: DeviceCalendarEvent,
+    contactIds: string[],
+  ): Promise<void> {
+    if (!config) {
+      settingsOpen = true;
+      throw new ApiError(0, 'Connect to your server first.');
+    }
+    const client = createApiClient(config);
+    const updatedPeople = await client.putEventPeople({
+      calendarKey: event.calendarKey,
+      eventId: event.eventId,
+      startIso: event.startIso,
+      contactIds,
+    });
+    loads.invalidate('calendar');
+    events = events.map((ev) =>
+      ev.calendarKey === event.calendarKey &&
+      ev.eventId === event.eventId &&
+      ev.startIso === event.startIso
+        ? { ...ev, people: updatedPeople }
+        : ev,
+    );
+    selectedEvent = null;
+    persistSnapshot();
+  }
+
+  async function handleCreateContact(name: string): Promise<Contact> {
+    if (!config) {
+      settingsOpen = true;
+      throw new ApiError(0, 'Connect to your server first.');
+    }
+    const client = createApiClient(config);
+    const created = await client.putContact(newClientId('c'), { name });
+    contacts = [...contacts.filter((c) => c.id !== created.id), created].sort((a, b) =>
+      a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+    );
+    contactsNotice = null;
+    return created;
+  }
+
   function handleGlobalKeydown(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
       if (actualSelection) actualSelection = null;
+      else if (selectedEvent) selectedEvent = null;
       else if (popover) popover = null;
       else if (settingsOpen) settingsOpen = false;
       else selectedBlock = null;
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey || settingsOpen || popover || actualSelection) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || settingsOpen || popover || selectedEvent || actualSelection) return;
     const target = e.target as HTMLElement | null;
     if (
       target &&
@@ -636,6 +741,10 @@
     blocks = [];
     calendars = [];
     events = [];
+    eventRequests = [];
+    contacts = [];
+    contactsNotice = null;
+    selectedEvent = null;
     tasks = [];
     paraItems = [];
     connectionState = 'unconfigured';
@@ -673,7 +782,7 @@
 
     // The phone uploads its calendar on its own schedule, so keep reading while open.
     const reload = () => {
-      if (config && !document.hidden && !popover && !draggedTask) {
+      if (config && !document.hidden && !popover && !selectedEvent && !draggedTask) {
         void refreshRange(config, true, true);
         void refreshActual(config);
       }
@@ -791,8 +900,17 @@
           {selectedBlockKey}
           {draggedTask}
           onRequestCreate={openCreatePopover}
-          onSelectBlock={(block, _startMin, _endMin, anchor) =>
-            openEditPopoverFromBlock(block, anchor)}
+          onSelectBlock={(block, _startMin, _endMin, anchor) => {
+            selectedEvent = null;
+            openEditPopoverFromBlock(block, anchor);
+          }}
+          onSelectEvent={(event, calendar, anchor) => {
+            popover = null;
+            actualSelection = null;
+            selectedBlock = null;
+            selectedEvent = { event, calendar, anchor };
+          }}
+          onCancelRequest={(request) => void handleCancelEventRequest(request)}
           onCommitMove={handleCommitMove}
           onCommitResize={handleCommitResize}
           onDropTask={handleDropTask}
@@ -813,9 +931,27 @@
     {openTasks}
     projects={activeProjects}
     areas={activeAreas}
+    {calendars}
+    {contacts}
+    {contactsNotice}
     onClose={() => (popover = null)}
     onSave={handlePopoverSave}
+    onCreateEvent={handleCreateEvent}
+    onCreateContact={handleCreateContact}
     onDelete={handlePopoverDelete}
+  />
+{/if}
+
+{#if selectedEvent}
+  <EventPopover
+    event={selectedEvent.event}
+    calendar={selectedEvent.calendar}
+    anchor={selectedEvent.anchor}
+    {contacts}
+    {contactsNotice}
+    onClose={() => (selectedEvent = null)}
+    onSavePeople={handleSaveEventPeople}
+    onCreateContact={handleCreateContact}
   />
 {/if}
 

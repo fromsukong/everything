@@ -4,7 +4,14 @@
   import type { ActualSpan } from '$lib/actual';
   import { formatDayHeaderParts, formatHourLabel, minutesToHHMM } from '$lib/bkk';
   import { computeDragCreate, computeDragMove, computeDragResize, snapMinutesTo15 } from '$lib/layout';
-  import type { DaySchedule, PlanBlockOccurrence, PopoverAnchor } from '$lib/types';
+  import type {
+    CalendarEventRequest,
+    DaySchedule,
+    DeviceCalendar,
+    DeviceCalendarEvent,
+    PlanBlockOccurrence,
+    PopoverAnchor,
+  } from '$lib/types';
   import AllDayRow from './AllDayRow.svelte';
   import TimeGridColumn from './TimeGridColumn.svelte';
 
@@ -20,6 +27,8 @@
     draggedTask: Task | null;
     onRequestCreate: (dateKey: string, startTime: string, endTime: string, anchor: PopoverAnchor) => void;
     onSelectBlock: (block: PlanBlockOccurrence, startMin: number, endMin: number, anchor: PopoverAnchor) => void;
+    onSelectEvent?: (event: DeviceCalendarEvent, calendar: DeviceCalendar | undefined, anchor: PopoverAnchor) => void;
+    onCancelRequest?: (request: CalendarEventRequest) => void;
     onCommitMove: (block: PlanBlockOccurrence, newDate: string, startMin: number, endMin: number, anchor: PopoverAnchor) => void;
     onCommitResize: (block: PlanBlockOccurrence, startMin: number, newEndMin: number, anchor: PopoverAnchor) => void;
     onDropTask: (task: Task, dateKey: string, startMin: number, endMin: number) => void;
@@ -37,6 +46,8 @@
     draggedTask,
     onRequestCreate,
     onSelectBlock,
+    onSelectEvent,
+    onCancelRequest,
     onCommitMove,
     onCommitResize,
     onDropTask,
@@ -168,7 +179,7 @@
 
   function handleColumnPointerDown(e: PointerEvent, dateKey: string, colIndex: number): void {
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement | null)?.closest('.block-card')) return;
+    if ((e.target as HTMLElement | null)?.closest('.block-card, .event-card, .request-card')) return;
     const anchorMin = minutesAtClientY(e.clientY);
     const span = computeDragCreate(anchorMin, anchorMin);
     activeDrag = {
@@ -399,6 +410,8 @@
             onColumnPointerDown={handleColumnPointerDown}
             onBlockPointerDown={handleBlockPointerDown}
             onBlockClick={onSelectBlock}
+            {onSelectEvent}
+            {onCancelRequest}
             onTaskDragOver={handleTaskDragOver}
             onTaskDrop={handleTaskDrop}
             onTaskDragLeave={handleTaskDragLeave}

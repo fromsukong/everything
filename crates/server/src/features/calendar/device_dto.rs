@@ -1,3 +1,4 @@
+use crate::features::calendar::people_dto::EventPersonDto;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -115,6 +116,7 @@ pub struct DeviceCalendarEventDto {
     pub start_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_date: Option<String>,
+    pub people: Vec<EventPersonDto>,
 }
 
 impl fmt::Debug for DeviceCalendarEventDto {

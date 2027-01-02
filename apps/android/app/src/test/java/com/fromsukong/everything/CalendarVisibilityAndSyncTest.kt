@@ -170,11 +170,32 @@ class CalendarVisibilityAndSyncTest {
     private fun allowCalendar() =
         shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
 
-    private fun answer(code: Int = 200) = server.enqueue(MockResponse().setResponseCode(code).setBody("{}"))
+    private fun answer(code: Int = 200) {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"requests":[]}"""))
+        server.enqueue(MockResponse().setResponseCode(code).setBody("{}"))
+    }
 
-    private fun uploaded(): DeviceCalendarSyncRequest = EverythingJson.decodeFromString(
-        requireNotNull(server.takeRequest(5, TimeUnit.SECONDS)).body.readUtf8(),
-    )
+    private fun answerNoPending() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"requests":[]}"""))
+    }
+
+    private fun takeSyncRequestCount(): Int {
+        var count = 0
+        while (true) {
+            val req = server.takeRequest(50, TimeUnit.MILLISECONDS) ?: break
+            if (req.path == "/v1/calendar/device-sync") count += 1
+        }
+        return count
+    }
+
+    private fun uploaded(): DeviceCalendarSyncRequest {
+        while (true) {
+            val req = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            if (req.path == "/v1/calendar/device-sync") {
+                return EverythingJson.decodeFromString(req.body.readUtf8())
+            }
+        }
+    }
 
     @Test
     fun aSwitchedOffCalendarIsNotUploadedAndKeepsItsChoices() = runTest {
@@ -239,6 +260,7 @@ class CalendarVisibilityAndSyncTest {
         assertWatchesTheCalendar(first)
 
         answer()
+        answerNoPending()
         requireNotNull(WorkManagerTestInitHelper.getTestDriver(app)).setAllConstraintsMet(first.id)
         await("the triggered run") { changeWork().any { it.id == first.id && it.state.isFinished } }
 
@@ -247,7 +269,6 @@ class CalendarVisibilityAndSyncTest {
         val next = runs.single { it.id != first.id }
         assertEquals(WorkInfo.State.ENQUEUED, next.state)
         assertWatchesTheCalendar(next)
-        assertEquals(1, server.requestCount)
         assertEquals(listOf("Kept event"), uploaded().events.map { it.title })
     }
 
@@ -271,6 +292,7 @@ class CalendarVisibilityAndSyncTest {
         allowCalendar()
         answer()
         CalendarSyncRunner.syncFromContext(app, config(), api, nowMs = 1_800_000_000_000L)
+        answerNoPending()
         assertEquals(
             CalendarSyncOutcome.Skipped,
             CalendarSyncRunner.syncFromContext(app, config(), api, nowMs = 1_800_000_000_000L),
@@ -280,7 +302,7 @@ class CalendarVisibilityAndSyncTest {
         val result = sendCalendarsNow(app, config(), api, nowMs = 1_800_000_060_000L)
 
         assertEquals(CalendarSendState.Sent(1_800_000_060_000L), result)
-        assertEquals(2, server.requestCount)
+        assertEquals(2, takeSyncRequestCount())
     }
 
     @Test

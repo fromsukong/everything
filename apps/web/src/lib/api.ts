@@ -38,14 +38,23 @@ import {
   parseOwe,
   parseOwesResponse,
 } from './money-owe';
+import {
+  parseEventPeople,
+  parseEventRequest,
+  parseEventRequestsResponse,
+} from './events';
 import type {
   BlockRepeatRule,
+  CalendarEventRequest,
   CreateBlockRequest,
   DeviceCalendar,
   DeviceCalendarEvent,
   DeviceEventsResponse,
+  EventPerson,
+  EventRequestStatus,
   PatchBlockRequest,
   PlanBlockOccurrence,
+  PutEventRequestBody,
 } from './types';
 
 const REQUEST_TIMEOUT_MS = 12_000;
@@ -275,6 +284,7 @@ function parseDeviceEvent(raw: unknown): DeviceCalendarEvent | null {
     allDay: raw.allDay === true,
     startDate: typeof raw.startDate === 'string' ? raw.startDate : null,
     endDate: typeof raw.endDate === 'string' ? raw.endDate : null,
+    people: parseEventPeople(raw.people),
   };
 }
 
@@ -476,6 +486,67 @@ export function createApiClient(config: ServerConfig) {
         }
         throw error;
       }
+    },
+
+    async listEventRequests(opts: {
+      status?: EventRequestStatus;
+      deviceId?: string;
+      from?: string;
+      to?: string;
+    } = {}): Promise<CalendarEventRequest[]> {
+      const params = new URLSearchParams();
+      if (opts.status) params.set('status', opts.status);
+      if (opts.deviceId) params.set('deviceId', opts.deviceId);
+      if (opts.from) params.set('from', opts.from);
+      if (opts.to) params.set('to', opts.to);
+      const qs = params.toString();
+      const payload = await request(`/v1/calendar/event-requests${qs ? `?${qs}` : ''}`, {
+        method: 'GET',
+      });
+      const requests = parseEventRequestsResponse(payload);
+      if (!requests) {
+        throw new ApiError(502, 'Unexpected response from GET /v1/calendar/event-requests.');
+      }
+      return requests;
+    },
+
+    async putEventRequest(id: string, body: PutEventRequestBody): Promise<CalendarEventRequest> {
+      const payload = await request(`/v1/calendar/event-requests/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
+      const req = isRecord(payload) ? parseEventRequest(payload.request) : null;
+      if (!req) {
+        throw new ApiError(502, 'Unexpected response from PUT /v1/calendar/event-requests.');
+      }
+      return req;
+    },
+
+    async cancelEventRequest(id: string): Promise<CalendarEventRequest> {
+      const payload = await request(`/v1/calendar/event-requests/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const req = isRecord(payload) ? parseEventRequest(payload.request) : null;
+      if (!req) {
+        throw new ApiError(502, 'Unexpected response from DELETE /v1/calendar/event-requests.');
+      }
+      return req;
+    },
+
+    async putEventPeople(body: {
+      calendarKey: string;
+      eventId: number;
+      startIso: string;
+      contactIds: string[];
+    }): Promise<EventPerson[]> {
+      const payload = await request('/v1/calendar/event-people', {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
+      if (!isRecord(payload) || !Array.isArray(payload.people)) {
+        throw new ApiError(502, 'Unexpected response from PUT /v1/calendar/event-people.');
+      }
+      return parseEventPeople(payload.people);
     },
 
     async getTimeline(date: string): Promise<ActualBlock[]> {

@@ -36,10 +36,11 @@
     label: string;
     tooltip: string;
     sortMin: number;
-    kind: 'event' | 'block' | 'strip';
+    kind: 'event' | 'block' | 'strip' | 'request';
     color?: string;
     colorIndex?: number | null;
     isArea?: boolean;
+    failed?: boolean;
   }
 
   const weeks = $derived(
@@ -92,6 +93,17 @@
           kind: 'block',
           colorIndex: item.colorIndex,
           isArea: item.isArea,
+        });
+      } else if (item.kind === 'request') {
+        const failed = item.request.status === 'failed';
+        chips.push({
+          id: item.id,
+          label: `${time} ${item.request.title}`,
+          tooltip: `${item.request.title} · ${range} (${failed ? 'failed on phone' : 'waiting for phone'})`,
+          sortMin: item.startMin,
+          kind: 'request',
+          color: item.color,
+          failed,
         });
       } else {
         chips.push({
@@ -155,7 +167,10 @@
                 class={[
                   'chip',
                   `chip-${chip.kind}`,
-                  { area: chip.kind === 'block' && chip.isArea && chip.colorIndex === null },
+                  {
+                    area: chip.kind === 'block' && chip.isArea && chip.colorIndex === null,
+                    failed: chip.failed === true,
+                  },
                 ]}
                 data-proj={chip.kind === 'block' ? (chip.colorIndex ?? undefined) : undefined}
                 style={`grid-column: ${cell.col + 1}; grid-row: ${chip.line + 1}; --ev-color: ${chip.color ?? 'var(--accent)'};`}
@@ -338,6 +353,19 @@
     background: transparent;
     border-color: var(--ev-color);
     color: var(--text);
+  }
+
+  .chip-request {
+    background: color-mix(in srgb, var(--ev-color) 6%, var(--surface));
+    border: 1px dashed var(--ev-color);
+    color: var(--text);
+    font-style: italic;
+  }
+
+  .chip-request.failed {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+    color: var(--danger);
   }
 
   .chip-strip {

@@ -2,6 +2,7 @@ use crate::error::AppError;
 use crate::features::calendar::device_dto::{
     DeviceCalendarDto, DeviceCalendarEventDto, WindowBounds,
 };
+use crate::features::calendar::people_attach_repo;
 use rusqlite::{Connection, params};
 
 pub fn list_device_calendars(conn: &Connection) -> Result<Vec<DeviceCalendarDto>, AppError> {
@@ -42,7 +43,7 @@ pub fn list_device_events(
 ) -> Result<Vec<DeviceCalendarEventDto>, AppError> {
     let mut stmt = conn.prepare_cached(
         "SELECT e.device_id || ':' || e.calendar_id AS cal_key, e.event_id, e.title,
-                e.start_iso, e.end_iso, e.all_day, e.start_date, e.end_date
+                e.start_iso, e.end_iso, e.all_day, e.start_date, e.end_date, e.begin_ms
          FROM device_calendar_events e
          INNER JOIN device_calendars c
            ON c.device_id = e.device_id AND c.calendar_id = e.calendar_id
@@ -54,25 +55,32 @@ pub fn list_device_events(
            )
          ORDER BY e.start_iso ASC, cal_key ASC, e.event_id ASC",
     )?;
-    let rows = stmt.query_map(
-        params![
-            window.bkk_start_ms,
-            window.bkk_end_ms,
-            window.from,
-            window.to,
-        ],
-        |r| {
-            Ok(DeviceCalendarEventDto {
-                calendar_key: r.get(0)?,
-                event_id: r.get(1)?,
-                title: r.get(2)?,
-                start_iso: r.get(3)?,
-                end_iso: r.get(4)?,
-                all_day: r.get::<_, i64>(5)? != 0,
-                start_date: r.get(6)?,
-                end_date: r.get(7)?,
-            })
-        },
-    )?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+    let mut rows = stmt
+        .query_map(
+            params![
+                window.bkk_start_ms,
+                window.bkk_end_ms,
+                window.from,
+                window.to,
+            ],
+            |r| {
+                Ok((
+                    DeviceCalendarEventDto {
+                        calendar_key: r.get(0)?,
+                        event_id: r.get(1)?,
+                        title: r.get(2)?,
+                        start_iso: r.get(3)?,
+                        end_iso: r.get(4)?,
+                        all_day: r.get::<_, i64>(5)? != 0,
+                        start_date: r.get(6)?,
+                        end_date: r.get(7)?,
+                        people: Vec::new(),
+                    },
+                    r.get::<_, i64>(8)?,
+                ))
+            },
+        )?
+        .collect::<Result<Vec<_>, _>>()?;
+    people_attach_repo::attach_people_to_events(conn, &mut rows)?;
+    Ok(rows.into_iter().map(|(ev, _)| ev).collect())
 }

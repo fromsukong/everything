@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { ParaItem, Task } from '@everything/api-contract';
+  import { eventCreateErrorMessage, writableCalendars } from '$lib/events';
+  import type { Contact } from '$lib/money-owe';
   import {
     LENGTH_PRESETS,
     MAX_BLOCK_MINUTES,
@@ -13,7 +15,14 @@
     splitLengthMinutes,
     stepLengthMinutes,
   } from '$lib/time';
-  import type { BlockEditScope, PopoverState, RepeatChoice } from '$lib/types';
+  import type {
+    BlockEditScope,
+    DeviceCalendar,
+    PopoverState,
+    PutEventRequestBody,
+    RepeatChoice,
+  } from '$lib/types';
+  import PeoplePicker from './PeoplePicker.svelte';
   import TimeField24 from './TimeField24.svelte';
 
   interface Props {
@@ -21,13 +30,35 @@
     openTasks: Task[];
     projects: ParaItem[];
     areas: ParaItem[];
+    calendars?: DeviceCalendar[];
+    contacts?: Contact[];
+    contactsNotice?: string | null;
     onClose: () => void;
     onSave: (next: PopoverState) => void;
+    onCreateEvent?: (body: PutEventRequestBody) => Promise<void>;
+    onCreateContact?: (name: string) => Promise<Contact>;
     onDelete: (existing: NonNullable<PopoverState['existing']>, scope: BlockEditScope) => void;
   }
 
-  let { popover, openTasks, projects, areas, onClose, onSave, onDelete }: Props = $props();
+  let {
+    popover,
+    openTasks,
+    projects,
+    areas,
+    calendars = [],
+    contacts = [],
+    contactsNotice = null,
+    onClose,
+    onSave,
+    onCreateEvent,
+    onCreateContact,
+    onDelete,
+  }: Props = $props();
 
+  let itemKind = $state<'block' | 'event'>('block');
+  let calendarKey = $state('');
+  let selectedContactIds = $state<string[]>([]);
+  let submitting = $state(false);
   let title = $state('');
   let taskId = $state<string>('');
   let paraItemId = $state<string>('');
@@ -43,6 +74,8 @@
   let validationError = $state('');
   let titleInput = $state<HTMLInputElement | null>(null);
 
+  const writableCals = $derived(writableCalendars(calendars));
+  const isEventCreate = $derived(popover.mode === 'create' && itemKind === 'event');
   const isRepeatingEdit = $derived(popover.mode === 'edit' && popover.existing?.repeat !== null);
   const allowUnchangedLength = $derived(popover.mode === 'edit' ? origDurationMinutes : undefined);
   const parsedLength = $derived(parseLengthFields(hoursText, minutesText, allowUnchangedLength));
@@ -62,6 +95,10 @@
 
   $effect(() => {
     const split = splitLengthMinutes(popover.durationMinutes);
+    itemKind = 'block';
+    calendarKey = writableCals[0]?.key ?? '';
+    selectedContactIds = [];
+    submitting = false;
     title = popover.title;
     taskId = popover.taskId ?? '';
     paraItemId = popover.paraItemId ?? '';
@@ -78,6 +115,12 @@
   });
 
   $effect(() => {
+    if (!calendarKey && writableCals.length > 0) {
+      calendarKey = writableCals[0]?.key ?? '';
+    }
+  });
+
+  $effect(() => {
     if (titleInput) {
       titleInput.focus();
       titleInput.select();
@@ -86,7 +129,7 @@
 
   const popoverStyle = $derived.by(() => {
     const width = 360;
-    const estHeight = isRepeatingEdit ? 500 : 450;
+    const estHeight = isEventCreate ? 580 : isRepeatingEdit ? 500 : 450;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     let left = popover.anchor.x + 12;
@@ -137,10 +180,10 @@
     }
   }
 
-  function handleSubmit(event: SubmitEvent): void {
+  async function handleSubmit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (!title.trim()) {
-      validationError = 'Enter a title or pick a task.';
+      validationError = isEventCreate ? 'Enter an event title.' : 'Enter a title or pick a task.';
       return;
     }
     if (!date) {
@@ -161,6 +204,31 @@
     startTime = normalizedStart;
     startText = normalizedStart;
     startValid = true;
+    if (isEventCreate) {
+      if (!calendarKey) {
+        validationError = 'No writable calendar available.';
+        return;
+      }
+      if (!onCreateEvent || submitting) return;
+      submitting = true;
+      validationError = '';
+      try {
+        await onCreateEvent({
+          calendarKey,
+          title: title.trim(),
+          date,
+          startTime: normalizedStart,
+          durationMinutes: parsedLength.minutes,
+          repeat: repeat === 'once' ? null : repeat,
+          contactIds: selectedContactIds,
+        });
+      } catch (err) {
+        validationError = eventCreateErrorMessage(err);
+      } finally {
+        submitting = false;
+      }
+      return;
+    }
     onSave({
       ...popover,
       title: title.trim(),
@@ -187,15 +255,52 @@
     style={popoverStyle}
     role="dialog"
     aria-modal="true"
-    aria-label={popover.mode === 'create' ? 'Create time block' : 'Edit time block'}
+    aria-label={popover.mode === 'edit'
+      ? 'Edit time block'
+      : isEventCreate
+        ? 'Create event'
+        : 'Create time block'}
   >
     <form class="popover-form" novalidate onsubmit={handleSubmit}>
       <div class="popover-head">
         <span class="popover-heading">
-          {popover.mode === 'create' ? 'New time block' : 'Edit time block'}
+          {popover.mode === 'edit'
+            ? 'Edit time block'
+            : isEventCreate
+              ? 'New event'
+              : 'New time block'}
         </span>
         <button type="button" class="close-btn" aria-label="Close" onclick={onClose}>×</button>
       </div>
+
+      {#if popover.mode === 'create' && onCreateEvent}
+        <div class="kind-toggle" role="tablist" aria-label="Item type">
+          <button
+            type="button"
+            role="tab"
+            class={['kind-tab', { active: itemKind === 'block' }]}
+            aria-selected={itemKind === 'block'}
+            onclick={() => {
+              itemKind = 'block';
+              validationError = '';
+            }}
+          >
+            Time block
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class={['kind-tab', { active: itemKind === 'event' }]}
+            aria-selected={itemKind === 'event'}
+            onclick={() => {
+              itemKind = 'event';
+              validationError = '';
+            }}
+          >
+            Event
+          </button>
+        </div>
+      {/if}
 
       {#if isRepeatingEdit}
         <fieldset class="scope-box">
@@ -221,19 +326,34 @@
         maxlength="200"
       />
 
-      <div class="field">
-        <label for="bp-task">Open task</label>
-        <select
-          id="bp-task"
-          value={taskId}
-          onchange={(e) => handleTaskPick(e.currentTarget.value)}
-        >
-          <option value="">None</option>
-          {#each openTasks as task (task.id)}
-            <option value={task.id}>{task.title}</option>
-          {/each}
-        </select>
-      </div>
+      {#if isEventCreate}
+        <div class="field">
+          <label for="bp-calendar">Calendar</label>
+          {#if writableCals.length === 0}
+            <p class="no-cal-hint">No writable calendars synced from your phone yet.</p>
+          {:else}
+            <select id="bp-calendar" bind:value={calendarKey}>
+              {#each writableCals as cal (cal.key)}
+                <option value={cal.key}>{cal.name}</option>
+              {/each}
+            </select>
+          {/if}
+        </div>
+      {:else}
+        <div class="field">
+          <label for="bp-task">Open task</label>
+          <select
+            id="bp-task"
+            value={taskId}
+            onchange={(e) => handleTaskPick(e.currentTarget.value)}
+          >
+            <option value="">None</option>
+            {#each openTasks as task (task.id)}
+              <option value={task.id}>{task.title}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
 
       <div class="field-row">
         <div class="field">
@@ -341,7 +461,7 @@
         </div>
       </fieldset>
 
-      <div class="field-row">
+      {#if isEventCreate}
         <div class="field">
           <label for="bp-repeat">Repeat</label>
           <select id="bp-repeat" bind:value={repeat}>
@@ -351,27 +471,48 @@
             <option value="weekly">Weekly</option>
           </select>
         </div>
-        <div class="field">
-          <label for="bp-para">Project or area</label>
-          <select id="bp-para" bind:value={paraItemId}>
-            <option value="">Life (none)</option>
-            {#if projects.length > 0}
-              <optgroup label="Projects">
-                {#each projects as p (p.id)}
-                  <option value={p.id}>{p.title}</option>
-                {/each}
-              </optgroup>
-            {/if}
-            {#if areas.length > 0}
-              <optgroup label="Areas">
-                {#each areas as a (a.id)}
-                  <option value={a.id}>{a.title}</option>
-                {/each}
-              </optgroup>
-            {/if}
-          </select>
+        {#if onCreateContact}
+          <PeoplePicker
+            {contacts}
+            selectedIds={selectedContactIds}
+            {contactsNotice}
+            onChangeSelected={(next) => (selectedContactIds = next)}
+            {onCreateContact}
+          />
+        {/if}
+      {:else}
+        <div class="field-row">
+          <div class="field">
+            <label for="bp-repeat">Repeat</label>
+            <select id="bp-repeat" bind:value={repeat}>
+              <option value="once">Once</option>
+              <option value="daily">Daily</option>
+              <option value="weekdays">Weekdays</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="bp-para">Project or area</label>
+            <select id="bp-para" bind:value={paraItemId}>
+              <option value="">Life (none)</option>
+              {#if projects.length > 0}
+                <optgroup label="Projects">
+                  {#each projects as p (p.id)}
+                    <option value={p.id}>{p.title}</option>
+                  {/each}
+                </optgroup>
+              {/if}
+              {#if areas.length > 0}
+                <optgroup label="Areas">
+                  {#each areas as a (a.id)}
+                    <option value={a.id}>{a.title}</option>
+                  {/each}
+                </optgroup>
+              {/if}
+            </select>
+          </div>
         </div>
-      </div>
+      {/if}
 
       {#if validationError}
         <p class="err-msg" role="alert">{validationError}</p>
@@ -393,7 +534,13 @@
         {/if}
         <div class="right-actions">
           <button type="button" class="ghost-btn" onclick={onClose}>Cancel</button>
-          <button type="submit" class="save-btn">Save</button>
+          <button
+            type="submit"
+            class="save-btn"
+            disabled={submitting || (isEventCreate && writableCals.length === 0)}
+          >
+            {submitting ? 'Saving…' : isEventCreate ? 'Add event' : 'Save'}
+          </button>
         </div>
       </div>
     </form>
@@ -412,11 +559,50 @@
     position: fixed;
     width: 360px;
     max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 16px;
     box-shadow: var(--shadow-popover);
     padding: 14px 16px 16px;
+  }
+
+  .kind-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .kind-tab {
+    height: 28px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .kind-tab.active {
+    background: var(--surface);
+    color: var(--accent-text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .no-cal-hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 6px 9px;
   }
 
   .popover-form {

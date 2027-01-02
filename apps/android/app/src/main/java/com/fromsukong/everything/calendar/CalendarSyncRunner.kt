@@ -11,6 +11,7 @@ import com.fromsukong.everything.data.HttpStatusException
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.UiPreferences
 import com.fromsukong.everything.data.UiPreferencesStore
+import com.fromsukong.everything.data.runCatchingNonCancellation
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,9 +43,23 @@ object CalendarSyncRunner {
         api: EverythingApi,
         nowMs: Long = System.currentTimeMillis(),
         force: Boolean = false,
+        hasWritePermission: Boolean = false,
+        insertEvent: ((NewCalendarEventDraft) -> Result<Long>)? = null,
+        requestStore: CalendarEventRequestStore? = null,
     ): CalendarSyncOutcome = mutex.withLock {
         if (!config.isConfigured || !hasPermission) {
             return CalendarSyncOutcome.Skipped
+        }
+        if (hasWritePermission && insertEvent != null && requestStore != null) {
+            runCatchingNonCancellation {
+                CalendarEventRequestRunner.processPending(
+                    config = config,
+                    api = api,
+                    hasWritePermission = true,
+                    insertEvent = insertEvent,
+                    store = requestStore,
+                )
+            }
         }
         val today = Instant.ofEpochMilli(nowMs).atZone(BangkokZone).toLocalDate()
         val (from, to) = calendarSyncWindow(today)
@@ -96,6 +111,8 @@ object CalendarSyncRunner {
         store: CalendarSyncStore = CalendarSyncStore(context.applicationContext),
         nowMs: Long = System.currentTimeMillis(),
         force: Boolean = false,
+        writer: DeviceCalendarWriter = DeviceCalendarWriter(context.applicationContext),
+        requestStore: CalendarEventRequestStore = PrefsCalendarEventRequestStore(context.applicationContext),
     ): CalendarSyncOutcome = syncIfNeeded(
         config = config,
         hasPermission = reader.hasPermission(),
@@ -106,6 +123,9 @@ object CalendarSyncRunner {
         api = api,
         nowMs = nowMs,
         force = force,
+        hasWritePermission = writer.hasWritePermission(),
+        insertEvent = writer::insertEvent,
+        requestStore = requestStore,
     )
 }
 

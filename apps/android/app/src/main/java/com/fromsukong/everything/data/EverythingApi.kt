@@ -1,5 +1,7 @@
 package com.fromsukong.everything.data
 
+import com.fromsukong.everything.calendar.CalendarEventRequestResultBody
+import com.fromsukong.everything.calendar.CalendarEventRequestsResponse
 import com.fromsukong.everything.calendar.DeviceCalendarEventsResponse
 import com.fromsukong.everything.calendar.DeviceCalendarSyncRequest
 import com.fromsukong.everything.money.MoneyHoldingsDto
@@ -419,6 +421,34 @@ class EverythingApi(
         ) { body ->
             EverythingJson.decodeFromString<DeviceCalendarEventsResponse>(body)
         }
+
+    suspend fun fetchPendingCalendarEventRequests(
+        config: ServerConfig,
+        deviceId: String,
+    ): Result<CalendarEventRequestsResponse> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "calendar", "event-requests"),
+            bearerToken = config.bearerToken,
+            queryParams = mapOf("status" to "pending", "deviceId" to deviceId),
+            includeErrorBody = false,
+        ) { body ->
+            EverythingJson.decodeFromString<CalendarEventRequestsResponse>(body)
+        }
+
+    suspend fun postCalendarEventRequestResult(
+        config: ServerConfig,
+        requestId: String,
+        payload: CalendarEventRequestResultBody,
+    ): Result<Unit> =
+        executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "calendar", "event-requests", requestId, "result"),
+            bearerToken = config.bearerToken,
+            jsonBody = EverythingJson.encodeToString(payload),
+            idempotencyKey = null,
+            includeErrorBody = false,
+        ) { Unit }
 
     suspend fun fetchMoneyMonth(
         config: ServerConfig,

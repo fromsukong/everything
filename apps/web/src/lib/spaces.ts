@@ -6,8 +6,10 @@ import {
   formatTimeRange,
   parseBkkIsoMs,
 } from './bkk';
+import { eventRequestDayMinutes, visibleEventRequests } from './events';
 import { compareSpans, isSpanEvent, toSpanEvent } from './spans';
 import type {
+  CalendarEventRequest,
   DaySchedule,
   DayTimelineItem,
   DeviceCalendar,
@@ -257,13 +259,23 @@ export interface BuildDayScheduleInput {
   blocks: readonly PlanBlockOccurrence[];
   calendars: readonly DeviceCalendar[];
   events: readonly DeviceCalendarEvent[];
+  eventRequests?: readonly CalendarEventRequest[];
   paraItems: readonly ParaItem[];
   space: SpaceSelection;
   showAllCalendars: boolean;
 }
 
 export function buildDaySchedule(input: BuildDayScheduleInput): DaySchedule {
-  const { dateKey, blocks, calendars, events, paraItems, space, showAllCalendars } = input;
+  const {
+    dateKey,
+    blocks,
+    calendars,
+    events,
+    eventRequests = [],
+    paraItems,
+    space,
+    showAllCalendars,
+  } = input;
   const projects = activeProjectsOf(paraItems);
   const activeProjectIds = new Set(projects.map((p) => p.id));
   const projectNames = new Map(projects.map((p) => [p.id, p.title]));
@@ -326,6 +338,27 @@ export function buildDaySchedule(input: BuildDayScheduleInput): DaySchedule {
     } else if (showAllCalendars || isKey) {
       pushEvent();
     }
+  }
+
+  for (const req of visibleEventRequests(eventRequests)) {
+    const mins = eventRequestDayMinutes(req, dateKey);
+    if (!mins) continue;
+    const cal = calendarByKey.get(req.calendarKey);
+    const reqSpace = resolveCalendarSpace(cal, activeProjectIds);
+    const visibleInSpace =
+      space.kind === 'project'
+        ? reqSpace.kind === 'project' && reqSpace.projectId === space.projectId
+        : space.kind === 'all' || reqSpace.kind === 'personal';
+    if (!visibleInSpace) continue;
+    timedItems.push({
+      kind: 'request',
+      id: `req:${req.id}:${dateKey}`,
+      request: req,
+      calendar: cal,
+      color: cal?.color || DEFAULT_EVENT_COLOR,
+      startMin: mins.startMin,
+      endMin: mins.endMin,
+    });
   }
 
   for (const block of blocks) {

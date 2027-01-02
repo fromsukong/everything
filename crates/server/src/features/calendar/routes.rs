@@ -1,6 +1,6 @@
 use crate::error::AppError;
 use crate::features::calendar::device_dto::{DeviceEventsQuery, DeviceSyncBody};
-use crate::features::calendar::{device_service, service};
+use crate::features::calendar::{device_service, requests_routes, service};
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
 use axum::body::Bytes;
@@ -29,6 +29,7 @@ pub fn router() -> Router<AppState> {
         .route("/calendar/events", get(events))
         .route("/calendar/device-sync", device_sync_route)
         .route("/calendar/device-events", get(device_events))
+        .merge(requests_routes::router())
 }
 
 async fn layers(
