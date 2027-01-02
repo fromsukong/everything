@@ -159,7 +159,7 @@ fun BlockSheetContent(
                         inner()
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().sheetTextInput(),
             )
 
             if (!isEventMode && openTasks.isNotEmpty()) {

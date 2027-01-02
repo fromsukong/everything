@@ -50,6 +50,7 @@ internal fun EverythingOverlays(
         SheetOverlayFrame(
             onDismiss = { actions.onSelectTask(null) },
             modifier = Modifier.fillMaxSize(),
+            clearFocusOnNonTextTap = true,
         ) {
             TaskDetailSheetContent(
                 task = task,
@@ -91,6 +92,7 @@ internal fun EverythingOverlays(
         SheetOverlayFrame(
             onDismiss = actions.onDismissBlockSheet,
             modifier = Modifier.fillMaxSize(),
+            clearFocusOnNonTextTap = true,
         ) {
             BlockSheetContent(
                 sheet = sheet,
@@ -117,6 +119,7 @@ internal fun EverythingOverlays(
         SheetOverlayFrame(
             onDismiss = actions.onDismissEventSheet,
             modifier = Modifier.fillMaxSize(),
+            clearFocusOnNonTextTap = true,
         ) {
             EventSheetContent(
                 sheet = sheet,
@@ -316,6 +319,7 @@ internal fun EverythingOverlays(
         SheetOverlayFrame(
             onDismiss = actions.onDismissCapture,
             modifier = Modifier.fillMaxSize(),
+            clearFocusOnNonTextTap = true,
         ) {
             QuickCaptureSheetContent(
                 initialText = state.quickCaptureInitialText,

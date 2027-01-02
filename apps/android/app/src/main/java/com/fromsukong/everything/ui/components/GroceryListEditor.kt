@@ -57,7 +57,8 @@ internal fun GroceryListEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 46.dp)
-                .testTag("grocery-items"),
+                .testTag("grocery-items")
+                .sheetTextInput(),
         )
         Text(
             text = "$count ${if (count == 1) "item" else "items"} · adds to $listTitle",

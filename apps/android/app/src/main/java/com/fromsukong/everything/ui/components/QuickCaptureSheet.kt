@@ -199,7 +199,8 @@ fun QuickCaptureSheetContent(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 4.dp)
+                        .sheetTextInput(),
                 )
 
                 if (parsedChecklist != null) {

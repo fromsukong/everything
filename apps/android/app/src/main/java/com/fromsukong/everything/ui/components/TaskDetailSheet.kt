@@ -115,7 +115,7 @@ fun TaskDetailSheetContent(
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { commitTitle() }),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().sheetTextInput(),
             )
 
             val metaParts = buildList {
@@ -289,7 +289,8 @@ fun TaskDetailSheetContent(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .focusRequester(addItemFocus),
+                            .focusRequester(addItemFocus)
+                            .sheetTextInput(),
                     )
                     if (itemDraft.isNotBlank()) {
                         Spacer(modifier = Modifier.width(8.dp))
