@@ -56,6 +56,10 @@ import com.fromsukong.everything.money.spaceToMoneyParam
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.reminders.ReminderStore
 import com.fromsukong.everything.sync.SyncWorker
+import com.fromsukong.everything.tracking.TrackingPrefs
+import com.fromsukong.everything.tracking.TrackingService
+import com.fromsukong.everything.tracking.TrackingStatusHelper
+import com.fromsukong.everything.tracking.UsageCollector
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
@@ -76,6 +80,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val configStore = ServerConfigStore(appContext)
     private val uiPrefs = UiPreferencesStore(appContext)
     private val dao = EverythingDatabase.getInstance(appContext).outboxDao()
+    private val trackedEventDao = EverythingDatabase.getInstance(appContext).trackedEventDao()
+    private val trackingPrefs = TrackingPrefs(appContext)
     private val api = EverythingApi()
     private val healthReader = HealthConnectReader(appContext)
     private val calendarReader = DeviceCalendarReader(appContext)
@@ -111,8 +117,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshCalendars()
         refreshMoneyStatus()
         refreshNotificationStatus()
+        refreshTrackingStatus()
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { ReminderScheduler.rescheduleFromDatabase(appContext) }
+            runCatching { TrackingService.startIfEnabled(appContext) }
+            runCatching { UsageCollector.collectIfGranted(appContext, trackedEventDao, trackingPrefs) }
+            refreshTrackingStatus()
         }
         if (_uiState.value.config.isConfigured) {
             SyncWorker.schedulePeriodic(appContext)
@@ -157,6 +167,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             dao.observeDeadCount().collect { count -> _uiState.update { it.copy(deadOutboxCount = count) } }
+        }
+        viewModelScope.launch {
+            trackedEventDao.observeCount().collect { count ->
+                _uiState.update { it.copy(trackingStatus = it.trackingStatus.copy(waitingCount = count)) }
+            }
         }
         viewModelScope.launch {
             dao.observePendingRows().collect { rows ->
@@ -253,6 +268,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshCalendars()
         refreshMoneyStatus()
         refreshNotificationStatus()
+        refreshTrackingStatus()
         if (_uiState.value.activeDestination == AppDestination.MONEY || _uiState.value.activeDestination == AppDestination.TODAY) {
             refreshMoneySummary()
         }
@@ -261,7 +277,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshNotificationStatus() {
         val granted = ReminderScheduler.hasNotificationPermission(appContext)
-        _uiState.update { it.copy(notificationPermissionGranted = granted) }
+        _uiState.update {
+            it.copy(
+                notificationPermissionGranted = granted,
+                trackingStatus = it.trackingStatus.copy(postNotificationsGranted = granted),
+            )
+        }
+    }
+
+    fun refreshTrackingStatus() {
+        val waiting = _uiState.value.trackingStatus.waitingCount
+        val status = TrackingStatusHelper.read(appContext, trackingPrefs, waiting)
+        _uiState.update { it.copy(trackingStatus = status) }
+    }
+
+    fun setTrackingEnabled(enabled: Boolean) {
+        trackingPrefs.setEnabled(enabled)
+        if (enabled) {
+            TrackingService.startIfEnabled(appContext)
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { UsageCollector.collectIfGranted(appContext, trackedEventDao, trackingPrefs) }
+                refreshTrackingStatus()
+            }
+        } else {
+            TrackingService.stop(appContext)
+        }
+        refreshTrackingStatus()
+    }
+
+    fun onLocationPermissionResult() {
+        TrackingService.startIfEnabled(appContext)
+        refreshTrackingStatus()
     }
 
     fun onNotificationPermissionResult(granted: Boolean) {
@@ -674,6 +720,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!outcome.authFailed && !outcome.shouldRetry) {
                 refreshMoneySummary()
             }
+            refreshTrackingStatus()
         }
     }
 

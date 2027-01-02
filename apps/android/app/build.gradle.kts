@@ -91,6 +91,7 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.health.connect.client)
+    implementation(libs.play.services.location)
 
     implementation(libs.okhttp)
     implementation(libs.pdfbox.android)

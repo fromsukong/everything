@@ -23,6 +23,7 @@ import com.fromsukong.everything.money.MoneyHoldingsDto
 import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.MoneySummaryDto
+import com.fromsukong.everything.tracking.TrackingStatus
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.abs
@@ -119,6 +120,7 @@ data class MainUiState(
     val hasPromptedKeyCalendars: Boolean = false,
     val calendarLastSentAtMs: Long? = null,
     val calendarSyncError: String? = null,
+    val trackingStatus: TrackingStatus = TrackingStatus(),
     val activeDestination: AppDestination = AppDestination.TODAY,
     val pinnedSlot1: AppDestination = AppDestination.TASKS,
     val pinnedSlot2: AppDestination = AppDestination.TIME,

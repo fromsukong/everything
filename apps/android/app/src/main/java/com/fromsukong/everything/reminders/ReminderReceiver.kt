@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.fromsukong.everything.data.EverythingDatabase
 import com.fromsukong.everything.data.ServerConfigStore
+import com.fromsukong.everything.tracking.TrackingService
 import com.fromsukong.everything.ui.enqueueCompleteTask
 import com.fromsukong.everything.ui.enqueueRescheduleTask
 import kotlinx.coroutines.CoroutineScope
@@ -77,6 +78,7 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 ReminderScheduler.rescheduleFromDatabase(appContext)
+                TrackingService.startIfEnabled(appContext)
             } finally {
                 pendingResult.finish()
             }

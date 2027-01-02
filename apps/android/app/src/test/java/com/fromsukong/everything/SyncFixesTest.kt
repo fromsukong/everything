@@ -756,7 +756,7 @@ class SyncFixesTest {
             rawDb.close()
 
             val migrated = Room.databaseBuilder(context, EverythingDatabase::class.java, dbFile.absolutePath)
-                .addMigrations(EverythingDatabase.MIGRATION_1_2)
+                .addMigrations(EverythingDatabase.MIGRATION_1_2, EverythingDatabase.MIGRATION_2_3)
                 .allowMainThreadQueries()
                 .build()
             try {

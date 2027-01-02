@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.StatementImportActivity
 import com.fromsukong.everything.reminders.ReminderScheduler
+import com.fromsukong.everything.tracking.TrackingPrefs
+import com.fromsukong.everything.tracking.TrackingStatusHelper
 import com.fromsukong.everything.ui.CaptureKind
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
@@ -66,6 +68,69 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestPermission(),
                 ) { granted ->
                     viewModel.onNotificationPermissionResult(granted)
+                }
+                val locationBackgroundLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    viewModel.onLocationPermissionResult()
+                    if (!granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    ) {
+                        openAppDetailsSettings()
+                    }
+                }
+                val locationForegroundLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestMultiplePermissions(),
+                ) { result ->
+                    viewModel.onLocationPermissionResult()
+                    val fgGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                        result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+                        TrackingStatusHelper.hasForegroundLocation(this@MainActivity)
+                    if (fgGranted) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                            !TrackingStatusHelper.hasBackgroundLocation(this@MainActivity)
+                        ) {
+                            TrackingPrefs(this@MainActivity).markRequestedLocationBackground()
+                            locationBackgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        }
+                    } else if (
+                        !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) &&
+                        !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    ) {
+                        openAppDetailsSettings()
+                    }
+                }
+                val requestNextLocationPermission = {
+                    val trackingPrefs = TrackingPrefs(this@MainActivity)
+                    when {
+                        !TrackingStatusHelper.hasForegroundLocation(this@MainActivity) -> {
+                            val canPrompt = !trackingPrefs.hasRequestedLocationForeground() ||
+                                shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) ||
+                                shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
+                            if (canPrompt) {
+                                trackingPrefs.markRequestedLocationForeground()
+                                locationForegroundLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    ),
+                                )
+                            } else {
+                                openAppDetailsSettings()
+                            }
+                        }
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                            !TrackingStatusHelper.hasBackgroundLocation(this@MainActivity) -> {
+                            val canPrompt = !trackingPrefs.hasRequestedLocationBackground() ||
+                                shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                            if (canPrompt) {
+                                trackingPrefs.markRequestedLocationBackground()
+                                locationBackgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                            } else {
+                                openAppDetailsSettings()
+                            }
+                        }
+                    }
                 }
                 LaunchedEffect(state.requestNotificationPermissionNonce) {
                     if (state.requestNotificationPermissionNonce > 0L) {
@@ -185,6 +250,28 @@ class MainActivity : ComponentActivity() {
                         onOpenNotificationAccessSettings = {
                             runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                         },
+                        onSetTrackingEnabled = { enabled ->
+                            viewModel.setTrackingEnabled(enabled)
+                            if (enabled && (
+                                    !TrackingStatusHelper.hasForegroundLocation(this@MainActivity) ||
+                                        !TrackingStatusHelper.hasBackgroundLocation(this@MainActivity)
+                                    )
+                            ) {
+                                requestNextLocationPermission()
+                            }
+                        },
+                        onRequestTrackingLocation = { requestNextLocationPermission() },
+                        onRequestBatteryUnrestricted = {
+                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                                .setData(Uri.fromParts("package", packageName, null))
+                            runCatching { startActivity(intent) }.onFailure {
+                                openAppDetailsSettings()
+                            }
+                        },
+                        onOpenUsageAccessSettings = {
+                            runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                                .onFailure { openAppDetailsSettings() }
+                        },
                         onOpenMoneyBankPicker = { viewModel.setMoneyBankPickerVisible(true) },
                         onDismissMoneyBankPicker = { viewModel.setMoneyBankPickerVisible(false) },
                         onToggleMoneyBankApp = viewModel::toggleMoneyBankApp,
@@ -259,6 +346,15 @@ class MainActivity : ComponentActivity() {
                     viewModel.openCapture(initialText = sharedText, kind = CaptureKind.TASK, shared = true)
                 }
             }
+        }
+    }
+
+    private fun openAppDetailsSettings() {
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.fromParts("package", packageName, null)),
+            )
         }
     }
 

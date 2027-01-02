@@ -8,12 +8,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [OutboxEntity::class, SnapshotEntity::class],
-    version = 2,
+    entities = [OutboxEntity::class, SnapshotEntity::class, TrackedEventEntity::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class EverythingDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
+    abstract fun trackedEventDao(): TrackedEventDao
 
     companion object {
         const val SNAPSHOT_TODAY_KEY = "today"
@@ -23,6 +24,25 @@ abstract class EverythingDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE outbox ADD COLUMN not_before_ms INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE outbox ADD COLUMN dead INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `tracked_events` (
+                        `id` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `occurredAtMs` INTEGER NOT NULL,
+                        `payload` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_tracked_events_occurredAtMs` ON `tracked_events` (`occurredAtMs`)",
+                )
             }
         }
 
@@ -42,7 +62,7 @@ abstract class EverythingDatabase : RoomDatabase() {
                         EverythingDatabase::class.java,
                         DATABASE_NAME,
                     )
-                        .addMigrations(MIGRATION_1_2)
+                        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                         .build()
                     instance = created
                     created

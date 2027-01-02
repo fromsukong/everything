@@ -13,6 +13,7 @@ import com.fromsukong.everything.money.PutMoneyHoldingRequest
 import com.fromsukong.everything.money.SetMoneyBudgetRequest
 import com.fromsukong.everything.money.SetMoneyRuleRequest
 import com.fromsukong.everything.money.SetMoneyTxOverrideRequest
+import com.fromsukong.everything.tracking.ActivityBatchResponse
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -349,6 +350,25 @@ class EverythingApi(
             idempotencyKey = idempotencyKey,
             includeErrorBody = false,
         ) { Unit }
+
+    suspend fun postActivityBatch(
+        config: ServerConfig,
+        jsonBody: String,
+    ): Result<ActivityBatchResponse> =
+        executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "activity", "batch"),
+            bearerToken = config.bearerToken,
+            jsonBody = jsonBody,
+            idempotencyKey = null,
+            includeErrorBody = false,
+        ) { raw ->
+            if (raw.isBlank()) {
+                ActivityBatchResponse()
+            } else {
+                EverythingJson.decodeFromString<ActivityBatchResponse>(raw)
+            }
+        }
 
     suspend fun postMoneyStatement(
         config: ServerConfig,

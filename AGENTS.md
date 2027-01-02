@@ -14,6 +14,7 @@ Workspace instructions for `fromsukong/everything` — a single-user personal li
 - **Root `Cargo.toml` uses `default-members`:** One `Cargo.lock`, one `target/`. Plain `cargo test` and `cargo clippy` skip Tauri; run `cargo check -p everything-desktop` explicitly for desktop builds.
 - **v1 focus cutline:** Ship **tasks + PARA + `sleep_nights` / `body_metrics` REST** (`Asia/Bangkok` `+07:00` day bucketing and `sleep_night`), **`ev` CLI**, **real Svelte 5 / Tauri UI**, and a **1-screen Android Health Connect app** first. CRM, social scheduling, Part 2 public-site migrations, and full finance ledger (reuse `traj` CLI or defer) are deferred cleanly; email rules stay in native Gmail filters XML.
 - **Money scope:** Capture of bank app notifications (`money_notifications`) and extracted bank statement text (`money_statements`) is in scope — capture first, then parsing and reconciliation from real captured text. Still no double-entry ledger (reuse `traj` CLI or defer).
+- **Activity capture:** Activity capture (location, app usage, screen, notifications) from the owner's phone, stored only on the private server, never logged, not exposed through MCP until designed.
 - **Ops (`ops/`):** Hardened systemd units (`everything-server`, pull-based `everything-update` timer every 5 minutes, daily local `everything-backup` keeping 14), `ops/deploy/` install/update/rollback scripts and tests, tag-based default-deny Tailscale ACL example, and backup/restore runbook.
 
 ## Commands

@@ -36,8 +36,13 @@ import com.fromsukong.everything.data.SetTaskItemDoneOutboxPayload
 import com.fromsukong.everything.data.SkipBlockOutboxPayload
 import com.fromsukong.everything.data.SleepLogRequest
 import com.fromsukong.everything.data.SnapshotEntity
+import com.fromsukong.everything.data.TrackedEventDao
 import com.fromsukong.everything.data.WeightLogRequest
 import com.fromsukong.everything.data.runCatchingNonCancellation
+import com.fromsukong.everything.tracking.ActivityUploader
+import com.fromsukong.everything.tracking.TrackingPrefs
+import com.fromsukong.everything.tracking.TrackingService
+import com.fromsukong.everything.tracking.UsageCollector
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.MoneyNotificationItem
@@ -167,7 +172,16 @@ class SyncWorker(
             healthReader: HealthConnectReader = HealthConnectReader(context.applicationContext),
             nowMs: Long = System.currentTimeMillis(),
             forceRefreshLists: Boolean = false,
+            trackedEventDao: TrackedEventDao = EverythingDatabase.getInstance(context.applicationContext).trackedEventDao(),
         ): SyncOutcome = syncMutex.withLock {
+            val trackingPrefs = TrackingPrefs(context.applicationContext)
+            runCatchingNonCancellation { TrackingService.startIfEnabled(context.applicationContext) }
+            if (forceRefreshLists) {
+                runCatchingNonCancellation {
+                    UsageCollector.collectIfGranted(context.applicationContext, trackedEventDao, trackingPrefs, nowMs)
+                }
+            }
+
             val config = configStore.load()
             if (!config.isConfigured) {
                 return SyncOutcome()
@@ -181,6 +195,17 @@ class SyncWorker(
                 nowMs = nowMs,
                 filesDir = context.applicationContext.filesDir,
             )
+
+            // Activity upload runs independently and must never fail or block the rest of sync.
+            runCatchingNonCancellation {
+                ActivityUploader.uploadPending(
+                    api = api,
+                    config = config,
+                    dao = trackedEventDao,
+                    prefs = trackingPrefs,
+                    nowMs = nowMs,
+                )
+            }
 
             if (flush.authFailed) {
                 return SyncOutcome(

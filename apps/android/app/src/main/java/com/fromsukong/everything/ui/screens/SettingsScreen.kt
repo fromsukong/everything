@@ -49,6 +49,11 @@ fun SettingsScreen(
     onRequestNotificationPermission: () -> Unit = {},
     onRequestHealthPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
+    onOpenNotificationAccess: () -> Unit = {},
+    onSetTrackingEnabled: (Boolean) -> Unit = {},
+    onRequestTrackingLocation: () -> Unit = {},
+    onRequestBatteryUnrestricted: () -> Unit = {},
+    onOpenUsageAccess: () -> Unit = {},
     onRetryFailedSync: () -> Unit = {},
     onDiscardFailedSync: () -> Unit = {},
 ) {
@@ -107,6 +112,16 @@ fun SettingsScreen(
             lastError = state.lastHealthError,
             onRequestPermissions = onRequestHealthPermissions,
             onOpenHealthSettings = onOpenHealthSettings,
+        )
+
+        TrackingSettingsSection(
+            status = state.trackingStatus,
+            onToggleEnabled = onSetTrackingEnabled,
+            onRequestLocation = onRequestTrackingLocation,
+            onRequestBatteryUnrestricted = onRequestBatteryUnrestricted,
+            onOpenUsageAccess = onOpenUsageAccess,
+            onOpenNotificationAccess = onOpenNotificationAccess,
+            onRequestPostNotifications = onRequestNotificationPermission,
         )
 
         if (!state.notificationPermissionGranted) {

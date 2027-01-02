@@ -10,7 +10,13 @@ import com.fromsukong.everything.data.EverythingJson
 import com.fromsukong.everything.data.OutboxDao
 import com.fromsukong.everything.data.OutboxEntity
 import com.fromsukong.everything.data.OutboxKind
+import com.fromsukong.everything.data.TrackedEventDao
 import com.fromsukong.everything.sync.SyncWorker
+import com.fromsukong.everything.tracking.ActivityUploader
+import com.fromsukong.everything.tracking.NotificationDeduper
+import com.fromsukong.everything.tracking.TrackingPrefs
+import com.fromsukong.everything.tracking.TrackingRules
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,16 +24,27 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 
-/** Captures notifications from selected bank/wallet apps into the Room outbox. */
+/**
+ * Captures notifications from selected bank/wallet apps into the Room outbox,
+ * and (when activity tracking is enabled) records notifications from all other
+ * apps into `tracked_events`. Never logs titles, text, package names, or labels.
+ */
 class NotificationCaptureService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val deduper = NotificationDeduper()
+    private val appLabelCache = ConcurrentHashMap<String, String>()
     private lateinit var selection: CaptureSelection
     private lateinit var dao: OutboxDao
+    private lateinit var trackedEventDao: TrackedEventDao
+    private lateinit var trackingPrefs: TrackingPrefs
 
     override fun onCreate() {
         super.onCreate()
+        val db = EverythingDatabase.getInstance(applicationContext)
         selection = CaptureSelection(this)
-        dao = EverythingDatabase.getInstance(applicationContext).outboxDao()
+        dao = db.outboxDao()
+        trackedEventDao = db.trackedEventDao()
+        trackingPrefs = TrackingPrefs(this)
     }
 
     override fun onListenerConnected() {
@@ -51,7 +68,6 @@ class NotificationCaptureService : NotificationListenerService() {
     private fun handlePosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName ?: return
         if (packageName == this.packageName) return
-        if (!selection.isWatching(packageName)) return
         val notification = sbn.notification ?: return
         val extras = notification.extras ?: return
         val snapshot = NotificationSnapshot(
@@ -65,6 +81,15 @@ class NotificationCaptureService : NotificationListenerService() {
             textLines = extractTextLines(extras),
             text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
         )
+        if (selection.isWatching(packageName)) {
+            handleMoneyNotification(snapshot)
+        }
+        if (trackingPrefs.isEnabled()) {
+            handleTrackedNotification(snapshot, notification.category)
+        }
+    }
+
+    private fun handleMoneyNotification(snapshot: NotificationSnapshot) {
         val captured = CaptureRules.capture(snapshot, this.packageName) ?: return
         val item = MoneyNotificationItem(
             externalId = captured.externalId,
@@ -87,6 +112,28 @@ class NotificationCaptureService : NotificationListenerService() {
             SyncWorker.enqueueOneTime(applicationContext)
         }
     }
+
+    private fun handleTrackedNotification(snapshot: NotificationSnapshot, category: String?) {
+        val event = TrackingRules.buildNotificationEvent(
+            snapshot = snapshot,
+            ownPackage = this.packageName,
+            category = category,
+            labelForPackage = ::resolveAppLabel,
+            deduper = deduper,
+        ) ?: return
+        scope.launch {
+            runCatching { trackedEventDao.record(event) }
+            runCatching { ActivityUploader.enqueueThrottled(applicationContext) }
+        }
+    }
+
+    private fun resolveAppLabel(pkg: String): String =
+        appLabelCache.getOrPut(pkg) {
+            runCatching {
+                val info = packageManager.getApplicationInfo(pkg, 0)
+                packageManager.getApplicationLabel(info).toString()
+            }.getOrDefault(pkg).ifBlank { pkg }
+        }
 
     @Suppress("DEPRECATION")
     private fun extractTextLines(extras: Bundle): List<String>? {
