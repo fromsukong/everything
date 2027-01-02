@@ -18,6 +18,11 @@ pub(crate) struct GhLabel {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GhUser {
+    pub login: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GhIssue {
     pub number: u64,
     pub title: String,
@@ -31,6 +36,9 @@ pub(crate) struct GhIssue {
     pub labels: Vec<GhLabel>,
     #[serde(default)]
     pub pull_request: Option<Value>,
+    /// The author. Null when GitHub no longer has the account.
+    #[serde(default)]
+    pub user: Option<GhUser>,
 }
 
 fn validate_repo_name(repo: &str) -> Result<String, String> {
@@ -153,7 +161,20 @@ pub(crate) fn chunk_sync_batches(
     Ok(batches)
 }
 
-fn paginate_issues<F>(limit: u32, mut fetch_page: F) -> Result<Vec<GhIssue>, String>
+fn repo_owner(repo: &str) -> &str {
+    repo.split_once('/').map_or(repo, |(owner, _)| owner)
+}
+
+/// A stranger can open an issue on a public repo, and agents read task text over MCP.
+fn written_by(issue: &GhIssue, owner: &str) -> bool {
+    issue
+        .user
+        .as_ref()
+        .is_some_and(|user| user.login.eq_ignore_ascii_case(owner))
+}
+
+/// Collects up to `limit` issues, leaving out pull requests and other people's issues.
+fn paginate_issues<F>(owner: &str, limit: u32, mut fetch_page: F) -> Result<Vec<GhIssue>, String>
 where
     F: FnMut(u32) -> Result<Vec<GhIssue>, String>,
 {
@@ -163,7 +184,7 @@ where
         let raw_items = fetch_page(page)?;
         let raw_len = raw_items.len();
         for item in raw_items {
-            if item.pull_request.is_none() {
+            if item.pull_request.is_none() && written_by(&item, owner) {
                 collected.push(item);
                 if collected.len() >= cap {
                     return Ok(collected);
@@ -177,9 +198,15 @@ where
     Ok(collected)
 }
 
+fn issues_endpoint(repo: &str, state: &str, page: u32) -> String {
+    let owner = repo_owner(repo);
+    format!(
+        "repos/{repo}/issues?state={state}&creator={owner}&per_page={ISSUES_PER_PAGE}&page={page}"
+    )
+}
+
 fn fetch_gh_issue_page(repo: &str, state: &str, page: u32) -> Result<Vec<GhIssue>, String> {
-    let endpoint =
-        format!("repos/{repo}/issues?state={state}&per_page={ISSUES_PER_PAGE}&page={page}");
+    let endpoint = issues_endpoint(repo, state, page);
     let output = Command::new("gh")
         .args(["api", &endpoint])
         .output()
@@ -258,11 +285,12 @@ pub(crate) fn cmd_issues_sync(
     let mut total_issues: usize = 0;
 
     for (target_repo, linked_para_id) in &targets {
-        let gh_issues =
-            match paginate_issues(limit, |page| fetch_gh_issue_page(target_repo, state, page)) {
-                Ok(list) => list,
-                Err(err) => return emit_error(json_mode, err),
-            };
+        let gh_issues = match paginate_issues(repo_owner(target_repo), limit, |page| {
+            fetch_gh_issue_page(target_repo, state, page)
+        }) {
+            Ok(list) => list,
+            Err(err) => return emit_error(json_mode, err),
+        };
         let mapped = match map_gh_issues(target_repo, linked_para_id.as_deref(), &gh_issues) {
             Ok(list) => list,
             Err(err) => return emit_error(json_mode, err),
@@ -397,9 +425,12 @@ mod tests {
             body: None,
             labels: vec![],
             pull_request: is_pr.then(|| json!({})),
+            user: Some(GhUser {
+                login: "example".to_string(),
+            }),
         };
         let mut calls = 0u32;
-        let fetched = paginate_issues(120, |page| {
+        let fetched = paginate_issues("example", 120, |page| {
             calls += 1;
             match page {
                 1 => Ok((1..=100).map(|n| make(n, n % 10 == 0)).collect()), // 90 issues, 10 PRs
@@ -450,6 +481,37 @@ mod tests {
     }
 
     #[test]
+    fn only_the_repository_owners_issues_are_imported() -> Result<(), Box<dyn std::error::Error>> {
+        let raw = |number: u64, user: Value| {
+            json!({
+                "number": number,
+                "title": "Synthetic",
+                "state": "open",
+                "html_url": format!("https://github.com/Example/repo/issues/{number}"),
+                "user": user,
+                "author_association": "NONE"
+            })
+        };
+        let page: Vec<GhIssue> = serde_json::from_value(json!([
+            raw(1, json!({ "login": "stranger" })),
+            raw(2, json!({ "login": "example" })),
+            raw(3, Value::Null),
+            raw(4, json!({ "login": "example-bot" })),
+            raw(5, json!({ "login": "Example" })),
+        ]))?;
+
+        // Others' issues do not use up the limit.
+        let fetched = paginate_issues(repo_owner("Example/repo"), 2, |_| Ok(page.clone()))?;
+        let numbers: Vec<u64> = fetched.iter().map(|issue| issue.number).collect();
+        assert_eq!(numbers, [2, 5]);
+        assert_eq!(
+            issues_endpoint("Example/repo", "all", 3),
+            "repos/Example/repo/issues?state=all&creator=Example&per_page=100&page=3"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn map_gh_issues_rejects_unknown_state() {
         let bad = [GhIssue {
             number: 1,
@@ -459,6 +521,7 @@ mod tests {
             body: None,
             labels: vec![],
             pull_request: None,
+            user: None,
         }];
         assert!(map_gh_issues("example/repo", None, &bad).is_err());
     }

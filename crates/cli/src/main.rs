@@ -242,7 +242,12 @@ enum WeightCommands {
 
 #[derive(Debug, Subcommand)]
 enum IssuesCommands {
-    /// Sync GitHub Issues from --repo or all active PARA repos using `gh`.
+    /// Sync the repository owner's GitHub Issues from --repo or all active PARA repos using `gh`.
+    ///
+    /// Only issues opened by the account that owns the repository are imported, because
+    /// agents read task text. Issues opened by anyone else are skipped, and tasks imported
+    /// from them earlier stop updating (delete them by hand). An organization cannot open
+    /// issues, so nothing is imported from an organization's repository.
     Sync {
         /// GitHub repository in owner/name format.
         #[arg(long)]

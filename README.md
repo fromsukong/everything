@@ -54,7 +54,7 @@ ev add "Verify backup restore"
 ev issues sync
 ```
 
-For PARA projects backed by a GitHub repository (including `fromsukong/everything`), `ev issues sync` mirrors GitHub Issues as linked tasks (`external_source = "github"`, `external_id = "owner/repo#N"`, `external_url`); apps show them only inside their PARA project, never in the Tasks or Today lists.
+For PARA projects backed by a GitHub repository (including `fromsukong/everything`), `ev issues sync` mirrors GitHub Issues opened by the repository owner (never anyone else's) as linked tasks (`external_source = "github"`, `external_id = "owner/repo#N"`, `external_url`); apps show them only inside their PARA project, never in the Tasks or Today lists.
 
 ### 4. Run the web UI or desktop shell
 
