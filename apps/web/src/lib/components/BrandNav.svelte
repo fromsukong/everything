@@ -94,5 +94,15 @@
     .brand {
       display: none;
     }
+
+    /* Room for the page's own title beside every link in the narrowest desktop window. */
+    .app-nav {
+      gap: 0;
+    }
+
+    .nav-link {
+      padding-left: 6px;
+      padding-right: 6px;
+    }
   }
 </style>

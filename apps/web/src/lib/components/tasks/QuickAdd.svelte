@@ -10,10 +10,12 @@
     projects: ParaItem[];
     /** The project of the space being viewed, or null for Personal and All. */
     spaceProjectId: string | null;
+    /** Hides the space picker: every task goes to `spaceProjectId`. */
+    fixedSpace?: boolean;
     onAdd: (body: CreateTaskRequest) => void;
   }
 
-  let { todayKey, projects, spaceProjectId, onAdd }: Props = $props();
+  let { todayKey, projects, spaceProjectId, fixedSpace = false, onAdd }: Props = $props();
 
   let text = $state('');
   let pickedProject = $state<string | null>(null);
@@ -107,15 +109,17 @@
 
   {#if open || text.trim() || hasOptions}
     <div class="options">
-      <label class="option">
-        <span>Space</span>
-        <select value={projectId} onchange={(e) => (pickedProject = e.currentTarget.value)}>
-          <option value="">Personal</option>
-          {#each projects as project (project.id)}
-            <option value={project.id}>{project.title}</option>
-          {/each}
-        </select>
-      </label>
+      {#if !fixedSpace}
+        <label class="option">
+          <span>Space</span>
+          <select value={projectId} onchange={(e) => (pickedProject = e.currentTarget.value)}>
+            <option value="">Personal</option>
+            {#each projects as project (project.id)}
+              <option value={project.id}>{project.title}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
       <label class="option">
         <span>Plan</span>
         <PickerInput type="date" value={planDate} oninput={(e) => (planDate = e.currentTarget.value)} />

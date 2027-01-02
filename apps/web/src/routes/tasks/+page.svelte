@@ -2,10 +2,10 @@
   import type { ParaItem, Task, TaskStatus } from '@everything/api-contract';
   import { TaskSchema } from '@everything/api-contract';
   import { onMount, untrack } from 'svelte';
-  import { ApiError, type CreateTaskRequest, type EverythingApi, createApiClient } from '$lib/api';
+  import { ApiError, type EverythingApi, createApiClient } from '$lib/api';
   import { nowBkkDateKey } from '$lib/bkk';
   import SettingsModal from '$lib/components/SettingsModal.svelte';
-  import Notices, { type Failure } from '$lib/components/tasks/Notices.svelte';
+  import Notices from '$lib/components/tasks/Notices.svelte';
   import QuickAdd from '$lib/components/tasks/QuickAdd.svelte';
   import TaskDetail from '$lib/components/tasks/TaskDetail.svelte';
   import TaskRow from '$lib/components/tasks/TaskRow.svelte';
@@ -26,13 +26,12 @@
     activeProjectsOf,
     decodeStoredSpace,
     filterTasksForSpace,
-    isTaskGitHubSynced,
     isTaskOpen,
     spaceStorageKey,
   } from '$lib/spaces';
-  import { compareTasks, groupOpenTasks, sortDoneTasks } from '$lib/tasks/rules';
-  import { type TaskStore, type TaskWrite, createTaskStore } from '$lib/tasks/store';
-  import { completeWrite, createWrite, reopenWrite } from '$lib/tasks/writes';
+  import { type Failure, createTaskActions } from '$lib/tasks/actions';
+  import { taskSections } from '$lib/tasks/rules';
+  import { type TaskStore, createTaskStore } from '$lib/tasks/store';
   import type { SpaceSelection } from '$lib/types';
 
   type ConnectionState = 'unconfigured' | 'syncing' | 'live' | 'offline' | 'error';
@@ -65,36 +64,24 @@
   let completed = $state<{ id: string; title: string } | null>(null);
   let quickAdd = $state<QuickAdd | null>(null);
 
-  let sequence = 0;
   let refreshGeneration = 0;
   let loadedKey: string | null = null;
-  let completedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const actions = createTaskActions({
+    api: () => api,
+    store: () => store,
+    onChange: (next) => {
+      failures = next.failures;
+      completed = next.completed;
+    },
+  });
 
   const activeProjects = $derived(activeProjectsOf(paraItems));
   const space = $derived<SpaceSelection>(decodeStoredSpace(rawSpaceKey, paraItems));
   const queryKey = $derived(`${view}:${spaceStorageKey(space)}`);
   const spaceProjectId = $derived(space.kind === 'project' ? space.projectId : null);
   const spaceTasks = $derived(filterTasksForSpace(tasks, space, paraItems));
-  const openTasks = $derived(spaceTasks.filter(isTaskOpen));
-  // Only a project space ever holds GitHub issues; they get their own section there.
-  const groups = $derived(
-    groupOpenTasks(
-      openTasks.filter((task) => !isTaskGitHubSynced(task)),
-      todayKey,
-    ),
-  );
-  const issues = $derived(openTasks.filter(isTaskGitHubSynced).sort(compareTasks));
-  const doneTasks = $derived(sortDoneTasks(spaceTasks.filter((task) => task.status === 'done')));
-  const sections = $derived(
-    view === 'done'
-      ? doneTasks.length > 0
-        ? [{ key: 'done', title: 'Done', tasks: doneTasks }]
-        : []
-      : [
-          ...groups,
-          ...(issues.length > 0 ? [{ key: 'github', title: 'GitHub issues', tasks: issues }] : []),
-        ],
-  );
+  const sections = $derived(taskSections(spaceTasks, view, todayKey));
   const selected = $derived(spaceTasks.find((task) => task.id === selectedId) ?? null);
   const emptyText = $derived.by(() => {
     const where =
@@ -110,90 +97,6 @@
     const paraId = task.paraItemId;
     if (!paraId || paraId === spaceProjectId) return null;
     return paraItems.find((item) => item.id === paraId)?.title ?? null;
-  }
-
-  function addFailure(message: string, retry?: () => void): number {
-    sequence += 1;
-    const key = sequence;
-    const retryOnce = retry
-      ? () => {
-          dismiss(key);
-          retry();
-        }
-      : undefined;
-    failures = [...failures, { key, message, retry: retryOnce }];
-    return key;
-  }
-
-  function dismiss(key: number): void {
-    failures = failures.filter((failure) => failure.key !== key);
-  }
-
-  function describeError(error: unknown): string {
-    if (!(error instanceof ApiError)) return 'Something went wrong; the change was rolled back.';
-    if (error.isForbidden) {
-      return 'Your token lacks write:tasks. On the server run everything-server grant-scope <token-name> write:tasks.';
-    }
-    if (error.isConflict && error.message.startsWith('revision mismatch')) {
-      return 'It was changed somewhere else, so it was reloaded and your change was not saved.';
-    }
-    if (error.isNetwork) return `${error.message} The change was rolled back.`;
-    return `${error.message} (HTTP ${error.status}). The change was rolled back.`;
-  }
-
-  /** Runs a write; a failure is shown with a Retry that sends the same ids again. */
-  async function submit(write: TaskWrite, label: string): Promise<boolean> {
-    const active = store;
-    if (!active) return false;
-    const result = await active.write(write);
-    if (result.ok) return true;
-    addFailure(`${label}. ${describeError(result.error)}`, () => {
-      void submit({ ...write, seen: undefined }, label);
-    });
-    return false;
-  }
-
-  async function addTask(body: CreateTaskRequest): Promise<void> {
-    if (!api || !store) return;
-    const active = store;
-    const write = createWrite(api, body);
-    const result = await active.write(write);
-    // A lost response is not a lost task: if the re-read found it, it was saved.
-    if (result.ok || active.tasks().some((task) => task.id === body.id)) return;
-    addFailure(`Could not add “${body.title}”. ${describeError(result.error)}`, () => {
-      void addTask(body);
-    });
-  }
-
-  function clearCompleted(): void {
-    if (completedTimer !== null) globalThis.clearTimeout(completedTimer);
-    completedTimer = null;
-    completed = null;
-  }
-
-  async function toggleDone(task: Task): Promise<void> {
-    if (!api) return;
-    if (task.status === 'done') {
-      clearCompleted();
-      await submit(reopenWrite(api, task.id), `Could not reopen “${task.title}”`);
-      return;
-    }
-    clearCompleted();
-    // A repeating task has already spawned its next occurrence, so it has no simple undo.
-    if (!task.repeat) {
-      completed = { id: task.id, title: task.title };
-      completedTimer = globalThis.setTimeout(clearCompleted, 6_000);
-    }
-    const ok = await submit(completeWrite(api, task.id), `Could not complete “${task.title}”`);
-    if (!ok && completed?.id === task.id) clearCompleted();
-  }
-
-  function undoComplete(): void {
-    const target = completed;
-    clearCompleted();
-    if (api && target) {
-      void submit(reopenWrite(api, target.id), `Could not reopen “${target.title}”`);
-    }
   }
 
   function connect(next: ServerConfig): void {
@@ -214,8 +117,7 @@
     config = next;
     api = client;
     store = created;
-    failures = [];
-    clearCompleted();
+    actions.reset();
   }
 
   function rememberSnapshot(): void {
@@ -263,7 +165,7 @@
       const offline = reason instanceof ApiError && reason.isNetwork;
       connectionState = offline ? 'offline' : 'error';
       if (!offline) {
-        addFailure(reason instanceof ApiError ? reason.message : 'Failed to load tasks.');
+        actions.addFailure(reason instanceof ApiError ? reason.message : 'Failed to load tasks.');
       }
       return;
     }
@@ -311,14 +213,13 @@
   function handleClearConfig(): void {
     clearConfig();
     clearSnapshot();
-    clearCompleted();
+    actions.reset();
     config = null;
     api = null;
     store = null;
     tasks = [];
     paraItems = [];
     suggestions = [];
-    failures = [];
     selectedId = null;
     fetchedKey = null;
     connectionState = 'unconfigured';
@@ -361,7 +262,7 @@
     return () => {
       globalThis.clearInterval(clock);
       window.removeEventListener('focus', onFocus);
-      clearCompleted();
+      actions.clearCompleted();
     };
   });
 </script>
@@ -408,7 +309,7 @@
             {todayKey}
             projects={activeProjects}
             {spaceProjectId}
-            onAdd={(body) => void addTask(body)}
+            onAdd={(body) => void actions.addTask(body)}
           />
         {/if}
 
@@ -431,7 +332,7 @@
                     spaceLabel={spaceLabel(task)}
                     selected={task.id === selectedId}
                     onSelect={() => (selectedId = task.id)}
-                    onToggleDone={() => void toggleDone(task)}
+                    onToggleDone={() => void actions.toggleDone(task)}
                   />
                 {/each}
               </ul>
@@ -456,8 +357,8 @@
           {suggestions}
           spaceLabel={spaceLabel(selected)}
           version={(id) => store?.version(id) ?? { rev: 0, external: 0 }}
-          {submit}
-          onToggleDone={() => selected && void toggleDone(selected)}
+          submit={actions.submit}
+          onToggleDone={() => selected && void actions.toggleDone(selected)}
           onClose={() => (selectedId = null)}
         />
       {/key}
@@ -468,9 +369,9 @@
 <Notices
   {failures}
   completedTitle={completed?.title ?? null}
-  onUndo={undoComplete}
-  onDismiss={dismiss}
-  onDismissAll={() => (failures = [])}
+  onUndo={actions.undoComplete}
+  onDismiss={actions.dismiss}
+  onDismissAll={actions.dismissAll}
 />
 
 <SettingsModal

@@ -40,7 +40,7 @@ function weight(patch: Partial<WeightEntry> = {}): WeightEntry {
 
 describe('navigation', () => {
   test('lists Body after Tasks', () => {
-    expect(NAV_ITEMS.map((item) => item.label)).toEqual(['Calendar', 'Tasks', 'Body', 'Money']);
+    expect(NAV_ITEMS.map((item) => item.label)).toEqual(['Calendar', 'Tasks', 'Body', 'Money', 'Projects']);
   });
 });
 

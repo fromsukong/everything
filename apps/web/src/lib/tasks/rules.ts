@@ -8,7 +8,7 @@ import {
   parseDateKey,
   weekdayMon0,
 } from '../bkk';
-import { isTaskGitHubSynced } from '../spaces';
+import { isTaskGitHubSynced, isTaskOpen } from '../spaces';
 
 export type TaskGroupKey = 'overdue' | 'today' | 'upcoming' | 'undated';
 
@@ -80,6 +80,34 @@ export function sortDoneTasks(tasks: readonly Task[]): Task[] {
     return Number.isNaN(ms) ? 0 : ms;
   };
   return [...tasks].sort((a, b) => when(b) - when(a) || a.id.localeCompare(b.id));
+}
+
+export interface TaskSection {
+  key: string;
+  title: string;
+  tasks: Task[];
+}
+
+/**
+ * The sections a task list shows for the tasks of one space. GitHub issues, which only a
+ * project holds, get their own section after the date groups.
+ */
+export function taskSections(
+  tasks: readonly Task[],
+  view: 'open' | 'done',
+  todayKey: string,
+): TaskSection[] {
+  if (view === 'done') {
+    const done = sortDoneTasks(tasks.filter((task) => task.status === 'done'));
+    return done.length > 0 ? [{ key: 'done', title: 'Done', tasks: done }] : [];
+  }
+  const open = tasks.filter(isTaskOpen);
+  const own = open.filter((task) => !isTaskGitHubSynced(task));
+  const issues = open.filter(isTaskGitHubSynced).sort(compareTasks);
+  return [
+    ...groupOpenTasks(own, todayKey),
+    ...(issues.length > 0 ? [{ key: 'github', title: 'GitHub issues', tasks: issues }] : []),
+  ];
 }
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;

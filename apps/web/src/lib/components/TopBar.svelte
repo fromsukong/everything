@@ -383,6 +383,15 @@
       width: 30px;
     }
 
+    .today-btn {
+      padding: 0 8px;
+    }
+
+    .view-btn {
+      padding-left: 7px;
+      padding-right: 7px;
+    }
+
     .space-select {
       max-width: 112px;
     }

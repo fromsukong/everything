@@ -1,6 +1,8 @@
 import {
   type ParaItem,
   ParaItemSchema,
+  type ParaStatus,
+  type ParaType,
   type Task,
   type TaskRepeat,
   TaskSchema,
@@ -86,6 +88,20 @@ export interface PatchTaskRequest {
   plannedTime?: string | null;
   notify?: boolean;
   repeat?: TaskRepeat | null;
+}
+
+/** `POST /v1/para` updates the item with this id, or creates it. Omitted fields are kept. */
+export interface UpsertParaRequest {
+  id: string;
+  slug: string;
+  title: string;
+  type: ParaType;
+  status?: ParaStatus;
+  parentId?: string;
+  role?: string;
+  reviewCadenceDays?: number;
+  githubRepos?: string[];
+  obsidianPath?: string;
 }
 
 export interface CompleteTaskResult {
@@ -352,9 +368,25 @@ export function createApiClient(config: ServerConfig) {
     },
 
     async listPara(): Promise<ParaItem[]> {
-      const payload = await request('/v1/para', { method: 'GET' });
+      // 250 is the most the server returns; its default of 100 would hide items.
+      const payload = await request('/v1/para?limit=250', { method: 'GET' });
       const raw = isRecord(payload) && Array.isArray(payload.items) ? payload.items : [];
       return ParaItemSchema.array().parse(raw);
+    },
+
+    async upsertPara(body: UpsertParaRequest): Promise<ParaItem> {
+      const payload = await request('/v1/para', { method: 'POST', body: JSON.stringify(body) });
+      const parsed = ParaItemSchema.safeParse(isRecord(payload) ? payload.item : null);
+      if (!parsed.success) throw new ApiError(502, 'Unexpected response from POST /v1/para.');
+      return parsed.data;
+    },
+
+    async archivePara(id: string): Promise<void> {
+      await request(`/v1/para/${encodeURIComponent(id)}/archive`, { method: 'POST' });
+    },
+
+    async reviewPara(id: string): Promise<void> {
+      await request(`/v1/para/${encodeURIComponent(id)}/review`, { method: 'POST' });
     },
 
     async listBlocks(from: string, to: string): Promise<PlanBlockOccurrence[]> {

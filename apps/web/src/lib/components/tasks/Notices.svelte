@@ -1,9 +1,5 @@
 <script lang="ts">
-  export interface Failure {
-    key: number;
-    message: string;
-    retry?: () => void;
-  }
+  import type { Failure } from '$lib/tasks/actions';
 
   interface Props {
     failures: Failure[];

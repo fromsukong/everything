@@ -7,15 +7,28 @@
     todayKey: string;
     spaceLabel: string | null;
     selected: boolean;
+    /** Makes a GitHub issue's number a link to the issue. */
+    linkIssue?: boolean;
     onSelect: () => void;
     onToggleDone: () => void;
   }
 
-  let { task, todayKey, spaceLabel, selected, onSelect, onToggleDone }: Props = $props();
+  let {
+    task,
+    todayKey,
+    spaceLabel,
+    selected,
+    linkIssue = false,
+    onSelect,
+    onToggleDone,
+  }: Props = $props();
 
   const done = $derived(task.status === 'done');
   const meta = $derived(taskMetaLine(task, todayKey));
   const badge = $derived(issueBadge(task));
+  const issueUrl = $derived(
+    linkIssue && task.externalUrl && /^https?:\/\//.test(task.externalUrl) ? task.externalUrl : null,
+  );
 </script>
 
 <li class={['row', { selected, done }]}>
@@ -40,10 +53,21 @@
     {#if spaceLabel}
       <span class="space">{spaceLabel}</span>
     {/if}
-    {#if badge}
+    {#if badge && !issueUrl}
       <span class="badge tabular">{badge}</span>
     {/if}
   </button>
+  {#if badge && issueUrl}
+    <a
+      class="issue-link tabular"
+      href={issueUrl}
+      target="_blank"
+      rel="noreferrer"
+      title={`Open ${task.externalId ?? 'the issue'} on GitHub`}
+    >
+      {badge} ↗
+    </a>
+  {/if}
 </li>
 
 <style>
@@ -151,5 +175,26 @@
     max-width: 130px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .issue-link {
+    align-self: center;
+    flex-shrink: 0;
+    margin-right: 10px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--accent-text);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .issue-link:hover {
+    background: var(--accent-soft);
+  }
+
+  .issue-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 </style>
