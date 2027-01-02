@@ -23,6 +23,9 @@ private val GroceryTaskTitles = setOf(
     "รายการซื้อของ",
 )
 
+/** Words that mark a checklist such as "Weekly groceries" as the grocery list. */
+private val GroceryWords = listOf("grocer", "ของชำ", "ซื้อของ")
+
 // Android compiles these with ICU, so every literal bracket stays escaped.
 private val InvisibleMarks = Regex("[\u200B\u200E\u200F\u2060\u2066\u2067\u2068\u2069\uFEFF]")
 private val WideSpaces = Regex("[\u00A0\u2007\u202F\u3000]")
@@ -123,12 +126,19 @@ private fun stripListMarkers(line: String): String {
 private fun matchKey(text: String): String =
     text.replace(InvisibleMarks, "").trim().replace(Whitespace, " ").lowercase(Locale.ROOT)
 
-/** The open task that holds the grocery list, preferring a Personal one and then the newest. */
-fun findGroceryTask(tasks: List<TaskDto>): TaskDto? =
-    tasks
-        .filter { !isTaskClosed(it) && !isTaskGitHubSynced(it) && matchKey(it.title) in GroceryTaskTitles }
+/**
+ * The open task that holds the grocery list: one with a grocery title first, otherwise a checklist
+ * whose title mentions groceries. Among equals a Personal one wins, then the newest.
+ */
+fun findGroceryTask(tasks: List<TaskDto>): TaskDto? {
+    val open = tasks
+        .filter { !isTaskClosed(it) && !isTaskGitHubSynced(it) }
         .sortedWith(compareBy<TaskDto> { it.paraItemId != null }.thenByDescending { it.createdAt.orEmpty() })
-        .firstOrNull()
+    return open.firstOrNull { matchKey(it.title) in GroceryTaskTitles }
+        ?: open.firstOrNull { task ->
+            !task.items.isNullOrEmpty() && GroceryWords.any { it in matchKey(task.title) }
+        }
+}
 
 data class GroceryPlan(
     /** Null when the grocery task has to be created. */

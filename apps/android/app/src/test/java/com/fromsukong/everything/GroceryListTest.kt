@@ -135,6 +135,14 @@ class GroceryListTest {
     }
 
     @Test
+    fun aChecklistThatMentionsGroceriesIsUsedWhenNoTitleMatchesExactly() {
+        val items = listOf(TaskItemDto("1", "Milk", 0, done = false))
+        val weekly = task("weekly", "Weekly groceries", items = items)
+        assertEquals("weekly", findGroceryTask(listOf(task("bill", "Pay grocery bill"), weekly))?.id)
+        assertEquals("exact", findGroceryTask(listOf(weekly, task("exact", "Grocery list")))?.id)
+    }
+
+    @Test
     fun plansOnlyWhatIsNotAlreadyWaiting() {
         val list = task(
             "g",
