@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,71 +38,78 @@ fun SpacesSheetContent(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onSelectSpace(null) }
-                .padding(horizontal = 20.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(colors.line),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.ink,
-                )
-            }
-            Text(
-                text = "All spaces",
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.ink,
-                modifier = Modifier.weight(1f),
-            )
-            if (selectedSpaceId == null) {
-                CheckGlyph(color = colors.accent)
-            }
-        }
-
-        projects.forEach { project ->
-            HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onSelectSpace(project.id) }
+                    .clickable { onSelectSpace(null) }
                     .padding(horizontal = 20.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SpaceInitialBadge(
-                    label = project.title,
-                    color = spaceColorFor(project.id),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(colors.line),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.ink,
+                    )
+                }
                 Text(
-                    text = project.title,
+                    text = "All spaces",
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.ink,
                     modifier = Modifier.weight(1f),
                 )
-                if (selectedSpaceId == project.id) {
+                if (selectedSpaceId == null) {
                     CheckGlyph(color = colors.accent)
                 }
             }
-        }
 
-        if (projects.isEmpty()) {
-            Text(
-                text = "No active projects synced yet.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-            )
+            projects.forEach { project ->
+                HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectSpace(project.id) }
+                        .padding(horizontal = 20.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SpaceInitialBadge(
+                        label = project.title,
+                        color = spaceColorFor(project.id),
+                    )
+                    Text(
+                        text = project.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selectedSpaceId == project.id) {
+                        CheckGlyph(color = colors.accent)
+                    }
+                }
+            }
+
+            if (projects.isEmpty()) {
+                Text(
+                    text = "No active projects synced yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+            }
         }
     }
 }

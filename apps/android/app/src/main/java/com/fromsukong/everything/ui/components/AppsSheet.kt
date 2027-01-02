@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +43,8 @@ fun SheetOverlayFrame(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.Black.copy(alpha = 0.28f))
-            .clickable(onClick = onDismiss),
+            .clickable(onClick = onDismiss)
+            .statusBarsPadding(),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
@@ -71,55 +75,62 @@ fun AppsSheetContent(
     var pinCandidate by remember { mutableStateOf<AppDestination?>(null) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "PINNED",
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.muted,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-        )
-        listOf(pinnedSlot1, pinnedSlot2).forEachIndexed { idx, app ->
-            AppRow(
-                app = app,
-                selected = activeDestination == app,
-                trailingLabel = "Slot ${idx + 1}",
-                onClick = { onSelectApp(app) },
-                onLongClick = { pinCandidate = app },
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = "PINNED",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
             )
-            HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = "ALL",
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.muted,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-        )
-        AppDestination.entries.forEach { app ->
-            val slotTag = when (app) {
-                AppDestination.TODAY -> "Fixed"
-                pinnedSlot1 -> "Pinned · 1"
-                pinnedSlot2 -> "Pinned · 2"
-                else -> null
+            listOf(pinnedSlot1, pinnedSlot2).forEachIndexed { idx, app ->
+                AppRow(
+                    app = app,
+                    selected = activeDestination == app,
+                    trailingLabel = "Slot ${idx + 1}",
+                    onClick = { onSelectApp(app) },
+                    onLongClick = { pinCandidate = app },
+                )
+                HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
             }
-            AppRow(
-                app = app,
-                selected = activeDestination == app,
-                trailingLabel = slotTag,
-                onClick = { onSelectApp(app) },
-                onLongClick = if (app == AppDestination.TODAY) null else {
-                    { pinCandidate = app }
-                },
-            )
-            HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
-        }
 
-        Text(
-            text = "Long-press an app to change the two pinned slots.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.muted,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-        )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "ALL",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+            AppDestination.entries.forEach { app ->
+                val slotTag = when (app) {
+                    AppDestination.TODAY -> "Fixed"
+                    pinnedSlot1 -> "Pinned · 1"
+                    pinnedSlot2 -> "Pinned · 2"
+                    else -> null
+                }
+                AppRow(
+                    app = app,
+                    selected = activeDestination == app,
+                    trailingLabel = slotTag,
+                    onClick = { onSelectApp(app) },
+                    onLongClick = if (app == AppDestination.TODAY) null else {
+                        { pinCandidate = app }
+                    },
+                )
+                HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            }
+
+            Text(
+                text = "Long-press an app to change the two pinned slots.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            )
+        }
 
         val candidate = pinCandidate
         if (candidate != null) {

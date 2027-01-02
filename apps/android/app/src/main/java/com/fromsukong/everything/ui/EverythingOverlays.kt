@@ -53,8 +53,8 @@ internal fun EverythingOverlays(
             KeyCalendarsSheetContent(
                 calendars = state.deviceCalendars,
                 selectedIds = state.keyCalendarIds,
-                onSave = actions.onSaveKeyCalendars,
-                onCancel = actions.onDismissKeyCalendars,
+                onToggle = actions.onToggleKeyCalendar,
+                onDone = actions.onDismissKeyCalendars,
             )
         }
     }

@@ -90,7 +90,6 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenKeyCalendars = { viewModel.setKeyCalendarsSheetVisible(true) },
                         onDismissKeyCalendars = viewModel::dismissKeyCalendarsSheet,
-                        onSaveKeyCalendars = viewModel::saveKeyCalendars,
                         onToggleKeyCalendar = viewModel::toggleKeyCalendar,
                         onOpenSettings = viewModel::openSettings,
                         onCloseSettings = viewModel::closeSettings,

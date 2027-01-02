@@ -15,10 +15,6 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,11 +30,10 @@ import com.fromsukong.everything.ui.EverythingThemeTokens
 fun KeyCalendarsSheetContent(
     calendars: List<DeviceCalendarInfo>,
     selectedIds: Set<Long>,
-    onSave: (Set<Long>) -> Unit,
-    onCancel: () -> Unit,
+    onToggle: (Long) -> Unit,
+    onDone: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
-    var draft by remember(selectedIds) { mutableStateOf(selectedIds) }
 
     Column(
         modifier = Modifier
@@ -70,25 +65,22 @@ fun KeyCalendarsSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
             ) {
                 calendars.forEach { cal ->
-                    val checked = cal.id in draft
+                    val checked = cal.id in selectedIds
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                draft = if (checked) draft - cal.id else draft + cal.id
-                            }
+                            .clickable { onToggle(cal.id) }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Checkbox(
                             checked = checked,
-                            onCheckedChange = { isChecked ->
-                                draft = if (isChecked) draft + cal.id else draft - cal.id
-                            },
+                            onCheckedChange = { onToggle(cal.id) },
                             colors = CheckboxDefaults.colors(
                                 checkedColor = colors.accent,
                                 uncheckedColor = colors.muted,
@@ -128,19 +120,11 @@ fun KeyCalendarsSheetContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Cancel",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.muted,
-                modifier = Modifier
-                    .clickable(onClick = onCancel)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-            Text(
-                text = "Save",
+                text = "Done",
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.accent,
                 modifier = Modifier
-                    .clickable { onSave(draft) }
+                    .clickable(onClick = onDone)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
@@ -164,63 +148,72 @@ fun TaskDetailSheetContent(
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .padding(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = task.title,
-            style = MaterialTheme.typography.titleLarge,
-            color = colors.ink,
-        )
-
-        val metaParts = buildList {
-            if (!task.dueDate.isNullOrBlank()) add("Due ${task.dueDate.take(10)}")
-            add(task.status.replaceFirstChar { it.uppercaseChar() })
-            add("P${task.priority.coerceIn(1, 4)}")
-            if (space != null) add(space.title)
-        }
-        Text(
-            text = metaParts.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.muted,
-        )
-
-        HairlineDivider()
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(
-                text = "NOTES",
-                style = MaterialTheme.typography.labelSmall,
+                text = task.title,
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink,
+            )
+
+            val metaParts = buildList {
+                if (!task.dueDate.isNullOrBlank()) add("Due ${task.dueDate.take(10)}")
+                add(task.status.replaceFirstChar { it.uppercaseChar() })
+                add("P${task.priority.coerceIn(1, 4)}")
+                if (space != null) add(space.title)
+            }
+            Text(
+                text = metaParts.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
             )
-            Text(
-                text = task.notes?.trim()?.takeIf { it.isNotEmpty() } ?: "No notes.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (task.notes.isNullOrBlank()) colors.muted else colors.ink,
-            )
-        }
 
-        if (safeUrl != null || !task.externalId.isNullOrBlank()) {
             HairlineDivider()
+
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "GITHUB",
+                    text = "NOTES",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                 )
                 Text(
-                    text = task.externalId?.takeIf { it.isNotBlank() } ?: safeUrl.orEmpty(),
+                    text = task.notes?.trim()?.takeIf { it.isNotEmpty() } ?: "No notes.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (safeUrl != null) colors.accent else colors.ink,
-                    modifier = if (safeUrl != null) {
-                        Modifier.clickable { runCatching { uriHandler.openUri(safeUrl) } }
-                    } else {
-                        Modifier
-                    },
+                    color = if (task.notes.isNullOrBlank()) colors.muted else colors.ink,
                 )
+            }
+
+            if (safeUrl != null || !task.externalId.isNullOrBlank()) {
+                HairlineDivider()
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "GITHUB",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
+                    )
+                    Text(
+                        text = task.externalId?.takeIf { it.isNotBlank() } ?: safeUrl.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (safeUrl != null) colors.accent else colors.ink,
+                        modifier = if (safeUrl != null) {
+                            Modifier.clickable { runCatching { uriHandler.openUri(safeUrl) } }
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
             }
         }
 
         HairlineDivider()
+        Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,

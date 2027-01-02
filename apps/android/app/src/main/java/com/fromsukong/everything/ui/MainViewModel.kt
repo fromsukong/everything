@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,6 +46,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val calendarReader = DeviceCalendarReader(appContext)
     private val captureSelection = CaptureSelection(appContext)
     private val moneySelectionMutex = Mutex()
+    private val keyCalendarLock = Any()
     private val undoSeq = AtomicLong(1L)
 
     private val _uiState = MutableStateFlow(initialState())
@@ -177,8 +179,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSpacesSheetVisible(visible: Boolean) { _uiState.update { it.copy(showSpacesSheet = visible) } }
     fun setKeyCalendarsSheetVisible(visible: Boolean) { _uiState.update { it.copy(showKeyCalendarsSheet = visible) } }
     fun dismissKeyCalendarsSheet() { uiPrefs.markKeyCalendarsPrompted(); _uiState.update { it.copy(showKeyCalendarsSheet = false, hasPromptedKeyCalendars = true) } }
-    fun saveKeyCalendars(ids: Set<Long>) { uiPrefs.setKeyCalendarIds(ids); _uiState.update { it.copy(keyCalendarIds = ids, hasPromptedKeyCalendars = true, showKeyCalendarsSheet = false) } }
-    fun toggleKeyCalendar(id: Long) { val cur = _uiState.value.keyCalendarIds; saveKeyCalendars(if (id in cur) cur - id else cur + id) }
+    fun toggleKeyCalendar(id: Long) {
+        synchronized(keyCalendarLock) {
+            val next = _uiState.updateAndGet { s ->
+                val cur = s.keyCalendarIds
+                val updated = if (id in cur) cur - id else cur + id
+                s.copy(keyCalendarIds = updated, hasPromptedKeyCalendars = true)
+            }.keyCalendarIds
+            uiPrefs.setKeyCalendarIds(next)
+        }
+    }
     fun setMoneyBankPickerVisible(visible: Boolean) {
         _uiState.update { it.copy(showMoneyBankPicker = visible) }
         if (visible) refreshMoneyStatus()

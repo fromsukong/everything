@@ -51,7 +51,6 @@ data class EverythingAppActions(
     val onRequestCalendarPermission: () -> Unit = {},
     val onOpenKeyCalendars: () -> Unit = {},
     val onDismissKeyCalendars: () -> Unit = {},
-    val onSaveKeyCalendars: (Set<Long>) -> Unit = {},
     val onToggleKeyCalendar: (Long) -> Unit = {},
     val onOpenSettings: () -> Unit = {},
     val onCloseSettings: () -> Unit = {},
@@ -106,21 +105,23 @@ fun EverythingApp(
         state.selectedTask != null ||
         state.showSettingsScreen
 
-    if (anyOverlayOpen) {
-        BackHandler {
-            when {
-                state.showQuickCaptureSheet -> actions.onDismissCapture()
-                state.showKeyCalendarsSheet -> actions.onDismissKeyCalendars()
-                state.showMoneyBankPicker -> actions.onDismissMoneyBankPicker()
-                state.selectedTask != null -> actions.onSelectTask(null)
-                state.showSpacesSheet -> actions.onDismissSpaces()
-                state.showAppsSheet -> actions.onDismissApps()
-                state.showSettingsScreen -> actions.onCloseSettings()
-            }
+    val isFirstRun = !state.config.isConfigured && !state.showSettingsScreen
+    val shouldHandleBack = anyOverlayOpen || (!isFirstRun && state.activeDestination != AppDestination.TODAY)
+
+    BackHandler(enabled = shouldHandleBack) {
+        when {
+            state.showQuickCaptureSheet -> actions.onDismissCapture()
+            state.showKeyCalendarsSheet -> actions.onDismissKeyCalendars()
+            state.showMoneyBankPicker -> actions.onDismissMoneyBankPicker()
+            state.selectedTask != null -> actions.onSelectTask(null)
+            state.showSpacesSheet -> actions.onDismissSpaces()
+            state.showAppsSheet -> actions.onDismissApps()
+            state.showSettingsScreen -> actions.onCloseSettings()
+            !isFirstRun && state.activeDestination != AppDestination.TODAY -> actions.onNavigate(AppDestination.TODAY)
         }
     }
 
-    if (!state.config.isConfigured && !state.showSettingsScreen) {
+    if (isFirstRun) {
         FirstRunScreen(
             initialConfig = state.config,
             isTestingConnection = state.isTestingConnection,

@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -92,44 +94,51 @@ fun QuickCaptureSheetContent(
             .padding(horizontal = 20.dp)
             .padding(bottom = 4.dp),
     ) {
-        BasicTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            textStyle = MaterialTheme.typography.titleLarge.copy(
-                color = colors.ink,
-                fontSize = 20.sp,
-                lineHeight = 28.sp,
-            ),
-            cursorBrush = SolidColor(colors.accent),
-            visualTransformation = dateTransformation,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = if (kind == CaptureKind.WEIGHT) KeyboardType.Decimal else KeyboardType.Text,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            decorationBox = { innerTextField ->
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    if (draft.isEmpty()) {
-                        Text(
-                            text = if (kind == CaptureKind.TASK) {
-                                "Add a task…"
-                            } else {
-                                "Weight in kg (e.g. 71.8)"
-                            },
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                color = colors.muted,
-                                fontSize = 20.sp,
-                                lineHeight = 28.sp,
-                            ),
-                        )
-                    }
-                    innerTextField()
-                }
-            },
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
-        )
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            BasicTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                textStyle = MaterialTheme.typography.titleLarge.copy(
+                    color = colors.ink,
+                    fontSize = 20.sp,
+                    lineHeight = 28.sp,
+                ),
+                cursorBrush = SolidColor(colors.accent),
+                visualTransformation = dateTransformation,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (kind == CaptureKind.WEIGHT) KeyboardType.Decimal else KeyboardType.Text,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                decorationBox = { innerTextField ->
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (draft.isEmpty()) {
+                            Text(
+                                text = if (kind == CaptureKind.TASK) {
+                                    "Add a task…"
+                                } else {
+                                    "Weight in kg (e.g. 71.8)"
+                                },
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    color = colors.muted,
+                                    fontSize = 20.sp,
+                                    lineHeight = 28.sp,
+                                ),
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+        }
 
         Spacer(modifier = Modifier.height(18.dp))
 
