@@ -142,27 +142,6 @@ internal fun BlockParaChipPicker(
 }
 
 @Composable
-internal fun BlockChoiceRow(
-    label: String,
-    options: List<Pair<Int, String>>,
-    selected: Int,
-    customLabel: String,
-    onSelect: (Int) -> Unit,
-    onCustom: () -> Unit,
-) {
-    val colors = EverythingThemeTokens.colors
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (value, text) ->
-                TaskMetaChip(label = text, active = selected == value, onClick = { onSelect(value) })
-            }
-            TaskMetaChip(label = customLabel, active = selected !in options.map { it.first }, onClick = onCustom)
-        }
-    }
-}
-
-@Composable
 internal fun BlockRepeatRow(selected: String?, onSelect: (String?) -> Unit) {
     val colors = EverythingThemeTokens.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

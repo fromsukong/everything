@@ -367,6 +367,30 @@ class ScreenshotTest {
     )
 
     @Test
+    fun blockSheetCustomLength() = capture(
+        "block_sheet_custom_length",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TIME,
+            timeTab = TimeTab.DAY,
+            selectedSpace = SpaceSelection.Personal,
+            writeCalendarPermissionGranted = true,
+            lastEventCalendarBySpace = mapOf("personal" to 2L),
+            blockSheet = BlockSheetState(
+                existing = null,
+                mode = BlockSheetMode.BLOCK,
+                initialDraft = BlockDraft(
+                    title = "Evening study",
+                    date = LocalDate.of(2027, 1, 1),
+                    startTime = LocalTime.of(23, 0),
+                    durationMinutes = 105,
+                    repeat = null,
+                ),
+            ),
+        ),
+    )
+
+    @Test
     fun blockSheetEventMode() = capture(
         "block_sheet_event_mode",
         dark = false,

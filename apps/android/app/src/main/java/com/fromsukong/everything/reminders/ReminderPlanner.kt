@@ -12,6 +12,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 const val DEFAULT_PLAN_REMINDER_HOUR = 20
@@ -156,7 +157,7 @@ fun parseReminderTime(raw: String?): LocalTime? {
     return LocalTime.of(hour, minute)
 }
 
-fun formatHhMm(time: LocalTime): String = "%02d:%02d".format(time.hour, time.minute)
+fun formatHhMm(time: LocalTime): String = String.format(Locale.US, "%02d:%02d", time.hour, time.minute)
 
 fun isTodayInZone(dateStr: String, nowMs: Long, zone: ZoneId = BangkokZone): Boolean {
     val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
