@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { type MoneyTx, formatBaht, formatTxDay, treatmentLabel } from '$lib/money';
+  import { type MoneyTx, formatBaht, treatmentLabel } from '$lib/money';
+  import { formatTxDayTime } from '$lib/money-owe';
 
   interface Props {
     transactions: MoneyTx[];
@@ -11,12 +12,17 @@
   let { transactions, spaceNames, onSelect }: Props = $props();
 
   function detail(tx: MoneyTx): string {
-    const parts = [formatTxDay(tx.occurredAt)];
+    const parts = [formatTxDayTime(tx.occurredAt)];
     if (tx.note) parts.unshift(tx.note);
     const spaceName = spaceNames.get(tx.space);
     if (spaceName) parts.push(spaceName);
     if (tx.treatment === 'debt' || tx.treatment === 'not_spending') {
       parts.push(treatmentLabel(tx.treatment));
+    }
+    if (tx.owes.length > 0) {
+      const names = tx.owes.map((o) => o.contactName || 'contact').join(', ');
+      const label = tx.owes[0]?.kind === 'they_owe' ? 'Split' : 'Repaid';
+      parts.push(`${label}: ${names}`);
     }
     return parts.join(' · ');
   }
@@ -38,17 +44,22 @@
                 {detail(tx)}
               </span>
             </span>
-            <span
-              class={[
-                'amount',
-                'tabular',
-                {
-                  income: tx.treatment === 'income',
-                  muted: tx.treatment === 'debt' || tx.treatment === 'not_spending',
-                },
-              ]}
-            >
-              {formatBaht(tx.amountSatang, true)}
+            <span class="amount-col">
+              <span
+                class={[
+                  'amount',
+                  'tabular',
+                  {
+                    income: tx.treatment === 'income',
+                    muted: tx.treatment === 'debt' || tx.treatment === 'not_spending',
+                  },
+                ]}
+              >
+                {formatBaht(tx.owes.length > 0 ? tx.myAmountSatang : tx.amountSatang, true)}
+              </span>
+              {#if tx.owes.length > 0}
+                <span class="full-amt tabular">of {formatBaht(Math.abs(tx.amountSatang))}</span>
+              {/if}
             </span>
           </button>
         </li>
@@ -114,6 +125,18 @@
 
   .estimated {
     color: var(--warn);
+  }
+
+  .amount-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    white-space: nowrap;
+  }
+
+  .full-amt {
+    font-size: 11px;
+    color: var(--text-muted);
   }
 
   .amount {

@@ -3,6 +3,7 @@
 // All amounts are integer satang; nothing here ever logs.
 
 import { addMonths, formatIsoDateKey, formatMonthTitle, nowBkkDateKey, parseDateKey } from './bkk';
+import { type TxOwe, parseTxOwe } from './money-owe';
 import type { SpaceSelection } from './types';
 
 export type MoneyTreatment = 'spend' | 'debt' | 'not_spending' | 'income';
@@ -13,11 +14,13 @@ export interface MoneyTx {
   id: string;
   occurredAt: string;
   amountSatang: number;
+  myAmountSatang: number;
   name: string;
   note: string | null;
   treatment: MoneyTreatment;
   space: string;
   provisional: boolean;
+  owes: TxOwe[];
 }
 
 export interface MoneyPayee {
@@ -41,6 +44,8 @@ export interface MoneyMonth {
   debtPaidSatang: number;
   ownTransferSatang: number;
   provisionalSatang: number;
+  owedToMeSatang: number;
+  iOweSatang: number;
   statementThrough: string | null;
   history: MoneyHistoryPoint[];
   payees: MoneyPayee[];
@@ -101,16 +106,20 @@ function parseList<T>(raw: unknown, parse: (item: unknown) => T | null): T[] | n
 
 function parseTx(raw: unknown): MoneyTx | null {
   if (!isRecord(raw)) return null;
-  const { id, occurredAt, amountSatang, name, note, treatment, space, provisional } = raw;
+  const { id, occurredAt, amountSatang, myAmountSatang, name, note, treatment, space, provisional } =
+    raw;
+  const owes = raw.owes === undefined ? [] : parseList(raw.owes, parseTxOwe);
   if (
     typeof id !== 'string' ||
     typeof occurredAt !== 'string' ||
     !isSatang(amountSatang) ||
+    (myAmountSatang !== undefined && !isSatang(myAmountSatang)) ||
     typeof name !== 'string' ||
     !isOptionalString(note) ||
     !isTreatment(treatment) ||
     typeof space !== 'string' ||
-    typeof provisional !== 'boolean'
+    typeof provisional !== 'boolean' ||
+    owes === null
   ) {
     return null;
   }
@@ -118,11 +127,13 @@ function parseTx(raw: unknown): MoneyTx | null {
     id,
     occurredAt,
     amountSatang,
+    myAmountSatang: myAmountSatang ?? amountSatang,
     name,
     note: note?.trim() ? note.trim() : null,
     treatment,
     space,
     provisional,
+    owes,
   };
 }
 
@@ -153,6 +164,8 @@ export function parseMoneyMonth(raw: unknown): MoneyMonth | null {
     debtPaidSatang,
     ownTransferSatang,
     provisionalSatang,
+    owedToMeSatang,
+    iOweSatang,
     statementThrough,
   } = raw;
   const history = parseList(raw.history, parseHistoryPoint);
@@ -169,6 +182,8 @@ export function parseMoneyMonth(raw: unknown): MoneyMonth | null {
     !isSatang(debtPaidSatang) ||
     !isSatang(ownTransferSatang) ||
     !isSatang(provisionalSatang) ||
+    (owedToMeSatang !== undefined && !isSatang(owedToMeSatang)) ||
+    (iOweSatang !== undefined && !isSatang(iOweSatang)) ||
     !isOptionalString(statementThrough) ||
     history === null ||
     payees === null ||
@@ -186,6 +201,8 @@ export function parseMoneyMonth(raw: unknown): MoneyMonth | null {
     debtPaidSatang,
     ownTransferSatang,
     provisionalSatang,
+    owedToMeSatang: owedToMeSatang ?? 0,
+    iOweSatang: iOweSatang ?? 0,
     statementThrough: statementThrough ?? null,
     history,
     payees,

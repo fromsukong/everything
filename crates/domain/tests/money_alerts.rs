@@ -324,6 +324,8 @@ fn cutoff_pairing_treatments_precedence_and_all_space() {
         budgets: &budgets,
         rules: &rules,
         overrides: &overrides,
+        contacts: &[],
+        owes: &[],
     };
     let personal = compute_money_month(&ctx_personal, inputs.clone());
     assert_eq!(personal.budget_satang, Some(100_000));
@@ -421,6 +423,8 @@ fn a_statement_covers_only_its_own_account_and_matching_rows_on_its_last_day() {
             budgets: &budgets,
             rules: &rules,
             overrides: &overrides,
+            contacts: &[],
+            owes: &[],
         },
         inputs,
     );

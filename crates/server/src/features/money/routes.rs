@@ -36,6 +36,7 @@ pub fn router() -> Router<AppState> {
         .route("/money/transactions", get(list_transactions))
         .route("/money/summary", get(summary))
         .merge(super::month_routes::router())
+        .merge(super::contacts_routes::router())
         .merge(super::holdings_routes::router())
 }
 

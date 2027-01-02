@@ -1,4 +1,8 @@
 pub mod bitkub;
+mod contacts_dto;
+pub mod contacts_repo;
+pub mod contacts_routes;
+pub mod contacts_service;
 mod dto;
 mod holdings_dto;
 pub mod holdings_repo;

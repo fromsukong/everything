@@ -15,6 +15,16 @@ import type { WeightLogBody } from './body-actions';
 import { type ServerConfig, isAllowedServerUrl, normalizeBaseUrl } from './config';
 import { type MoneyMonth, parseMoneyMonth } from './money';
 import type { MoneyOverrideBody, MoneyRuleBody } from './money-actions';
+import {
+  type Contact,
+  type MoneyOwe,
+  type PutContactBody,
+  type PutOweBody,
+  parseContact,
+  parseContactsResponse,
+  parseOwe,
+  parseOwesResponse,
+} from './money-owe';
 import type {
   BlockRepeatRule,
   CreateBlockRequest,
@@ -512,6 +522,49 @@ export function createApiClient(config: ServerConfig) {
         method: 'PUT',
         body: JSON.stringify(body),
       });
+    },
+
+    async listContacts(): Promise<Contact[]> {
+      const payload = await request('/v1/contacts', { method: 'GET' });
+      const contacts = parseContactsResponse(payload);
+      if (!contacts) throw new ApiError(200, 'Unexpected response from GET /v1/contacts.');
+      return contacts;
+    },
+
+    async putContact(id: string, body: PutContactBody): Promise<Contact> {
+      const payload = await request(`/v1/contacts/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
+      const contact = isRecord(payload) ? parseContact(payload.contact) : null;
+      if (!contact) throw new ApiError(200, 'Unexpected response from PUT /v1/contacts.');
+      return contact;
+    },
+
+    async deleteContact(id: string): Promise<void> {
+      await request(`/v1/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+
+    async listOwes(contactId?: string): Promise<MoneyOwe[]> {
+      const query = contactId ? `?contactId=${encodeURIComponent(contactId)}` : '';
+      const payload = await request(`/v1/money/owes${query}`, { method: 'GET' });
+      const owes = parseOwesResponse(payload);
+      if (!owes) throw new ApiError(200, 'Unexpected response from GET /v1/money/owes.');
+      return owes;
+    },
+
+    async putOwe(id: string, body: PutOweBody): Promise<MoneyOwe> {
+      const payload = await request(`/v1/money/owes/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
+      const owe = isRecord(payload) ? parseOwe(payload.owe) : null;
+      if (!owe) throw new ApiError(200, 'Unexpected response from PUT /v1/money/owes.');
+      return owe;
+    },
+
+    async deleteOwe(id: string): Promise<void> {
+      await request(`/v1/money/owes/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
   };
 }

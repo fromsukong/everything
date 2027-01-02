@@ -92,6 +92,8 @@ pub async fn get_month(
                 budgets: &snap.budgets,
                 rules: &snap.rules,
                 overrides: &snap.overrides,
+                contacts: &snap.contacts,
+                owes: &snap.owes,
             };
             Ok(compute_money_month(&ctx, snap.transactions))
         })

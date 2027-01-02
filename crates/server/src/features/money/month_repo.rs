@@ -1,6 +1,7 @@
 use crate::error::AppError;
+use crate::features::money::contacts_repo;
 use crate::features::money::month_tx_repo::{load_alert_txs, load_statement_txs};
-use everything_domain::{LedgerInputTx, PayeeRule, TxOverride, TxTreatment};
+use everything_domain::{Contact, LedgerInputTx, MoneyOwe, PayeeRule, TxOverride, TxTreatment};
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 
@@ -12,6 +13,8 @@ pub struct LedgerSnapshot {
     pub budgets: HashMap<String, i64>,
     pub rules: HashMap<String, PayeeRule>,
     pub overrides: HashMap<String, TxOverride>,
+    pub contacts: Vec<Contact>,
+    pub owes: Vec<MoneyOwe>,
     pub transactions: Vec<LedgerInputTx>,
 }
 
@@ -101,6 +104,8 @@ pub fn load_ledger_snapshot(conn: &Connection) -> Result<LedgerSnapshot, AppErro
         budgets: load_budgets(conn)?,
         rules: load_rules(conn)?,
         overrides: load_overrides(conn)?,
+        contacts: contacts_repo::list_active_contacts(conn)?,
+        owes: contacts_repo::list_active_owes(conn, None)?,
         transactions,
     })
 }

@@ -10,7 +10,9 @@ pub mod money;
 pub mod money_ledger;
 pub mod money_ledger_types;
 pub mod money_notif;
+pub mod money_owe;
 mod money_pairing;
+pub mod money_remap;
 pub mod repeat;
 pub mod timeline;
 mod timeline_apps;
@@ -59,6 +61,11 @@ pub use money_notif::{
     AlertTransaction, KPLUS_PACKAGE, MAKE_ACCOUNT_TAIL, MAKE_PACKAGE, is_generic_payee,
     normalize_payee, parse_money_notification,
 };
+pub use money_owe::{
+    Contact, ContactView, MoneyOwe, OweKind, OweValidationError, TxOweView,
+    compute_contact_balances, contact_balance_delta, effective_tx_amount, validate_owe_against_tx,
+};
+pub use money_remap::{drop_alerts_with_remap, resolve_effective_overrides};
 pub use repeat::{
     RepeatRule, advance_date, days_in_month, is_leap_year, next_occurrence, parse_hhmm,
     parse_iso_date,

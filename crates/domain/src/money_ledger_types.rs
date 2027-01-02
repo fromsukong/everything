@@ -1,3 +1,4 @@
+use crate::money_owe::{Contact, MoneyOwe, TxOweView};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -125,11 +126,13 @@ pub struct MoneyMonthTx {
     pub id: String,
     pub occurred_at: String,
     pub amount_satang: i64,
+    pub my_amount_satang: i64,
     pub name: String,
     pub note: Option<String>,
     pub treatment: String,
     pub space: String,
     pub provisional: bool,
+    pub owes: Vec<TxOweView>,
 }
 
 impl fmt::Debug for MoneyMonthTx {
@@ -138,11 +141,13 @@ impl fmt::Debug for MoneyMonthTx {
             .field("id", &self.id)
             .field("occurred_at", &self.occurred_at)
             .field("amount_satang", &"<redacted>")
+            .field("my_amount_satang", &"<redacted>")
             .field("name", &"<redacted>")
             .field("note", &self.note.as_ref().map(|_| "<redacted>"))
             .field("treatment", &self.treatment)
             .field("space", &self.space)
             .field("provisional", &self.provisional)
+            .field("owes_count", &self.owes.len())
             .finish()
     }
 }
@@ -159,6 +164,8 @@ pub struct MoneyMonthView {
     pub debt_paid_satang: i64,
     pub own_transfer_satang: i64,
     pub provisional_satang: i64,
+    pub owed_to_me_satang: i64,
+    pub i_owe_satang: i64,
     pub statement_through: Option<String>,
     pub history: Vec<MoneyHistoryPoint>,
     pub payees: Vec<MoneyMonthPayee>,
@@ -175,6 +182,8 @@ pub struct LedgerContext<'a> {
     pub budgets: &'a HashMap<String, i64>,
     pub rules: &'a HashMap<String, PayeeRule>,
     pub overrides: &'a HashMap<String, TxOverride>,
+    pub contacts: &'a [Contact],
+    pub owes: &'a [MoneyOwe],
 }
 
 impl fmt::Debug for LedgerContext<'_> {
@@ -187,6 +196,8 @@ impl fmt::Debug for LedgerContext<'_> {
             .field("budget_count", &self.budgets.len())
             .field("rule_count", &self.rules.len())
             .field("override_count", &self.overrides.len())
+            .field("contact_count", &self.contacts.len())
+            .field("owe_count", &self.owes.len())
             .finish()
     }
 }

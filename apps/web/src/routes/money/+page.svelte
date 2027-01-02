@@ -4,9 +4,11 @@
   import { ApiError, createApiClient } from '$lib/api';
   import MoneyBreakdown from '$lib/components/money/MoneyBreakdown.svelte';
   import MoneyBudgetDialog from '$lib/components/money/MoneyBudgetDialog.svelte';
+  import MoneyOwed from '$lib/components/money/MoneyOwed.svelte';
+  import MoneyOweDialog, { type OweDialogMode } from '$lib/components/money/MoneyOweDialog.svelte';
   import MoneySummary from '$lib/components/money/MoneySummary.svelte';
   import MoneyTransactions from '$lib/components/money/MoneyTransactions.svelte';
-  import MoneyTxDialog from '$lib/components/money/MoneyTxDialog.svelte';
+  import MoneyTxDialog, { type TxOweChanges } from '$lib/components/money/MoneyTxDialog.svelte';
   import SettingsModal from '$lib/components/SettingsModal.svelte';
   import TopBar from '$lib/components/TopBar.svelte';
   import {
@@ -34,10 +36,19 @@
     moneyErrorMessage,
     planTransactionWrites,
   } from '$lib/money-actions';
+  import {
+    type Contact,
+    type MoneyOwe,
+    type OweKind,
+    oweErrorMessage,
+  } from '$lib/money-owe';
   import { activeProjectsOf, decodeStoredSpace } from '$lib/spaces';
 
   type ConnectionState = 'unconfigured' | 'syncing' | 'live' | 'offline' | 'error';
-  type Editor = { kind: 'tx'; tx: MoneyTx } | { kind: 'budget'; space: string };
+  type Editor =
+    | { kind: 'tx'; tx: MoneyTx }
+    | { kind: 'budget'; space: string }
+    | { kind: 'owe'; mode: OweDialogMode };
 
   let config = $state<ServerConfig | null>(null);
   let connectionState = $state<ConnectionState>('unconfigured');
@@ -46,6 +57,9 @@
   let rawSpaceKey = $state<string | null>(null);
   let paraItems = $state<ParaItem[]>([]);
   let data = $state<MoneyMonth | null>(null);
+  let contacts = $state<Contact[]>([]);
+  let owes = $state<MoneyOwe[]>([]);
+  let owedError = $state<string | null>(null);
   let loading = $state(false);
   let loadError = $state<string | null>(null);
   let editor = $state<Editor | null>(null);
@@ -62,6 +76,7 @@
   );
   const editingTx = $derived(editor?.kind === 'tx' ? editor.tx : null);
   const editingBudget = $derived(editor?.kind === 'budget' ? editor.space : null);
+  const editingOwe = $derived(editor?.kind === 'owe' ? editor.mode : null);
 
   function spaceLabel(key: string): string {
     if (key === 'personal') return 'Personal';
@@ -87,6 +102,32 @@
     return moneyErrorMessage(error instanceof ApiError ? error : null, action);
   }
 
+  function oweErr(error: unknown, action: 'load' | 'save' | 'delete'): string {
+    return oweErrorMessage(error instanceof ApiError ? error : null, action);
+  }
+
+  async function loadOwed(request: number): Promise<void> {
+    if (!config) return;
+    const client = createApiClient(config);
+    try {
+      const [nextContacts, nextOwes] = await Promise.all([
+        client.listContacts(),
+        client.listOwes(),
+      ]);
+      if (request !== latestRequest) return;
+      contacts = nextContacts;
+      owes = nextOwes;
+      owedError = null;
+    } catch (error) {
+      if (request !== latestRequest) return;
+      owedError = oweErr(error, 'load');
+      if (error instanceof ApiError && error.isAuthError) {
+        contacts = [];
+        owes = [];
+      }
+    }
+  }
+
   async function loadMonth(): Promise<void> {
     if (!config) return;
     latestRequest += 1;
@@ -103,10 +144,15 @@
       if (request !== latestRequest) return;
       data = next;
       connectionState = 'live';
+      await loadOwed(request);
     } catch (error) {
       if (request !== latestRequest) return;
       loadError = errorMessage(error, 'load');
-      if (error instanceof ApiError && error.isAuthError) data = null;
+      if (error instanceof ApiError && error.isAuthError) {
+        data = null;
+        contacts = [];
+        owes = [];
+      }
       connectionState = error instanceof ApiError && error.isNetwork ? 'offline' : 'error';
     } finally {
       if (request === latestRequest) loading = false;
@@ -116,6 +162,9 @@
   async function connect(next: ServerConfig): Promise<void> {
     config = next;
     data = null;
+    contacts = [];
+    owes = [];
+    owedError = null;
     loading = true;
     connectionState = 'syncing';
     try {
@@ -148,7 +197,11 @@
   }
 
   /** Runs server writes in order, then reloads so the page shows what the server has. */
-  async function write(steps: Array<() => Promise<void>>): Promise<void> {
+  async function write(
+    steps: Array<() => Promise<void>>,
+    formatErr: (err: unknown) => string = (err) => errorMessage(err, 'save'),
+    partialNote?: string,
+  ): Promise<void> {
     saving = true;
     saveError = null;
     let done = 0;
@@ -159,28 +212,117 @@
       }
       closeEditor();
     } catch (error) {
-      const message = errorMessage(error, 'save');
-      saveError =
-        done > 0 ? `The payee rule was saved, but not this transaction. ${message}` : message;
+      const message = formatErr(error);
+      saveError = done > 0 && partialNote ? `${partialNote} ${message}` : message;
     }
     saving = false;
     await loadMonth();
   }
 
-  function saveTransaction(tx: MoneyTx, choice: MoneyTxChoice): void {
+  function saveTransaction(tx: MoneyTx, choice: MoneyTxChoice, oweChanges: TxOweChanges): void {
     if (!config) return;
     const client = createApiClient(config);
     const run = (step: MoneyWrite): Promise<void> =>
       step.kind === 'rule'
         ? client.setMoneyRule(step.body)
         : client.setMoneyTransaction(step.id, step.body);
-    void write(planTransactionWrites(tx, choice).map((step) => () => run(step)));
+    const txChanged =
+      choice.space !== tx.space ||
+      choice.treatment !== tx.treatment ||
+      choice.alwaysForPayee;
+    const steps: Array<() => Promise<void>> = [];
+    if (txChanged) {
+      for (const step of planTransactionWrites(tx, choice)) {
+        steps.push(() => run(step));
+      }
+    }
+    for (const delId of oweChanges.deletes) {
+      steps.push(() => client.deleteOwe(delId));
+    }
+    for (const upsert of oweChanges.upserts) {
+      steps.push(async () => {
+        await client.putOwe(upsert.id, upsert.body);
+      });
+    }
+    if (steps.length === 0) {
+      closeEditor();
+      return;
+    }
+    void write(
+      steps,
+      (err) => (oweChanges.upserts.length > 0 || oweChanges.deletes.length > 0 ? oweErr(err, 'save') : errorMessage(err, 'save')),
+      'Part of the update was saved, but not the rest.',
+    );
   }
 
   function saveBudget(budgetSpace: string, amountSatang: number): void {
     if (!config) return;
     const client = createApiClient(config);
     void write([() => client.setMoneyBudget(budgetSpace, amountSatang)]);
+  }
+
+  async function quickAddContact(name: string): Promise<Contact | null> {
+    if (!config) return null;
+    try {
+      const created = await createApiClient(config).putContact(crypto.randomUUID(), { name });
+      contacts = [...contacts, created].sort((a, b) => a.name.localeCompare(b.name));
+      return created;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveContact(id: string, name: string, note: string | null): void {
+    if (!config) return;
+    const client = createApiClient(config);
+    void write(
+      [
+        async () => {
+          await client.putContact(id, { name, note });
+        },
+      ],
+      (err) => oweErr(err, 'save'),
+    );
+  }
+
+  function deleteContact(id: string): void {
+    if (!config) return;
+    const client = createApiClient(config);
+    void write([() => client.deleteContact(id)], (err) => oweErr(err, 'delete'));
+  }
+
+  function saveOwe(body: {
+    contactId: string;
+    kind: OweKind;
+    amountSatang: number;
+    occurredOn: string;
+    note: string | null;
+    space: string | null;
+  }): void {
+    if (!config) return;
+    const client = createApiClient(config);
+    void write(
+      [
+        async () => {
+          await client.putOwe(crypto.randomUUID(), body);
+        },
+      ],
+      (err) => oweErr(err, 'save'),
+    );
+  }
+
+  function deleteOwe(oweId: string): void {
+    if (!config) return;
+    const client = createApiClient(config);
+    void (async () => {
+      try {
+        await client.deleteOwe(oweId);
+        owedError = null;
+      } catch (error) {
+        owedError = oweErr(error, 'delete');
+      }
+      await loadMonth();
+    })();
   }
 
   function showThisMonth(): void {
@@ -212,6 +354,9 @@
     latestRequest += 1;
     config = null;
     data = null;
+    contacts = [];
+    owes = [];
+    owedError = null;
     paraItems = [];
     loading = false;
     loadError = null;
@@ -271,6 +416,22 @@
               onEditBudget={() => openEditor({ kind: 'budget', space: spaceParam })}
               onSelectMonth={selectMonth}
             />
+            <MoneyOwed
+              owedToMeSatang={data.owedToMeSatang}
+              iOweSatang={data.iOweSatang}
+              {contacts}
+              {owes}
+              error={owedError}
+              onAddContact={() =>
+                openEditor({ kind: 'owe', mode: { kind: 'contact', contact: null } })}
+              onEditContact={(contact) =>
+                openEditor({ kind: 'owe', mode: { kind: 'contact', contact } })}
+              onRecordCash={(contactId) =>
+                openEditor({ kind: 'owe', mode: { kind: 'cash', contactId } })}
+              onRecordIOwe={(contactId) =>
+                openEditor({ kind: 'owe', mode: { kind: 'i_owe', contactId } })}
+              onDeleteOwe={deleteOwe}
+            />
             <MoneyBreakdown {data} />
           </div>
           <div class="column">
@@ -293,9 +454,11 @@
     <MoneyTxDialog
       tx={editingTx}
       projects={activeProjects}
+      {contacts}
       {saving}
       error={saveError}
-      onSave={(choice) => saveTransaction(editingTx, choice)}
+      onSave={(choice, oweChanges) => saveTransaction(editingTx, choice, oweChanges)}
+      onQuickAddContact={quickAddContact}
       onClose={closeEditor}
     />
   {/key}
@@ -306,6 +469,18 @@
     {saving}
     error={saveError}
     onSave={(amountSatang) => saveBudget(editingBudget, amountSatang)}
+    onClose={closeEditor}
+  />
+{:else if editingOwe}
+  <MoneyOweDialog
+    mode={editingOwe}
+    {contacts}
+    projects={activeProjects}
+    {saving}
+    error={saveError}
+    onSaveContact={saveContact}
+    onDeleteContact={deleteContact}
+    onSaveOwe={saveOwe}
     onClose={closeEditor}
   />
 {/if}

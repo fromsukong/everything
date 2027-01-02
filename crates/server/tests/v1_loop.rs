@@ -12,7 +12,7 @@ use tokio::net::{TcpListener, TcpStream};
 fn v3_migration_and_seed_are_idempotent() -> Result<(), Box<dyn std::error::Error>> {
     let mut conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 13);
+    assert_eq!(version, 14);
 
     let first = seed::seed_defaults(&mut conn)?;
     assert_eq!(first, 5);
@@ -54,7 +54,7 @@ fn v3_migration_and_seed_are_idempotent() -> Result<(), Box<dyn std::error::Erro
     )?;
     db::migrations::apply(&v2)?;
     let upgraded: i64 = v2.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(upgraded, 13);
+    assert_eq!(upgraded, 14);
     v2.execute(
         "INSERT INTO tasks (id, title, status, priority, rev, created_at, updated_at,
             external_source, external_id, external_url)

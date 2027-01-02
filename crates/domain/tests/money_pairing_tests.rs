@@ -45,6 +45,8 @@ fn many_transfers_of_one_amount_pair_quickly() -> Result<(), Box<dyn std::error:
             budgets: &budgets,
             rules: &rules,
             overrides: &overrides,
+            contacts: &[],
+            owes: &[],
         },
         inputs,
     );

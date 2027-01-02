@@ -1,31 +1,53 @@
 <script lang="ts">
   import type { ParaItem } from '@everything/api-contract';
   import { untrack } from 'svelte';
+  import { formatIsoDateKey } from '$lib/bkk';
   import {
     type MoneyTreatment,
     type MoneyTx,
     formatBaht,
-    formatTxDay,
     treatmentLabel,
   } from '$lib/money';
-  import { type MoneyTxChoice, isGenericPayee } from '$lib/money-actions';
+  import { type MoneyTxChoice, isGenericPayee, parseBahtToSatang, satangToBahtInput } from '$lib/money-actions';
+  import { type Contact, type PutOweBody, formatTxDayTime } from '$lib/money-owe';
   import MoneyDialog from './MoneyDialog.svelte';
+  import MoneyTxOwes, { type OweDraft } from './MoneyTxOwes.svelte';
+
+  export interface TxOweChanges {
+    upserts: Array<{ id: string; body: PutOweBody }>;
+    deletes: string[];
+  }
 
   interface Props {
     tx: MoneyTx;
     projects: ParaItem[];
+    contacts: Contact[];
     saving: boolean;
     error: string | null;
-    onSave: (choice: MoneyTxChoice) => void;
+    onSave: (choice: MoneyTxChoice, oweChanges: TxOweChanges) => void;
+    onQuickAddContact: (name: string) => Promise<Contact | null>;
     onClose: () => void;
   }
 
-  let { tx, projects, saving, error, onSave, onClose }: Props = $props();
+  let { tx, projects, contacts, saving, error, onSave, onQuickAddContact, onClose }: Props =
+    $props();
 
   // The parent keys this component by transaction id, so initial values are enough.
   let space = $state(untrack(() => tx.space));
   let treatment = $state<MoneyTreatment>(untrack(() => tx.treatment));
   let alwaysForPayee = $state(false);
+  let localError = $state<string | null>(null);
+  let oweDrafts = $state<OweDraft[]>(
+    untrack(() =>
+      tx.owes.map((o) => ({
+        id: o.id,
+        contactId: o.contactId,
+        kind: o.kind,
+        amountText: satangToBahtInput(o.amountSatang),
+        isNew: false,
+      })),
+    ),
+  );
 
   const treatments = $derived<MoneyTreatment[]>(
     tx.treatment === 'income'
@@ -33,16 +55,64 @@
       : ['spend', 'debt', 'not_spending'],
   );
 
+  function buildOweChanges(): TxOweChanges | null {
+    const absAmount = Math.abs(tx.amountSatang);
+    const occurredOn = formatIsoDateKey(tx.occurredAt);
+    const keptIds = new Set(oweDrafts.map((d) => d.id));
+    const deletes = tx.owes.filter((o) => !keptIds.has(o.id)).map((o) => o.id);
+    const upserts: Array<{ id: string; body: PutOweBody }> = [];
+    let total = 0;
+
+    for (const draft of oweDrafts) {
+      if (!draft.contactId) {
+        localError = 'Pick a contact for each split row, or remove it.';
+        return null;
+      }
+      const satang = parseBahtToSatang(draft.amountText);
+      if (satang === null || satang <= 0) {
+        localError = 'Enter an amount greater than ฿0 for each split row.';
+        return null;
+      }
+      total += satang;
+      const orig = tx.owes.find((o) => o.id === draft.id);
+      if (
+        !orig ||
+        orig.contactId !== draft.contactId ||
+        orig.kind !== draft.kind ||
+        orig.amountSatang !== satang
+      ) {
+        upserts.push({
+          id: draft.id,
+          body: {
+            contactId: draft.contactId,
+            kind: draft.kind,
+            amountSatang: satang,
+            txId: tx.id,
+            occurredOn,
+          },
+        });
+      }
+    }
+    if (total > absAmount) {
+      localError = `Split or repayment cannot exceed ${formatBaht(absAmount)}.`;
+      return null;
+    }
+    return { upserts, deletes };
+  }
+
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    onSave({ space, treatment, alwaysForPayee });
+    localError = null;
+    const oweChanges = buildOweChanges();
+    if (!oweChanges) return;
+    onSave({ space, treatment, alwaysForPayee }, oweChanges);
   }
 </script>
 
 <MoneyDialog title={tx.name} busy={saving} {onClose}>
   <div class="facts">
     <span class="amount tabular">{formatBaht(tx.amountSatang, true)}</span>
-    <span>{formatTxDay(tx.occurredAt)}</span>
+    <span>{formatTxDayTime(tx.occurredAt)}</span>
     {#if tx.provisional}
       <span class="estimated">Estimated from alert</span>
     {/if}
@@ -90,8 +160,20 @@
       </label>
     {/if}
 
-    {#if error}
-      <p class="dialog-error" role="alert">{error}</p>
+    <MoneyTxOwes
+      {tx}
+      {contacts}
+      drafts={oweDrafts}
+      disabled={saving}
+      onChange={(next) => {
+        oweDrafts = next;
+        localError = null;
+      }}
+      {onQuickAddContact}
+    />
+
+    {#if localError || error}
+      <p class="dialog-error" role="alert">{localError ?? error}</p>
     {/if}
 
     <div class="dialog-actions">

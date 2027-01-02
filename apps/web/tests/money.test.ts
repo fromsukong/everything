@@ -138,11 +138,13 @@ describe('planTransactionWrites', () => {
     id: 'tx-1',
     occurredAt: '2027-01-02T10:00:00+07:00',
     amountSatang: -8_000,
+    myAmountSatang: -8_000,
     name: 'EXAMPLE CAFE',
     note: null,
     treatment: 'spend',
     space: 'personal',
     provisional: false,
+    owes: [],
   };
   const income: MoneyTx = { ...out, amountSatang: 50_000, treatment: 'income' };
 
