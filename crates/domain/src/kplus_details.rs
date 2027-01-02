@@ -37,6 +37,13 @@ pub fn account_tail(account: &str) -> String {
     digits[start..].iter().collect()
 }
 
+/// The four digits a K PLUS alert shows for an account (`xxx-x-x1234-x`):
+/// the last four before the final check digit.
+pub fn alert_account_tail(account: &str) -> String {
+    let digits: String = account.chars().filter(char::is_ascii_digit).collect();
+    account_tail(&digits[..digits.len().saturating_sub(1)])
+}
+
 pub(crate) fn parse_satang(raw: &str) -> Option<i64> {
     let s = raw.trim();
     if s.is_empty() {

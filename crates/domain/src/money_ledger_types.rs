@@ -169,6 +169,8 @@ pub struct LedgerContext<'a> {
     pub month: &'a str,
     pub space: &'a str,
     pub statement_through: Option<&'a str>,
+    /// Last statement day per account, keyed by the tail an alert shows.
+    pub statement_cutoffs: &'a HashMap<String, String>,
     pub active_projects: &'a HashSet<String>,
     pub budgets: &'a HashMap<String, i64>,
     pub rules: &'a HashMap<String, PayeeRule>,

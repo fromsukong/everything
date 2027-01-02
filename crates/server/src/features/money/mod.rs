@@ -4,6 +4,7 @@ mod month_dto;
 pub mod month_repo;
 pub mod month_routes;
 pub mod month_service;
+pub mod month_tx_repo;
 pub mod parse_repo;
 pub mod repo;
 pub mod routes;

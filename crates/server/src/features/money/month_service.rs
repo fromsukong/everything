@@ -86,6 +86,7 @@ pub async fn get_month(
                 month: &month,
                 space: &space,
                 statement_through: snap.statement_through.as_deref(),
+                statement_cutoffs: &snap.statement_cutoffs,
                 active_projects: &snap.active_projects,
                 budgets: &snap.budgets,
                 rules: &snap.rules,
@@ -117,14 +118,7 @@ pub async fn set_budget(
             rules_repo::set_budget(conn, &space, amount_satang, &now_iso)
         })
         .await?;
-    Ok((
-        space_out,
-        if amount_satang == 0 {
-            None
-        } else {
-            Some(amount_satang)
-        },
-    ))
+    Ok((space_out, (amount_satang != 0).then_some(amount_satang)))
 }
 
 pub async fn set_payee_rule(

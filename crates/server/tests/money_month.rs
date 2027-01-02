@@ -147,14 +147,14 @@ async fn money_month_budgets_rules_overrides_and_scopes() -> Result<(), Box<dyn 
                     "package": KPLUS_PACKAGE,
                     "postedAt": "2027-01-10T03:00:00Z",
                     "title": "Withdrawal",
-                    "text": "Account No. xxx-x-x7890-x Amount 999.00 Baht Date 10 Jan 27 10:00 AM"
+                    "text": "Account No. xxx-x-x6789-x Amount 999.00 Baht Date 10 Jan 27 10:00 AM"
                 },
                 {
                     "externalId": "k-new",
                     "package": KPLUS_PACKAGE,
                     "postedAt": "2027-01-20T04:00:00Z",
                     "title": "Withdrawal",
-                    "text": "Account No. xxx-x-x7890-x Amount 120.00 Baht Date 20 Jan 27 11:00 AM"
+                    "text": "Account No. xxx-x-x6789-x Amount 120.00 Baht Date 20 Jan 27 11:00 AM"
                 },
                 {
                     "externalId": "m-1",

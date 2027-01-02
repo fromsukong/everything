@@ -1,7 +1,7 @@
 use everything_domain::{
     KPLUS_PACKAGE, LedgerContext, LedgerInputTx, MAKE_ACCOUNT_TAIL, MAKE_PACKAGE, PayeeRule,
-    TxOverride, TxTreatment, compute_money_month, last_six_months, normalize_payee,
-    parse_money_notification,
+    TxOverride, TxTreatment, alert_account_tail, compute_money_month, last_six_months,
+    normalize_payee, parse_money_notification,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -248,7 +248,7 @@ fn cutoff_pairing_treatments_precedence_and_all_space() {
         },
         LedgerInputTx {
             id: "notif:old-kplus".into(),
-            occurred_at: "2027-01-01T12:00:00+07:00".into(),
+            occurred_at: "2026-12-31T12:00:00+07:00".into(),
             amount_satang: -99_000,
             account_tail: "1234".into(),
             name: "Withdrawal".into(),
@@ -314,10 +314,12 @@ fn cutoff_pairing_treatments_precedence_and_all_space() {
         },
     ];
 
+    let cutoffs = HashMap::from([("1234".to_string(), "2027-01-01".to_string())]);
     let ctx_personal = LedgerContext {
         month: "2027-01",
         space: "personal",
         statement_through: Some("2027-01-01"),
+        statement_cutoffs: &cutoffs,
         active_projects: &active_projects,
         budgets: &budgets,
         rules: &rules,
@@ -362,4 +364,73 @@ fn cutoff_pairing_treatments_precedence_and_all_space() {
             "2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01"
         ]
     );
+}
+
+#[test]
+fn a_statement_covers_only_its_own_account_and_matching_rows_on_its_last_day() {
+    let row = |id: &str, at: &str, amount: i64, tail: &str, provisional: bool| LedgerInputTx {
+        id: id.into(),
+        occurred_at: at.into(),
+        amount_satang: amount,
+        account_tail: tail.into(),
+        name: "EXAMPLE SHOP".into(),
+        note: None,
+        kind: "other_out".into(),
+        provisional,
+        source_package: provisional.then(|| KPLUS_PACKAGE.to_string()),
+    };
+    let inputs = vec![
+        row("stmt", "2027-01-15T09:00:00+07:00", -1_000, "6789", false),
+        row(
+            "in-statement",
+            "2027-01-15T09:01:00+07:00",
+            -1_000,
+            "6789",
+            true,
+        ),
+        row(
+            "later-that-day",
+            "2027-01-15T18:00:00+07:00",
+            -2_000,
+            "6789",
+            true,
+        ),
+        row(
+            "other-account",
+            "2027-01-10T09:00:00+07:00",
+            -4_000,
+            "1111",
+            true,
+        ),
+        row("covered", "2027-01-14T09:00:00+07:00", -8_000, "6789", true),
+    ];
+    let cutoffs = HashMap::from([("6789".to_string(), "2027-01-15".to_string())]);
+    let (projects, budgets, rules, overrides) = (
+        HashSet::new(),
+        HashMap::new(),
+        HashMap::new(),
+        HashMap::new(),
+    );
+    let view = compute_money_month(
+        &LedgerContext {
+            month: "2027-01",
+            space: "personal",
+            statement_through: Some("2027-01-15"),
+            statement_cutoffs: &cutoffs,
+            active_projects: &projects,
+            budgets: &budgets,
+            rules: &rules,
+            overrides: &overrides,
+        },
+        inputs,
+    );
+    let ids: Vec<&str> = view.transactions.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, ["later-that-day", "stmt", "other-account"]);
+    assert_eq!(view.spent_satang, 7_000);
+}
+
+#[test]
+fn alert_tail_skips_the_check_digit() {
+    assert_eq!(alert_account_tail("123-4-56789-0"), "6789");
+    assert_eq!(alert_account_tail(""), "");
 }

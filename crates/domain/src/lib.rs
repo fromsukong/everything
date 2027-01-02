@@ -27,7 +27,8 @@ pub use kplus::{
     parse_kplus_statement,
 };
 pub use kplus_details::{
-    TransactionKind, account_tail, classify_kind, extract_counterparty, is_own_account,
+    TransactionKind, account_tail, alert_account_tail, classify_kind, extract_counterparty,
+    is_own_account,
 };
 pub use models::{
     CalendarEvent, CalendarLayer, CalendarSource, CalendarView, ExternalTaskUpsert, ParaItem,

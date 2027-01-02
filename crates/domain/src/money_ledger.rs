@@ -4,10 +4,11 @@ use crate::money_ledger_types::{
 };
 use crate::money_notif::{KPLUS_PACKAGE, MAKE_PACKAGE, normalize_payee};
 use chrono::{DateTime, Datelike, NaiveDate};
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const PAIR_WINDOW_SECS: i64 = 180;
+const SAME_TX_WINDOW_SECS: u64 = 300;
 const HISTORY_MONTH_COUNT: usize = 6;
 
 struct ResolvedTx {
@@ -35,10 +36,7 @@ pub fn last_six_months(month: &str) -> Vec<String> {
 }
 
 pub fn compute_money_month(ctx: &LedgerContext<'_>, inputs: Vec<LedgerInputTx>) -> MoneyMonthView {
-    let kept: Vec<LedgerInputTx> = inputs
-        .into_iter()
-        .filter(|tx| passes_statement_cutoff(tx, ctx.statement_through))
-        .collect();
+    let kept = drop_alerts_in_statements(inputs, ctx.statement_cutoffs);
 
     let paired_own = detect_own_transfer_pairs(&kept);
     let resolved: Vec<ResolvedTx> = kept
@@ -159,32 +157,58 @@ pub fn compute_money_month(ctx: &LedgerContext<'_>, inputs: Vec<LedgerInputTx>) 
     }
 }
 
-fn passes_statement_cutoff(tx: &LedgerInputTx, statement_through: Option<&str>) -> bool {
-    if !tx.provisional {
-        return true;
-    }
-    if tx.source_package.as_deref() == Some(MAKE_PACKAGE) {
-        return true;
-    }
-    if tx.source_package.as_deref() == Some(KPLUS_PACKAGE) {
-        let Some(cutoff) = statement_through else {
-            return true;
-        };
-        let tx_day = tx.occurred_at.get(..10).unwrap_or("");
-        return tx_day > cutoff;
-    }
-    false
+/// A K PLUS alert is dropped once a statement of the same account covers it.
+fn drop_alerts_in_statements(
+    inputs: Vec<LedgerInputTx>,
+    cutoffs: &HashMap<String, String>,
+) -> Vec<LedgerInputTx> {
+    let posted: Vec<(String, i64, i64)> = inputs
+        .iter()
+        .filter(|t| !t.provisional)
+        .filter_map(|t| {
+            let at = timestamp(&t.occurred_at)?;
+            Some((t.account_tail.clone(), t.amount_satang, at))
+        })
+        .collect();
+    let in_statement = |tx: &LedgerInputTx| {
+        timestamp(&tx.occurred_at).is_some_and(|at| {
+            posted.iter().any(|(tail, amount, posted_at)| {
+                *tail == tx.account_tail
+                    && *amount == tx.amount_satang
+                    && at.abs_diff(*posted_at) <= SAME_TX_WINDOW_SECS
+            })
+        })
+    };
+    inputs
+        .into_iter()
+        .filter(|tx| {
+            if !tx.provisional || tx.source_package.as_deref() == Some(MAKE_PACKAGE) {
+                return true;
+            }
+            if tx.source_package.as_deref() != Some(KPLUS_PACKAGE) {
+                return false;
+            }
+            let Some(cutoff) = cutoffs.get(&tx.account_tail) else {
+                return true;
+            };
+            match tx.occurred_at.get(..10).unwrap_or("").cmp(cutoff.as_str()) {
+                Ordering::Greater => true,
+                Ordering::Less => false,
+                // A statement can be downloaded partway through its last day.
+                Ordering::Equal => !in_statement(tx),
+            }
+        })
+        .collect()
+}
+
+fn timestamp(iso: &str) -> Option<i64> {
+    DateTime::parse_from_rfc3339(iso)
+        .ok()
+        .map(|dt| dt.timestamp())
 }
 
 fn detect_own_transfer_pairs(txs: &[LedgerInputTx]) -> HashSet<usize> {
-    let timestamps: Vec<Option<i64>> = txs
-        .iter()
-        .map(|t| {
-            DateTime::parse_from_rfc3339(&t.occurred_at)
-                .ok()
-                .map(|dt| dt.timestamp())
-        })
-        .collect();
+    let timestamps: Vec<Option<i64>> = txs.iter().map(|t| timestamp(&t.occurred_at)).collect();
     let mut candidates: Vec<(i64, usize, usize)> = Vec::new();
     for (i, a) in txs.iter().enumerate() {
         if a.amount_satang >= 0 || a.kind == "reversal" {
