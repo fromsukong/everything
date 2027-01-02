@@ -2,7 +2,8 @@
 
 `ev activity collect` uploads two things from an Ubuntu GNOME laptop to your own server:
 
-- **State:** `active`, `idle` (no input for 5 minutes) or `locked`, only when it changes.
+- **State:** `active`, `idle` (no input for 5 minutes) or `locked`, when it changes, and
+  `active` again every 15 minutes while you keep using the laptop.
 - **Web history:** Chrome, Chromium, Brave and Firefox (native, snap and flatpak). The first
   run takes the last 7 days. Only `http`/`https` addresses are kept, without query string,
   fragment or userinfo. Secrets that sit in the *path* of an address (reset or share links)
@@ -48,5 +49,5 @@ address-family and namespace filters do apply. Do not lift the AppArmor restrict
 
 - The timer samples state every 5 minutes, so shorter locks can be missed.
   `ev activity collect --watch` samples every 30 seconds.
-- Suspend and shutdown produce no event, so the last state appears to continue until the
-  next change.
+- Suspend and shutdown produce no event. The timeline stops counting an `active` session
+  30 minutes after its last report or page visit.
