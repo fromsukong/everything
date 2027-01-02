@@ -212,6 +212,8 @@ data class MainUiState(
     val careerError: String? = null,
     val careerRoleSheet: CareerRoleSheetState? = null,
     val careerPaySheet: CareerPaySheetState? = null,
+    val paraEditSheet: ParaEditSheetState? = null,
+    val paraThumbnails: Map<String, ByteArray> = emptyMap(),
     val selectedTask: TaskDto? = null,
     val isTestingConnection: Boolean = false,
     val connectionTestStatus: String? = null,

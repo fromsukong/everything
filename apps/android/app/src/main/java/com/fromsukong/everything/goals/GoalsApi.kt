@@ -10,7 +10,6 @@ import com.fromsukong.everything.data.normalizeBaseUrl
 import com.fromsukong.everything.data.runCatchingNonCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -43,7 +42,7 @@ class GoalsApi(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingNonCancellation {
             val url = buildUrl(config.baseUrl, listOf("v1", "goals", id))
-            val encoded = EverythingJson.encodeToString(body)
+            val encoded = encodePutGoalJson(body)
             val request = Request.Builder()
                 .url(url)
                 .put(encoded.toRequestBody(JSON_MEDIA_TYPE))
@@ -69,9 +68,6 @@ class GoalsApi(
             execute(request) { Unit }
         }
     }
-
-    suspend fun completeGoal(config: ServerConfig, id: String): Result<Unit> =
-        postGoalAction(config, id, "complete")
 
     suspend fun dropGoal(config: ServerConfig, id: String): Result<Unit> =
         postGoalAction(config, id, "drop")

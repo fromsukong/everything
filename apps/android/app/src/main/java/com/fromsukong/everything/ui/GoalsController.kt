@@ -144,10 +144,6 @@ internal class GoalsController(
         }
     }
 
-    fun complete(goal: GoalDto) = runStatusAction(goal.id, "Goal completed") { cfg, id ->
-        api.completeGoal(cfg, id)
-    }
-
     fun drop(goal: GoalDto) = runStatusAction(goal.id, "Goal dropped") { cfg, id ->
         api.dropGoal(cfg, id)
     }

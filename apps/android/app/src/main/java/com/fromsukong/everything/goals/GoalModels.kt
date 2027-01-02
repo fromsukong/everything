@@ -4,8 +4,11 @@ import com.fromsukong.everything.data.HttpStatusException
 import com.fromsukong.everything.data.formatWeightKg
 import com.fromsukong.everything.money.formatBaht
 import com.fromsukong.everything.money.formatStatementDate
+import com.fromsukong.everything.periods.DatePatch
 import java.io.IOException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -32,6 +35,7 @@ object GoalMeasureKind {
     const val SAVE = "save"
     const val SPEND = "spend"
     const val HABIT = "habit"
+    const val CAREER = "career"
 }
 
 @Serializable
@@ -39,6 +43,14 @@ data class GoalStepDto(
     val id: String,
     val title: String,
     val done: Boolean = false,
+    val dueDate: String? = null,
+)
+
+data class GoalStepWrite(
+    val id: String,
+    val title: String,
+    val done: Boolean = false,
+    val dueDatePatch: DatePatch = DatePatch.Keep,
 )
 
 @Serializable
@@ -74,7 +86,6 @@ data class GoalsListResponse(
     val goals: List<GoalDto> = emptyList(),
 )
 
-@Serializable
 data class PutGoalRequest(
     val title: String,
     val note: String? = null,
@@ -83,7 +94,56 @@ data class PutGoalRequest(
     val targetDate: String? = null,
     val measure: JsonObject,
     val steps: List<GoalStepDto> = emptyList(),
+    val stepWrites: List<GoalStepWrite>? = null,
 )
+
+/**
+ * Encodes a goal PUT body with explicit tri-state step due dates:
+ * - [DatePatch.Keep] omits `dueDate` so the server preserves its stored date.
+ * - [DatePatch.Clear] emits `"dueDate": null` to clear the stored date.
+ * - [DatePatch.Set] emits `"dueDate": "YYYY-MM-DD"`.
+ */
+fun encodePutGoalJson(body: PutGoalRequest): String {
+    val stepsArray = if (body.stepWrites != null) {
+        JsonArray(
+            body.stepWrites.map { step ->
+                buildJsonObject {
+                    put("id", JsonPrimitive(step.id))
+                    put("title", JsonPrimitive(step.title))
+                    put("done", JsonPrimitive(step.done))
+                    when (val patch = step.dueDatePatch) {
+                        DatePatch.Keep -> Unit
+                        DatePatch.Clear -> put("dueDate", JsonNull)
+                        is DatePatch.Set -> put("dueDate", JsonPrimitive(patch.date))
+                    }
+                }
+            },
+        )
+    } else {
+        JsonArray(
+            body.steps.map { step ->
+                buildJsonObject {
+                    put("id", JsonPrimitive(step.id))
+                    put("title", JsonPrimitive(step.title))
+                    put("done", JsonPrimitive(step.done))
+                    val date = step.dueDate?.trim()?.takeIf { it.isNotEmpty() }
+                    if (date != null) {
+                        put("dueDate", JsonPrimitive(date))
+                    }
+                }
+            },
+        )
+    }
+    return buildJsonObject {
+        put("title", JsonPrimitive(body.title))
+        put("note", body.note?.let(::JsonPrimitive) ?: JsonNull)
+        put("areaId", body.areaId?.let(::JsonPrimitive) ?: JsonNull)
+        put("startDate", body.startDate?.let(::JsonPrimitive) ?: JsonNull)
+        put("targetDate", body.targetDate?.let(::JsonPrimitive) ?: JsonNull)
+        put("measure", body.measure)
+        put("steps", stepsArray)
+    }.toString()
+}
 
 sealed interface GoalMeasure {
     data object None : GoalMeasure
@@ -91,6 +151,8 @@ sealed interface GoalMeasure {
     data class Save(val targetSatang: Long) : GoalMeasure
     data class Spend(val limitSatang: Long, val space: String = "all") : GoalMeasure
     data class Habit(val habitId: String) : GoalMeasure
+    data class Career(val roleId: String? = null) : GoalMeasure
+    data class Unknown(val rawKind: String) : GoalMeasure
 
     val kind: String
         get() = when (this) {
@@ -99,6 +161,8 @@ sealed interface GoalMeasure {
             is Save -> GoalMeasureKind.SAVE
             is Spend -> GoalMeasureKind.SPEND
             is Habit -> GoalMeasureKind.HABIT
+            is Career -> GoalMeasureKind.CAREER
+            is Unknown -> rawKind
         }
 
     fun toJsonObject(): JsonObject = when (this) {
@@ -122,12 +186,23 @@ sealed interface GoalMeasure {
             put("kind", JsonPrimitive(GoalMeasureKind.HABIT))
             put("habitId", JsonPrimitive(habitId))
         }
+        is Career -> buildJsonObject {
+            put("kind", JsonPrimitive(GoalMeasureKind.CAREER))
+            val cleanRoleId = roleId?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanRoleId != null) {
+                put("roleId", JsonPrimitive(cleanRoleId))
+            }
+        }
+        is Unknown -> buildJsonObject {
+            put("kind", JsonPrimitive(rawKind))
+        }
     }
 }
 
 fun GoalDto.parsedMeasure(): GoalMeasure {
     val kind = (measure["kind"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
     return when (kind) {
+        "", GoalMeasureKind.NONE -> GoalMeasure.None
         GoalMeasureKind.WEIGHT -> {
             val target = (measure["targetKg"] as? JsonPrimitive)?.doubleOrNull ?: 0.0
             GoalMeasure.Weight(target)
@@ -145,7 +220,11 @@ fun GoalDto.parsedMeasure(): GoalMeasure {
             val habitId = (measure["habitId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             GoalMeasure.Habit(habitId)
         }
-        else -> GoalMeasure.None
+        GoalMeasureKind.CAREER -> {
+            val roleId = (measure["roleId"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            GoalMeasure.Career(roleId)
+        }
+        else -> GoalMeasure.Unknown(kind)
     }
 }
 
@@ -154,7 +233,9 @@ fun goalMeasureLabel(kind: String): String = when (kind) {
     GoalMeasureKind.SAVE -> "Save an amount"
     GoalMeasureKind.SPEND -> "Keep spending under"
     GoalMeasureKind.HABIT -> "Keep a habit"
-    else -> "Learn something step by step"
+    GoalMeasureKind.CAREER -> "Leave this job"
+    GoalMeasureKind.NONE -> "Achieve something"
+    else -> "Other goal"
 }
 
 private fun formatKgClean(kg: Double): String {
@@ -208,6 +289,8 @@ fun formatGoalPrimaryLine(goal: GoalDto): String {
                 "Linked habit"
             }
         }
+        is GoalMeasure.Career -> "Done when you leave this job"
+        is GoalMeasure.Unknown -> "Tracked on a newer version"
         GoalMeasure.None -> {
             if (goal.steps.isNotEmpty()) {
                 val doneCount = goal.steps.count { it.done }
@@ -253,6 +336,7 @@ fun goalsErrorMessage(err: Throwable): String = when (err) {
 
 fun GoalDto.toPutRequest(
     stepsOverride: List<GoalStepDto> = steps,
+    preserveStepDueDates: Boolean = true,
 ): PutGoalRequest = PutGoalRequest(
     title = title,
     note = note,
@@ -261,4 +345,16 @@ fun GoalDto.toPutRequest(
     targetDate = targetDate?.takeIf { it.isNotBlank() },
     measure = measure,
     steps = stepsOverride,
+    stepWrites = if (preserveStepDueDates) {
+        stepsOverride.map { step ->
+            GoalStepWrite(
+                id = step.id,
+                title = step.title,
+                done = step.done,
+                dueDatePatch = DatePatch.Keep,
+            )
+        }
+    } else {
+        null
+    },
 )

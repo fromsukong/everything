@@ -37,6 +37,7 @@ import com.fromsukong.everything.career.CareerPayDto
 import com.fromsukong.everything.career.CareerRoleDto
 import com.fromsukong.everything.career.PutCareerPayRequest
 import com.fromsukong.everything.career.PutCareerRoleRequest
+import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.PatchTaskOutboxPayload
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.SummaryCardKey
@@ -59,6 +60,8 @@ import com.fromsukong.everything.money.PutOweRequest
 import com.fromsukong.everything.places.PlaceDto
 import com.fromsukong.everything.places.PutPlaceRequest
 import com.fromsukong.everything.profile.PutProfileRequest
+import com.fromsukong.everything.para.ColorPatch
+import com.fromsukong.everything.periods.DatePatch
 import com.fromsukong.everything.tracking.PhoneSource
 import com.fromsukong.everything.ui.components.BottomNavBar
 import com.fromsukong.everything.ui.screens.AccountScreen
@@ -147,7 +150,6 @@ data class EverythingAppActions(
     val onSaveGoal: (PutGoalRequest) -> Unit = {},
     val onDeleteGoal: () -> Unit = {},
     val onToggleGoalStep: (GoalDto, String) -> Unit = { _, _ -> },
-    val onCompleteGoal: (GoalDto) -> Unit = {},
     val onDropGoal: (GoalDto) -> Unit = {},
     val onReopenGoal: (GoalDto) -> Unit = {},
     val onSaveBirthDate: (String) -> Unit = {},
@@ -177,6 +179,11 @@ data class EverythingAppActions(
     val onDismissCareerPaySheet: () -> Unit = {},
     val onSaveCareerPay: (PutCareerPayRequest) -> Unit = {},
     val onDeleteCareerPay: () -> Unit = {},
+    val onEditParaItem: (ParaItemDto) -> Unit = {},
+    val onDismissParaEditSheet: () -> Unit = {},
+    val onPickParaImage: (String) -> Unit = {},
+    val onRemoveParaImage: (String) -> Unit = {},
+    val onSaveParaItem: (DatePatch, DatePatch, ColorPatch) -> Unit = { _, _, _ -> },
     val onRefreshContacts: () -> Unit = {},
     val onTestConnection: (String) -> Unit = {},
     val onSaveServer: (String, String, String) -> String? = { _, _, _ -> null },
@@ -290,6 +297,7 @@ fun EverythingApp(
         state.places.sheet != null ||
         state.careerPaySheet != null ||
         state.careerRoleSheet != null ||
+        state.paraEditSheet != null ||
         state.blockSheet != null ||
         state.eventSheet != null ||
         state.selectedTask != null
@@ -313,6 +321,7 @@ fun EverythingApp(
             state.places.sheet != null -> actions.onDismissPlaceSheet()
             state.careerPaySheet != null -> actions.onDismissCareerPaySheet()
             state.careerRoleSheet != null -> actions.onDismissCareerRoleSheet()
+            state.paraEditSheet != null -> actions.onDismissParaEditSheet()
             state.blockSheet != null -> actions.onDismissBlockSheet()
             state.eventSheet != null -> actions.onDismissEventSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
@@ -480,7 +489,6 @@ private fun NavRouteContent(
             onNewGoal = actions.onNewGoal,
             onEditGoal = actions.onEditGoal,
             onToggleStep = actions.onToggleGoalStep,
-            onCompleteGoal = actions.onCompleteGoal,
             onDropGoal = actions.onDropGoal,
             onReopenGoal = actions.onReopenGoal,
             onRefresh = actions.onRefreshGoals,
@@ -518,7 +526,7 @@ private fun NavRouteContent(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
             onBack = actions.onBack,
-            onAddTask = { actions.onOpenCapture(CaptureKind.TASK) },
+            onEditParaItem = actions.onEditParaItem,
         )
         NavRoute.Contacts -> ContactsScreen(
             state = state,

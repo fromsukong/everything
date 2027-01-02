@@ -25,6 +25,7 @@ import com.fromsukong.everything.ui.components.MoneyTransactionSheetContent
 import com.fromsukong.everything.ui.components.NfcLinkSheetContent
 import com.fromsukong.everything.ui.components.PlaceSheetContent
 import com.fromsukong.everything.ui.components.ProfileEditSheetContent
+import com.fromsukong.everything.ui.components.ParaEditSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
 import com.fromsukong.everything.ui.components.SheetOverlayFrame
 import com.fromsukong.everything.ui.components.SpacesSheetContent
@@ -281,6 +282,8 @@ internal fun EverythingOverlays(
             GoalSheetContent(
                 sheet = sheet,
                 habits = state.habits,
+                careerRoles = state.career?.roles.orEmpty(),
+                periods = state.profile?.periods,
                 today = state.todayBkk,
                 onSave = actions.onSaveGoal,
                 onDelete = actions.onDeleteGoal,
@@ -351,6 +354,23 @@ internal fun EverythingOverlays(
                 onCreateContact = actions.onCreateContact,
                 onSave = actions.onSavePlace,
                 onDelete = actions.onDeletePlace,
+            )
+        }
+    }
+
+    state.paraEditSheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissParaEditSheet,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            ParaEditSheetContent(
+                sheet = sheet,
+                thumbnailBytes = state.paraThumbnails[sheet.item.id],
+                periods = state.profile?.periods,
+                today = state.todayBkk,
+                onPickImage = actions.onPickParaImage,
+                onRemoveImage = actions.onRemoveParaImage,
+                onSave = actions.onSaveParaItem,
             )
         }
     }

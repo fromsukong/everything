@@ -134,6 +134,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     internal val places by lazy { PlacesController(_uiState, viewModelScope, dao) }
     internal val career by lazy { CareerController(_uiState, viewModelScope, dao) }
+    internal val projects by lazy { ProjectsController(_uiState, viewModelScope, dao, api) }
     private val captureSelection = CaptureSelection(appContext)
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
@@ -371,7 +372,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             NavRoute.Time -> eventPeople.refresh()
             NavRoute.Tasks -> refreshDoneTasks()
             NavRoute.Habits -> habits.refresh()
-            NavRoute.Goals -> goals.refresh()
+            NavRoute.Goals -> {
+                goals.refresh()
+                profile.refresh()
+                if (_uiState.value.career == null) career.refresh()
+            }
+            NavRoute.Projects -> {
+                projects.refreshPara()
+                profile.refresh()
+            }
             NavRoute.Body -> refreshActivityForDisplay()
             NavRoute.Account -> refreshAccountInfo()
             is NavRoute.Settings -> if (top.page == SettingsPage.HEALTH_CONNECT) refreshActivityForDisplay()
@@ -621,7 +630,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             NavRoute.Habits -> habits.refresh()
             NavRoute.Goals -> {
                 goals.refresh()
+                profile.refresh()
                 if (_uiState.value.habits.isEmpty()) habits.refresh()
+                if (_uiState.value.career == null) career.refresh()
+            }
+            NavRoute.Projects -> {
+                projects.refreshPara()
+                profile.refresh()
             }
             NavRoute.Body -> refreshActivityForDisplay()
             NavRoute.Account -> refreshAccountInfo()

@@ -26,11 +26,14 @@ import com.fromsukong.everything.money.PutOweRequest
 import com.fromsukong.everything.money.SetMoneyBudgetRequest
 import com.fromsukong.everything.money.SetMoneyRuleRequest
 import com.fromsukong.everything.money.SetMoneyTxOverrideRequest
+import com.fromsukong.everything.para.ColorPatch
+import com.fromsukong.everything.periods.DatePatch
 import com.fromsukong.everything.tracking.ActivityBatchResponse
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -99,6 +102,80 @@ class EverythingApi(
         ) { body ->
             EverythingJson.decodeFromString<ParaListResponse>(body)
         }
+
+    /**
+     * Updates a PARA project or area via `POST /v1/para`, sending back every stored required/known
+     * field so nothing is wiped and using tri-state semantics for period dates and color.
+     */
+    suspend fun upsertPara(
+        config: ServerConfig,
+        item: ParaItemDto,
+        startDatePatch: DatePatch = DatePatch.Keep,
+        targetDatePatch: DatePatch = DatePatch.Keep,
+        colorPatch: ColorPatch = ColorPatch.Keep,
+    ): Result<ParaItemDto> {
+        val body = buildParaUpsertJson(item, startDatePatch, targetDatePatch, colorPatch)
+        return executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "para"),
+            bearerToken = config.bearerToken,
+            jsonBody = body,
+            idempotencyKey = null,
+            includeErrorBody = false,
+        ) { raw ->
+            EverythingJson.decodeFromString<ParaItemResponse>(raw).item
+        }
+    }
+
+    suspend fun putParaImage(
+        config: ServerConfig,
+        paraId: String,
+        jpegBytes: ByteArray,
+    ): Result<ParaImageMetaDto> = withContext(Dispatchers.IO) {
+        runCatchingNonCancellation {
+            val url = buildUrl(config.baseUrl, listOf("v1", "para", paraId, "image"), emptyMap())
+            val request = Request.Builder()
+                .url(url)
+                .put(jpegBytes.toRequestBody(JPEG_MEDIA_TYPE))
+                .header("Authorization", "Bearer ${config.bearerToken}")
+                .header("Content-Type", "image/jpeg")
+                .build()
+            executeRequest(request, includeErrorBody = false) { raw ->
+                EverythingJson.decodeFromString<ParaImageResponse>(raw).image
+            }
+        }
+    }
+
+    suspend fun getParaImage(
+        config: ServerConfig,
+        paraId: String,
+    ): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatchingNonCancellation {
+            val url = buildUrl(config.baseUrl, listOf("v1", "para", paraId, "image"), emptyMap())
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .header("Authorization", "Bearer ${config.bearerToken}")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw HttpStatusException(response.code, "request failed")
+                }
+                response.body?.bytes() ?: ByteArray(0)
+            }
+        }
+    }
+
+    suspend fun deleteParaImage(
+        config: ServerConfig,
+        paraId: String,
+    ): Result<Unit> = executeDelete(
+        baseUrl = config.baseUrl,
+        pathSegments = listOf("v1", "para", paraId, "image"),
+        bearerToken = config.bearerToken,
+        queryParams = emptyMap(),
+        includeErrorBody = false,
+    )
 
     suspend fun fetchHealthSummary(config: ServerConfig): Result<HealthSummaryDto> =
         executeGet(
@@ -956,3 +1033,57 @@ internal fun buildPatchTaskJson(payload: PatchTaskOutboxPayload, expectedRev: Lo
             put("paraItemId", payload.paraItemId?.let(::JsonPrimitive) ?: JsonNull)
         }
     }.toString()
+
+@Serializable
+private data class ParaItemResponse(
+    val item: ParaItemDto,
+)
+
+@Serializable
+data class ParaImageMetaDto(
+    val mime: String = "image/jpeg",
+    val updatedAt: String = "",
+)
+
+@Serializable
+private data class ParaImageResponse(
+    val image: ParaImageMetaDto,
+)
+
+internal fun buildParaUpsertJson(
+    item: ParaItemDto,
+    startDatePatch: DatePatch = DatePatch.Keep,
+    targetDatePatch: DatePatch = DatePatch.Keep,
+    colorPatch: ColorPatch = ColorPatch.Keep,
+): String = buildJsonObject {
+    put("id", JsonPrimitive(item.id))
+    put("slug", JsonPrimitive(item.slug))
+    put("title", JsonPrimitive(item.title))
+    put("type", JsonPrimitive(item.type))
+    put("status", JsonPrimitive(item.status))
+    item.parentId?.let { put("parentId", JsonPrimitive(it)) }
+    item.role?.let { put("role", JsonPrimitive(it)) }
+    item.driveFolderId?.let { put("driveFolderId", JsonPrimitive(it)) }
+    put(
+        "githubRepos",
+        kotlinx.serialization.json.JsonArray(item.githubRepos.map(::JsonPrimitive)),
+    )
+    item.obsidianPath?.let { put("obsidianPath", JsonPrimitive(it)) }
+    put("reviewCadenceDays", JsonPrimitive(item.reviewCadenceDays))
+    item.lastActivityAt?.let { put("lastActivityAt", JsonPrimitive(it)) }
+    when (startDatePatch) {
+        DatePatch.Keep -> Unit
+        DatePatch.Clear -> put("startDate", JsonNull)
+        is DatePatch.Set -> put("startDate", JsonPrimitive(startDatePatch.date))
+    }
+    when (targetDatePatch) {
+        DatePatch.Keep -> Unit
+        DatePatch.Clear -> put("targetDate", JsonNull)
+        is DatePatch.Set -> put("targetDate", JsonPrimitive(targetDatePatch.date))
+    }
+    when (colorPatch) {
+        ColorPatch.Keep -> Unit
+        ColorPatch.Clear -> put("color", JsonNull)
+        is ColorPatch.Set -> put("color", JsonPrimitive(colorPatch.hex))
+    }
+}.toString()

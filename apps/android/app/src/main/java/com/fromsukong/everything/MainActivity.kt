@@ -36,6 +36,7 @@ import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.StatementImportActivity
 import com.fromsukong.everything.places.safeMapOpenUri
 import com.fromsukong.everything.profile.processProfilePhotoUri
+import com.fromsukong.everything.para.processParaImageUri
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.tracking.TrackingPrefs
 import com.fromsukong.everything.tracking.TrackingStatusHelper
@@ -192,6 +193,27 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val scope = rememberCoroutineScope()
+                var pendingParaImageId by remember { mutableStateOf<String?>(null) }
+                val paraPhotoPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.PickVisualMedia(),
+                ) { uri ->
+                    val targetId = pendingParaImageId
+                    pendingParaImageId = null
+                    if (uri != null && targetId != null) {
+                        scope.launch {
+                            processParaImageUri(this@MainActivity, uri)
+                                .onSuccess { bytes -> viewModel.projects.uploadImage(targetId, bytes) }
+                                .onFailure {
+                                    viewModel.projects.reportImageError(
+                                        targetId,
+                                        "Could not read that image. Try another photo.",
+                                    )
+                                }
+                        }
+                    }
+                }
+
                 val actions = remember {
                     EverythingAppActions(
                         onNavigate = viewModel::navigate,
@@ -311,7 +333,6 @@ class MainActivity : ComponentActivity() {
                         onSaveGoal = { viewModel.goals.save(it) },
                         onDeleteGoal = { viewModel.goals.delete() },
                         onToggleGoalStep = { goal, stepId -> viewModel.goals.toggleStep(goal, stepId) },
-                        onCompleteGoal = { viewModel.goals.complete(it) },
                         onDropGoal = { viewModel.goals.drop(it) },
                         onReopenGoal = { viewModel.goals.reopen(it) },
                         onSaveBirthDate = { viewModel.profile.saveBirthDate(it) },
@@ -347,6 +368,18 @@ class MainActivity : ComponentActivity() {
                         onDismissCareerPaySheet = { viewModel.career.closePaySheet() },
                         onSaveCareerPay = { viewModel.career.savePay(it) },
                         onDeleteCareerPay = { viewModel.career.deletePay() },
+                        onEditParaItem = { viewModel.projects.openSheet(it) },
+                        onDismissParaEditSheet = { viewModel.projects.closeSheet() },
+                        onPickParaImage = { itemId ->
+                            pendingParaImageId = itemId
+                            paraPhotoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        onRemoveParaImage = { itemId -> viewModel.projects.removeImage(itemId) },
+                        onSaveParaItem = { startPatch, targetPatch, colorPatch ->
+                            viewModel.projects.save(startPatch, targetPatch, colorPatch)
+                        },
                         onRefreshContacts = { viewModel.owes.refreshContacts() },
                         onTestConnection = viewModel::testConnection,
                         onSaveServer = viewModel::saveSettings,

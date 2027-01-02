@@ -107,6 +107,65 @@ class GoalModelsTest {
     }
 
     @Test
+    fun parsesCareerGoalAndUnknownMeasureWithoutCrashing() {
+        val raw = """
+            {
+              "goals": [
+                {
+                  "id": "g-career-any",
+                  "title": "Next chapter",
+                  "startDate": "2027-01-01",
+                  "measure": {"kind": "career"},
+                  "status": "active",
+                  "progress": {"pace": "no_data"}
+                },
+                {
+                  "id": "g-career-role",
+                  "title": "Wrap up studio role",
+                  "startDate": "2027-01-01",
+                  "measure": {"kind": "career", "roleId": "role-1"},
+                  "status": "done",
+                  "progress": {"pace": "no_data"}
+                },
+                {
+                  "id": "g-future",
+                  "title": "Mystery metric",
+                  "startDate": "2027-01-01",
+                  "measure": {"kind": "reading_hours", "hours": 40},
+                  "status": "active",
+                  "progress": {"pace": "no_data"}
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = EverythingJson.decodeFromString<GoalsListResponse>(raw)
+        assertEquals(3, decoded.goals.size)
+
+        val anyCareer = decoded.goals[0]
+        assertEquals(GoalMeasure.Career(null), anyCareer.parsedMeasure())
+        assertEquals("Done when you leave this job", formatGoalPrimaryLine(anyCareer))
+        assertEquals("Leave this job", goalMeasureLabel(GoalMeasureKind.CAREER))
+
+        val specificCareer = decoded.goals[1]
+        assertEquals(GoalMeasure.Career("role-1"), specificCareer.parsedMeasure())
+        assertEquals("Done when you leave this job", formatGoalPrimaryLine(specificCareer))
+        assertEquals(
+            """{"kind":"career","roleId":"role-1"}""",
+            GoalMeasure.Career("role-1").toJsonObject().toString(),
+        )
+        assertEquals(
+            """{"kind":"career"}""",
+            GoalMeasure.Career(null).toJsonObject().toString(),
+        )
+
+        val unknown = decoded.goals[2]
+        assertEquals(GoalMeasure.Unknown("reading_hours"), unknown.parsedMeasure())
+        assertEquals("Tracked on a newer version", formatGoalPrimaryLine(unknown))
+        assertEquals("Other goal", goalMeasureLabel("reading_hours"))
+    }
+
+    @Test
     fun notFoundShowsUpdateServerMessage() {
         val msg = goalsErrorMessage(HttpStatusException(404, "missing"))
         assertEquals("Update the server to use goals", msg)
@@ -135,10 +194,6 @@ class GoalModelsTest {
             val putReq = server.takeRequest()
             assertEquals("PUT", putReq.method)
             assertEquals("/v1/goals/g-1", putReq.path)
-
-            server.enqueue(MockResponse().setResponseCode(200))
-            assertTrue(api.completeGoal(config, "g-1").isSuccess)
-            assertEquals("/v1/goals/g-1/complete", server.takeRequest().path)
 
             server.enqueue(MockResponse().setResponseCode(200))
             assertTrue(api.dropGoal(config, "g-1").isSuccess)

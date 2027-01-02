@@ -74,6 +74,11 @@ data class ParaItemDto(
     val lastActivityAt: String? = null,
     val originalType: String? = null,
     val lastReviewedAt: String? = null,
+    val startDate: String? = null,
+    val targetDate: String? = null,
+    val color: String? = null,
+    val hasImage: Boolean = false,
+    val imageUpdatedAt: String? = null,
     val createdAt: String? = null,
     val updatedAt: String = "",
 )

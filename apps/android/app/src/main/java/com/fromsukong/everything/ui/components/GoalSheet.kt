@@ -33,15 +33,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.career.CareerRoleDto
+import com.fromsukong.everything.career.isCareerRoleCurrent
+import com.fromsukong.everything.domain.parseIsoDateOrNull
 import com.fromsukong.everything.goals.GoalMeasure
 import com.fromsukong.everything.goals.GoalMeasureKind
 import com.fromsukong.everything.goals.GoalStepDto
+import com.fromsukong.everything.goals.GoalStepWrite
 import com.fromsukong.everything.goals.PutGoalRequest
+import com.fromsukong.everything.goals.formatStepDueDate
 import com.fromsukong.everything.goals.goalMeasureLabel
 import com.fromsukong.everything.goals.parsedMeasure
 import com.fromsukong.everything.habits.HabitProgressDto
 import com.fromsukong.everything.money.parseBahtToSatang
+import com.fromsukong.everything.periods.DatePatch
+import com.fromsukong.everything.profile.LifePeriodsDto
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.GoalSheetState
 import java.time.LocalDate
@@ -52,6 +60,7 @@ private val GoalKinds = listOf(
     GoalMeasureKind.SAVE,
     GoalMeasureKind.SPEND,
     GoalMeasureKind.HABIT,
+    GoalMeasureKind.CAREER,
     GoalMeasureKind.NONE,
 )
 
@@ -60,6 +69,8 @@ private val GoalKinds = listOf(
 fun GoalSheetContent(
     sheet: GoalSheetState,
     habits: List<HabitProgressDto>,
+    careerRoles: List<CareerRoleDto> = emptyList(),
+    periods: LifePeriodsDto? = null,
     today: LocalDate = LocalDate.now(),
     onSave: (PutGoalRequest) -> Unit,
     onDelete: () -> Unit,
@@ -67,6 +78,11 @@ fun GoalSheetContent(
     val colors = EverythingThemeTokens.colors
     val existing = sheet.existing
     val initialMeasure = existing?.parsedMeasure() ?: GoalMeasure.None
+    val initialStepDueDates = remember(sheet.id) {
+        existing?.steps?.associate { step ->
+            step.id to step.dueDate?.trim()?.takeIf { it.isNotEmpty() }
+        }.orEmpty()
+    }
 
     var title by remember(sheet.id) { mutableStateOf(existing?.title.orEmpty()) }
     var note by remember(sheet.id) { mutableStateOf(existing?.note.orEmpty()) }
@@ -90,8 +106,12 @@ fun GoalSheetContent(
     var habitId by remember(sheet.id) {
         mutableStateOf((initialMeasure as? GoalMeasure.Habit)?.habitId ?: habits.firstOrNull()?.id.orEmpty())
     }
+    var careerRoleId by remember(sheet.id) {
+        mutableStateOf((initialMeasure as? GoalMeasure.Career)?.roleId)
+    }
     var steps by remember(sheet.id) { mutableStateOf(existing?.steps.orEmpty()) }
     var newStepTitle by remember(sheet.id) { mutableStateOf("") }
+    var editingStepDateId by remember(sheet.id) { mutableStateOf<String?>(null) }
     var localError by remember(sheet.id) { mutableStateOf<String?>(null) }
     var confirmDelete by remember(sheet.id) { mutableStateOf(false) }
 
@@ -122,6 +142,18 @@ fun GoalSheetContent(
             label = "Note (optional)",
             placeholder = "Why this matters",
         )
+        ByWhenChooser(
+            startDate = startDate,
+            targetDate = targetDate.takeIf { it.isNotBlank() },
+            periods = periods,
+            today = today,
+            onChange = { nextStart, nextTarget ->
+                if (!nextStart.isNullOrBlank()) startDate = nextStart
+                targetDate = nextTarget.orEmpty()
+                localError = null
+            },
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         DateSelectorField(
             label = "Start date",
             selectedIso = startDate,
@@ -129,16 +161,6 @@ fun GoalSheetContent(
             optional = false,
             onSelect = { picked ->
                 if (picked != null) startDate = picked
-                localError = null
-            },
-        )
-        DateSelectorField(
-            label = "Target date (optional)",
-            selectedIso = targetDate,
-            today = today,
-            optional = true,
-            onSelect = { picked ->
-                targetDate = picked.orEmpty()
                 localError = null
             },
         )
@@ -259,9 +281,76 @@ fun GoalSheetContent(
                     }
                 }
             }
+            GoalMeasureKind.CAREER -> {
+                Text(
+                    text = "Done when you leave this job.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+                val selectableRoles = careerRoles.filter {
+                    isCareerRoleCurrent(it, today) || it.id == careerRoleId
+                }
+                if (selectableRoles.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val anySelected = careerRoleId == null
+                        val chipShape = RoundedCornerShape(999.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(chipShape)
+                                .background(if (anySelected) colors.accentSoft else colors.bg)
+                                .border(1.dp, if (anySelected) colors.accent else colors.line, chipShape)
+                                .clickable(role = Role.RadioButton) {
+                                    careerRoleId = null
+                                    localError = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = "Current job",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (anySelected) colors.accent else colors.ink,
+                            )
+                        }
+                        selectableRoles.forEach { role ->
+                            val selected = careerRoleId == role.id
+                            val label = role.company.trim().ifEmpty { role.title.trim() }.ifEmpty { "Job" }
+                            Box(
+                                modifier = Modifier
+                                    .clip(chipShape)
+                                    .background(if (selected) colors.accentSoft else colors.bg)
+                                    .border(1.dp, if (selected) colors.accent else colors.line, chipShape)
+                                    .clickable(role = Role.RadioButton) {
+                                        careerRoleId = role.id
+                                        localError = null
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) colors.accent else colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             GoalMeasureKind.NONE -> {
                 Text(
                     text = "Break this goal into small steps below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+            }
+            else -> {
+                Text(
+                    text = "Tracked on a newer version. Its tracking setting will be kept.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                 )
@@ -271,17 +360,36 @@ fun GoalSheetContent(
         Spacer(modifier = Modifier.height(14.dp))
         Text("STEPS", style = MaterialTheme.typography.labelSmall, color = colors.muted)
         steps.forEach { step ->
+            val stepDateLabel = formatStepDueDate(step.dueDate, today)
+            val dateShape = RoundedCornerShape(999.dp)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = step.title,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.ink,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                Box(
+                    modifier = Modifier
+                        .clip(dateShape)
+                        .background(if (stepDateLabel != null) colors.accentSoft else colors.bg)
+                        .border(1.dp, if (stepDateLabel != null) colors.accent else colors.line, dateShape)
+                        .clickable(role = Role.Button) { editingStepDateId = step.id }
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = stepDateLabel ?: "Add date",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (stepDateLabel != null) colors.accent else colors.muted,
+                        maxLines = 1,
+                    )
+                }
                 Text(
                     text = "Remove",
                     style = MaterialTheme.typography.labelMedium,
@@ -332,22 +440,28 @@ fun GoalSheetContent(
                 }
                 val cleanStartDate = startDate.trim().takeIf { it.isNotEmpty() }
                 val cleanTargetDate = targetDate.trim().takeIf { it.isNotEmpty() }
-                if (cleanStartDate != null && runCatching { LocalDate.parse(cleanStartDate) }.isFailure) {
+                val parsedStart = cleanStartDate?.let { parseIsoDateOrNull(it) }
+                val parsedTarget = cleanTargetDate?.let { parseIsoDateOrNull(it) }
+                if (cleanStartDate != null && parsedStart == null) {
                     localError = "Pick a valid start date."
                     return@Button
                 }
-                if (cleanTargetDate != null && runCatching { LocalDate.parse(cleanTargetDate) }.isFailure) {
+                if (cleanTargetDate != null && parsedTarget == null) {
                     localError = "Pick a valid target date."
                     return@Button
                 }
-                val measure = when (kind) {
+                if (parsedStart != null && parsedTarget != null && parsedTarget.isBefore(parsedStart)) {
+                    localError = "Target date must be on or after start date."
+                    return@Button
+                }
+                val measureJson = when (kind) {
                     GoalMeasureKind.WEIGHT -> {
                         val kg = targetKg.trim().toDoubleOrNull()
                         if (kg == null || !kg.isFinite() || kg <= 0.0 || kg > 500.0) {
                             localError = "Enter a valid weight in kg."
                             return@Button
                         }
-                        GoalMeasure.Weight(kg)
+                        GoalMeasure.Weight(kg).toJsonObject()
                     }
                     GoalMeasureKind.SAVE -> {
                         val satang = parseBahtToSatang(saveBaht)
@@ -355,7 +469,7 @@ fun GoalSheetContent(
                             localError = "Enter a savings amount in baht."
                             return@Button
                         }
-                        GoalMeasure.Save(satang)
+                        GoalMeasure.Save(satang).toJsonObject()
                     }
                     GoalMeasureKind.SPEND -> {
                         val satang = parseBahtToSatang(spendBaht)
@@ -363,17 +477,30 @@ fun GoalSheetContent(
                             localError = "Enter a monthly spending limit in baht."
                             return@Button
                         }
-                        GoalMeasure.Spend(satang, spendSpace)
+                        GoalMeasure.Spend(satang, spendSpace).toJsonObject()
                     }
                     GoalMeasureKind.HABIT -> {
                         if (habitId.isBlank()) {
                             localError = "Choose a habit to track."
                             return@Button
                         }
-                        GoalMeasure.Habit(habitId)
+                        GoalMeasure.Habit(habitId).toJsonObject()
                     }
-                    GoalMeasureKind.NONE -> GoalMeasure.None
-                    else -> GoalMeasure.None
+                    GoalMeasureKind.CAREER -> GoalMeasure.Career(careerRoleId).toJsonObject()
+                    GoalMeasureKind.NONE -> GoalMeasure.None.toJsonObject()
+                    else -> if (existing != null && kind == initialMeasure.kind) {
+                        existing.measure
+                    } else {
+                        GoalMeasure.None.toJsonObject()
+                    }
+                }
+                val stepWrites = steps.map { step ->
+                    GoalStepWrite(
+                        id = step.id,
+                        title = step.title,
+                        done = step.done,
+                        dueDatePatch = DatePatch.diff(initialStepDueDates[step.id], step.dueDate),
+                    )
                 }
                 onSave(
                     PutGoalRequest(
@@ -382,8 +509,9 @@ fun GoalSheetContent(
                         areaId = existing?.areaId,
                         startDate = cleanStartDate,
                         targetDate = cleanTargetDate,
-                        measure = measure.toJsonObject(),
+                        measure = measureJson,
                         steps = steps,
+                        stepWrites = stepWrites,
                     ),
                 )
             },
@@ -404,5 +532,27 @@ fun GoalSheetContent(
                 Text(if (confirmDelete) "Tap again to delete" else "Delete goal", color = colors.warn)
             }
         }
+    }
+
+    val activeStep = editingStepDateId?.let { id -> steps.firstOrNull { it.id == id } }
+    if (activeStep != null) {
+        val currentStepDate = parseIsoDateOrNull(activeStep.dueDate)
+        MondayFirstDatePickerDialog(
+            initialDate = currentStepDate ?: today,
+            onDismiss = { editingStepDateId = null },
+            onConfirm = { picked ->
+                val iso = picked.toString()
+                steps = steps.map { if (it.id == activeStep.id) it.copy(dueDate = iso) else it }
+                editingStepDateId = null
+            },
+            onClear = if (currentStepDate != null) {
+                {
+                    steps = steps.map { if (it.id == activeStep.id) it.copy(dueDate = null) else it }
+                    editingStepDateId = null
+                }
+            } else {
+                null
+            },
+        )
     }
 }

@@ -37,6 +37,10 @@ import com.fromsukong.everything.goals.formatGoalAsOf
 import com.fromsukong.everything.goals.formatGoalPaceLabel
 import com.fromsukong.everything.goals.formatGoalPrimaryLine
 import com.fromsukong.everything.goals.formatGoalTargetDate
+import com.fromsukong.everything.goals.formatStepDueDate
+import com.fromsukong.everything.goals.groupActiveGoals
+import com.fromsukong.everything.goals.isStepOverdue
+import com.fromsukong.everything.goals.onTrackSummary
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.components.CheckGlyph
@@ -44,6 +48,7 @@ import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
+import java.time.LocalDate
 
 @Composable
 fun GoalsScreen(
@@ -52,14 +57,16 @@ fun GoalsScreen(
     onNewGoal: () -> Unit,
     onEditGoal: (GoalDto) -> Unit,
     onToggleStep: (GoalDto, String) -> Unit,
-    onCompleteGoal: (GoalDto) -> Unit,
     onDropGoal: (GoalDto) -> Unit,
     onReopenGoal: (GoalDto) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
-    val activeGoals = state.goals.filter { it.status == GoalStatus.ACTIVE }
+    val today = state.todayBkk
+    val periods = state.profile?.periods
+    val goalGroups = groupActiveGoals(state.goals, periods, today)
+    val (onTrackCount, activeCount) = onTrackSummary(state.goals)
     val finishedGoals = state.goals.filter { it.status != GoalStatus.ACTIVE }
     val serverMissing = state.goalsError == GOALS_SERVER_MISSING_MESSAGE
 
@@ -113,7 +120,7 @@ fun GoalsScreen(
             ) {
                 Text("No goals yet", style = MaterialTheme.typography.titleMedium, color = colors.ink)
                 Text(
-                    text = "Track a target weight, savings, spending limit, habit, or something you want to learn step by step.",
+                    text = "Track a target weight, savings, spending limit, habit, or something you want to achieve.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.muted,
                 )
@@ -126,23 +133,34 @@ fun GoalsScreen(
             }
         }
 
-        if (activeGoals.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Column(
+        if (activeCount > 0) {
+            Text(
+                text = "$onTrackCount of $activeCount on track",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                activeGoals.forEach { goal ->
-                    GoalCard(
-                        goal = goal,
-                        onEdit = { onEditGoal(goal) },
-                        onToggleStep = { stepId -> onToggleStep(goal, stepId) },
-                        onComplete = { onCompleteGoal(goal) },
-                        onDrop = { onDropGoal(goal) },
-                        onReopen = { onReopenGoal(goal) },
-                    )
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 6.dp, bottom = 2.dp),
+            )
+            goalGroups.forEach { group ->
+                GoalGroupHeader(title = group.title, trailing = group.trailing)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    group.goals.forEach { goal ->
+                        GoalCard(
+                            goal = goal,
+                            today = today,
+                            onEdit = { onEditGoal(goal) },
+                            onToggleStep = { stepId -> onToggleStep(goal, stepId) },
+                            onDrop = { onDropGoal(goal) },
+                            onReopen = { onReopenGoal(goal) },
+                        )
+                    }
                 }
             }
         }
@@ -158,9 +176,9 @@ fun GoalsScreen(
                 finishedGoals.forEach { goal ->
                     GoalCard(
                         goal = goal,
+                        today = today,
                         onEdit = { onEditGoal(goal) },
                         onToggleStep = { stepId -> onToggleStep(goal, stepId) },
-                        onComplete = { onCompleteGoal(goal) },
                         onDrop = { onDropGoal(goal) },
                         onReopen = { onReopenGoal(goal) },
                     )
@@ -173,11 +191,44 @@ fun GoalsScreen(
 }
 
 @Composable
+private fun GoalGroupHeader(
+    title: String,
+    trailing: String?,
+) {
+    val colors = EverythingThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(top = 18.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        if (!trailing.isNullOrBlank()) {
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
 private fun GoalCard(
     goal: GoalDto,
+    today: LocalDate,
     onEdit: () -> Unit,
     onToggleStep: (String) -> Unit,
-    onComplete: () -> Unit,
     onDrop: () -> Unit,
     onReopen: () -> Unit,
 ) {
@@ -304,6 +355,8 @@ private fun GoalCard(
         if (goal.steps.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 goal.steps.forEach { step ->
+                    val stepDateLabel = formatStepDueDate(step.dueDate, today)
+                    val stepOverdue = isActive && isStepOverdue(step, today)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -333,6 +386,14 @@ private fun GoalCard(
                             textDecoration = if (step.done) TextDecoration.LineThrough else TextDecoration.None,
                             modifier = Modifier.weight(1f),
                         )
+                        if (stepDateLabel != null) {
+                            Text(
+                                text = stepDateLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (stepOverdue) colors.warn else colors.muted,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -346,18 +407,12 @@ private fun GoalCard(
         ) {
             if (isActive) {
                 Text(
-                    text = "Mark done",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.accent,
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onComplete).padding(vertical = 2.dp),
-                )
-                Text(
                     text = "Drop",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.muted,
                     modifier = Modifier.clickable(role = Role.Button, onClick = onDrop).padding(vertical = 2.dp),
                 )
-            } else {
+            } else if (goal.status == GoalStatus.DROPPED) {
                 Text(
                     text = "Reopen",
                     style = MaterialTheme.typography.labelLarge,

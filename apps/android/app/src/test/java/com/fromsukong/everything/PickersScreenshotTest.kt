@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -169,7 +169,7 @@ class PickersScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithContentDescription("Target date (optional): 31 Mar 2027").performClick()
+        composeRule.onNodeWithText("Pick a date · 31 Mar").performClick()
         composeRule.waitForIdle()
         composeRule.onNode(isDialog()).captureRoboImage("build/outputs/roborazzi/picker_date_dialog_light.png")
     }
