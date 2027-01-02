@@ -64,6 +64,8 @@ export interface DeviceCalendarEvent {
 export interface DeviceEventsResponse {
   calendars: DeviceCalendar[];
   events: DeviceCalendarEvent[];
+  /** When the phone last sent its calendars; `null` when the server knows of none. */
+  lastSyncedAt: string | null;
 }
 
 export interface ResolvedEventItem {
@@ -98,9 +100,21 @@ export interface ProjectTimeStrip {
   colorIndex: number;
 }
 
+/** An event drawn as a bar across days: all-day, or timed and at least 24 hours long. */
+export interface SpanEvent {
+  id: string;
+  event: DeviceCalendarEvent;
+  color: string;
+  calendarName: string;
+  firstDay: string;
+  /** Inclusive. */
+  lastDay: string;
+  startMs: number;
+}
+
 export interface DaySchedule {
   dateKey: string;
-  allDayEvents: Array<{ event: DeviceCalendarEvent; color: string; calendarName: string }>;
+  spanEvents: SpanEvent[];
   timedItems: DayTimelineItem[];
   projectStrips: ProjectTimeStrip[];
 }

@@ -55,6 +55,7 @@
     decodeStoredSpace,
     filterOpenTasksForSpace,
   } from '$lib/spaces';
+  import { createLatestGate, formatSentAt } from '$lib/sync';
   import type {
     BlockEditScope,
     BlockMutation,
@@ -92,6 +93,9 @@
   let bannerMessage = $state<string | null>(null);
   let bannerTimer: ReturnType<typeof setTimeout> | null = null;
   let lastFetchedRange = $state('');
+  let lastSyncedAt = $state<string | null>(null);
+  let refreshesRunning = $state(0);
+  const loads = createLatestGate<'blocks' | 'calendar' | 'tasks' | 'para' | 'status'>();
 
   // Private activity data: kept in memory only, never in the saved snapshot.
   let showActual = $state(false);
@@ -187,82 +191,97 @@
       blocks,
       calendars,
       events,
+      lastSyncedAt,
       tasks,
       paraItems,
     });
   }
 
+  /** Nothing already requested may land after this, e.g. replies from a previous server. */
+  function dropPendingLoads(): void {
+    loads.invalidate('blocks', 'calendar', 'tasks', 'para', 'status');
+  }
+
+  /**
+   * Loads the visible range, and tasks and PARA with `includeMeta`. Replies can arrive out of
+   * order, so each is used only if nothing newer is on screen. Returns the first failure, or
+   * `null` when all succeeded or a newer load has taken over.
+   */
   async function refreshRange(
     activeConfig: ServerConfig | null = config,
     includeMeta = true,
     quiet = false,
-  ): Promise<void> {
+  ): Promise<unknown> {
     if (!activeConfig) {
       connectionState = 'unconfigured';
-      return;
+      return null;
     }
     const range = visibleRange;
     const rangeKey = `${range.from}:${range.to}`;
     lastFetchedRange = rangeKey;
     if (connectionState !== 'live') connectionState = 'syncing';
     const client = createApiClient(activeConfig);
+    const ticket = loads.begin();
 
-    const calls = includeMeta
-      ? Promise.allSettled([
-          client.listBlocks(range.from, range.to),
-          client.listDeviceEvents(range.from, range.to),
-          client.listTasks({ limit: 200 }),
-          client.listPara(),
-        ])
-      : Promise.allSettled([
-          client.listBlocks(range.from, range.to),
-          client.listDeviceEvents(range.from, range.to),
-        ]);
+    const [blocksRes, eventsRes, tasksRes, paraRes] = await Promise.allSettled([
+      client.listBlocks(range.from, range.to),
+      client.listDeviceEvents(range.from, range.to),
+      includeMeta ? client.listTasks({ limit: 200 }) : Promise.resolve(null),
+      includeMeta ? client.listPara() : Promise.resolve(null),
+    ]);
 
-    const results = await calls;
-    // The view moved on while this was loading; the newer request owns the screen.
-    if (lastFetchedRange !== rangeKey) return;
-    const blocksRes = results[0];
-    const eventsRes = results[1];
-    let anyOk = false;
-    let allNet = true;
-
-    if (blocksRes?.status === 'fulfilled') {
+    // If the view moved on, blocks and events are for the wrong days; the lists still apply.
+    const sameRange = lastFetchedRange === rangeKey;
+    if (sameRange && blocksRes.status === 'fulfilled' && loads.accept('blocks', ticket)) {
       blocks = blocksRes.value;
-      anyOk = true;
-      allNet = false;
-    } else if (blocksRes?.status === 'rejected') {
-      if (!(blocksRes.reason instanceof ApiError && blocksRes.reason.isNetwork)) allNet = false;
-      if (!quiet) {
-        showError(blocksRes.reason instanceof ApiError ? blocksRes.reason.message : 'Failed to load blocks.');
-      }
     }
-    if (eventsRes?.status === 'fulfilled') {
+    if (sameRange && eventsRes.status === 'fulfilled' && loads.accept('calendar', ticket)) {
       calendars = eventsRes.value.calendars;
       events = eventsRes.value.events;
-      anyOk = true;
-      allNet = false;
+      lastSyncedAt = eventsRes.value.lastSyncedAt;
     }
-    if (includeMeta) {
-      const tasksRes = results[2];
-      const paraRes = results[3];
-      if (tasksRes?.status === 'fulfilled') {
-        tasks = tasksRes.value;
-        anyOk = true;
-        allNet = false;
-      }
-      if (paraRes?.status === 'fulfilled') {
-        paraItems = paraRes.value;
-        anyOk = true;
-        allNet = false;
-      }
+    if (tasksRes.status === 'fulfilled' && tasksRes.value && loads.accept('tasks', ticket)) {
+      tasks = tasksRes.value;
     }
+    if (paraRes.status === 'fulfilled' && paraRes.value && loads.accept('para', ticket)) {
+      paraItems = paraRes.value;
+    }
+    if (!sameRange || !loads.accept('status', ticket)) return null;
 
-    if (anyOk) {
+    const results = includeMeta
+      ? [blocksRes, eventsRes, tasksRes, paraRes]
+      : [blocksRes, eventsRes];
+    const failures = results.flatMap((res) => (res.status === 'rejected' ? [res.reason] : []));
+    if (failures.length < results.length) {
       connectionState = 'live';
       persistSnapshot();
     } else {
-      connectionState = allNet ? 'offline' : 'error';
+      const allNetwork = failures.every((error) => error instanceof ApiError && error.isNetwork);
+      connectionState = allNetwork ? 'offline' : 'error';
+    }
+    if (!quiet && blocksRes.status === 'rejected') {
+      const reason = blocksRes.reason;
+      showError(reason instanceof ApiError ? reason.message : 'Failed to load blocks.');
+    }
+    return failures[0] ?? null;
+  }
+
+  /** The Refresh button: everything again, now, whatever else is loading. */
+  async function handleRefresh(): Promise<void> {
+    if (!config) return;
+    refreshesRunning += 1;
+    try {
+      // The pause keeps the spinner visible when the server answers at once.
+      const [failure] = await Promise.all([
+        refreshRange(config, true, true),
+        refreshActual(config),
+        new Promise((resolve) => globalThis.setTimeout(resolve, 500)),
+      ]);
+      if (failure) {
+        showError(failure instanceof ApiError ? failure.message : 'Could not refresh everything.');
+      }
+    } finally {
+      refreshesRunning -= 1;
     }
   }
 
@@ -347,6 +366,8 @@
       return;
     }
     const previous = blocks;
+    // A load sent before this change would put the old blocks back.
+    loads.invalidate('blocks');
     blocks = applyOptimistic(mutations);
     popover = null;
     const client = createApiClient(config);
@@ -599,6 +620,8 @@
   async function handleSaveConfig(next: ServerConfig): Promise<void> {
     saveConfig(next);
     forgetActual();
+    dropPendingLoads();
+    lastSyncedAt = null;
     config = next;
     await refreshRange(next, true);
   }
@@ -607,6 +630,8 @@
     clearConfig();
     clearSnapshot();
     forgetActual();
+    dropPendingLoads();
+    lastSyncedAt = null;
     config = null;
     blocks = [];
     calendars = [];
@@ -636,6 +661,7 @@
       blocks = cached.blocks;
       calendars = cached.calendars;
       events = cached.events;
+      lastSyncedAt = cached.lastSyncedAt;
       tasks = cached.tasks;
       paraItems = cached.paraItems;
     }
@@ -687,6 +713,9 @@
     {activeProjects}
     {statusLabel}
     statusKind={connectionState}
+    onRefresh={config ? () => void handleRefresh() : undefined}
+    refreshing={refreshesRunning > 0}
+    phoneSentAt={formatSentAt(lastSyncedAt, todayKey)}
     onToday={() => (anchorDate = todayKey)}
     onPrev={() => stepPeriod(-1)}
     onNext={() => stepPeriod(1)}

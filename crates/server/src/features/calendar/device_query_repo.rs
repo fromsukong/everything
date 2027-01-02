@@ -26,6 +26,16 @@ pub fn list_device_calendars(conn: &Connection) -> Result<Vec<DeviceCalendarDto>
     rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
 }
 
+/// The newest time any live calendar was sent, as stored (UTC RFC3339).
+pub fn last_device_sync(conn: &Connection) -> Result<Option<String>, AppError> {
+    conn.query_row(
+        "SELECT MAX(updated_at) FROM device_calendars WHERE deleted_at IS NULL",
+        [],
+        |r| r.get(0),
+    )
+    .map_err(AppError::from)
+}
+
 pub fn list_device_events(
     conn: &Connection,
     window: &WindowBounds,

@@ -17,6 +17,7 @@ export interface CachedSnapshot {
   blocks: PlanBlockOccurrence[];
   calendars: DeviceCalendar[];
   events: DeviceCalendarEvent[];
+  lastSyncedAt: string | null;
   tasks: Task[];
   paraItems: ParaItem[];
 }
@@ -165,6 +166,7 @@ export function loadSnapshot(): CachedSnapshot | null {
       blocks: Array.isArray(parsed.blocks) ? (parsed.blocks as PlanBlockOccurrence[]) : [],
       calendars: Array.isArray(parsed.calendars) ? (parsed.calendars as DeviceCalendar[]) : [],
       events: Array.isArray(parsed.events) ? (parsed.events as DeviceCalendarEvent[]) : [],
+      lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
       tasks: Array.isArray(parsed.tasks) ? (parsed.tasks as Task[]) : [],
       paraItems: Array.isArray(parsed.paraItems) ? (parsed.paraItems as ParaItem[]) : [],
     };

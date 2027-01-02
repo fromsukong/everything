@@ -400,7 +400,7 @@ describe('project strips and spaces', () => {
       space: { kind: 'personal' },
       showAllCalendars: false,
     });
-    expect(personal.allDayEvents).toHaveLength(0);
+    expect(personal.spanEvents).toHaveLength(0);
     expect(personal.timedItems.map((i) => (i.kind === 'block' ? i.block.title : i.event.title))).toEqual([
       'Run',
       'Dentist',
@@ -421,7 +421,7 @@ describe('project strips and spaces', () => {
       showAllCalendars: false,
     });
     expect(projView.projectStrips).toHaveLength(0);
-    expect(projView.allDayEvents.map((e) => e.event.title)).toEqual(['Hidden All Day']);
+    expect(projView.spanEvents.map((e) => e.event.title)).toEqual(['Hidden All Day']);
     expect(projView.timedItems.map((i) => (i.kind === 'block' ? i.block.title : i.event.title))).toEqual([
       'Secret Design Spec',
       'Secret Launch Sync',

@@ -27,6 +27,7 @@ pub fn replace_snapshot(
 
     let mut incoming_cals = HashSet::with_capacity(calendars.len());
     {
+        // No change filter: `updated_at` is when the phone last sent this calendar.
         let mut upsert_cal = tx.prepare(
             "INSERT INTO device_calendars (
                device_id, calendar_id, name, color_hex, access_level, owner_key,
@@ -43,17 +44,7 @@ pub fn replace_snapshot(
                window_from = excluded.window_from,
                window_to = excluded.window_to,
                updated_at = excluded.updated_at,
-               deleted_at = NULL
-             WHERE device_calendars.name IS NOT excluded.name
-                OR device_calendars.color_hex IS NOT excluded.color_hex
-                OR device_calendars.access_level IS NOT excluded.access_level
-                OR device_calendars.owner_key IS NOT excluded.owner_key
-                OR device_calendars.account_type IS NOT excluded.account_type
-                OR device_calendars.space_id IS NOT excluded.space_id
-                OR device_calendars.is_key IS NOT excluded.is_key
-                OR device_calendars.window_from IS NOT excluded.window_from
-                OR device_calendars.window_to IS NOT excluded.window_to
-                OR device_calendars.deleted_at IS NOT NULL",
+               deleted_at = NULL",
         )?;
         for cal in calendars {
             incoming_cals.insert(cal.calendar_id);

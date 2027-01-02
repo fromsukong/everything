@@ -5,6 +5,7 @@
   import { formatDayHeaderParts, formatHourLabel, minutesToHHMM } from '$lib/bkk';
   import { computeDragCreate, computeDragMove, computeDragResize, snapMinutesTo15 } from '$lib/layout';
   import type { DaySchedule, PlanBlockOccurrence, PopoverAnchor } from '$lib/types';
+  import AllDayRow from './AllDayRow.svelte';
   import TimeGridColumn from './TimeGridColumn.svelte';
 
   const HOUR_HEIGHT = 48;
@@ -79,6 +80,8 @@
       };
 
   let scrollEl = $state<HTMLDivElement | null>(null);
+  let scrollOuterPx = $state(0);
+  let scrollInnerPx = $state(0);
   let columnsWrapEl = $state<HTMLDivElement | null>(null);
   let activeDrag = $state<ActiveDrag | null>(null);
   let taskGhost = $state<{ dateKey: string; startMin: number; endMin: number; title: string } | null>(null);
@@ -89,15 +92,18 @@
       dateKey,
       ...formatDayHeaderParts(dateKey),
       isToday: dateKey === todayKey,
-      allDayItems: schedules.get(dateKey)?.allDayEvents ?? [],
       schedule: schedules.get(dateKey) ?? {
         dateKey,
-        allDayEvents: [],
+        spanEvents: [],
         timedItems: [],
         projectStrips: [],
       },
     })),
   );
+
+  const spans = $derived(dayHeaders.flatMap((dh) => dh.schedule.spanEvents));
+  /** The scrollbar of the time grid narrows its columns; the rows above give up the same. */
+  const gutterPx = $derived(Math.max(0, scrollOuterPx - scrollInnerPx));
 
   const dragGhost = $derived.by(() => {
     if (taskGhost) {
@@ -343,7 +349,7 @@
 <svelte:window onpointermove={handleWindowPointerMove} onpointerup={handleWindowPointerUp} />
 
 <div class="grid-shell" role="grid" aria-label="Time grid">
-  <div class="grid-header">
+  <div class="grid-header" style={`padding-right: ${gutterPx}px;`}>
     <div class="tz-cell tabular">ICT<br />+07</div>
     <div class="header-days" style={`grid-template-columns: repeat(${days.length}, minmax(0, 1fr));`}>
       {#each dayHeaders as dh (dh.dateKey)}
@@ -355,22 +361,14 @@
     </div>
   </div>
 
-  <div class="allday-row">
-    <div class="allday-label">all-day</div>
-    <div class="allday-days" style={`grid-template-columns: repeat(${days.length}, minmax(0, 1fr));`}>
-      {#each dayHeaders as dh (dh.dateKey)}
-        <div class="allday-cell">
-          {#each dh.allDayItems as ad (`${ad.event.calendarKey}:${ad.event.eventId}`)}
-            <div class="allday-pill" style={`--ev-color: ${ad.color};`} title={ad.event.title}>
-              {ad.event.title}
-            </div>
-          {/each}
-        </div>
-      {/each}
-    </div>
-  </div>
+  <AllDayRow {days} {spans} {gutterPx} />
 
-  <div class="grid-scroll" bind:this={scrollEl}>
+  <div
+    class="grid-scroll"
+    bind:this={scrollEl}
+    bind:offsetWidth={scrollOuterPx}
+    bind:clientWidth={scrollInnerPx}
+  >
     <div class="grid-body">
       <div class="hour-gutter" style={`height: ${24 * HOUR_HEIGHT}px;`}>
         {#each hours as h (h)}
@@ -429,7 +427,6 @@
     grid-template-columns: 56px minmax(0, 1fr);
     border-bottom: 1px solid var(--border-subtle);
     flex-shrink: 0;
-    padding-right: 12px;
   }
 
   .tz-cell {
@@ -442,8 +439,7 @@
     padding: 0 8px 8px 0;
   }
 
-  .header-days,
-  .allday-days {
+  .header-days {
     display: grid;
     min-width: 0;
   }
@@ -483,48 +479,6 @@
     background: var(--accent);
     color: var(--surface);
     font-weight: 500;
-  }
-
-  .allday-row {
-    display: grid;
-    grid-template-columns: 56px minmax(0, 1fr);
-    border-bottom: 1px solid var(--border-subtle);
-    flex-shrink: 0;
-    padding-right: 12px;
-  }
-
-  .allday-label {
-    font-size: 10px;
-    color: var(--text-muted);
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding-right: 8px;
-  }
-
-  .allday-cell {
-    border-left: 1px solid var(--border-subtle);
-    padding: 3px 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    min-height: 24px;
-    max-height: 84px;
-    overflow-y: auto;
-  }
-
-  .allday-pill {
-    font-size: 11px;
-    font-weight: 500;
-    padding: 2px 6px;
-    border-radius: 4px;
-    border: 1.5px solid var(--ev-color);
-    background: color-mix(in srgb, var(--ev-color) 10%, var(--surface));
-    color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .grid-scroll {

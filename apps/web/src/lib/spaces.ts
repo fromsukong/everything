@@ -6,6 +6,7 @@ import {
   formatTimeRange,
   parseBkkIsoMs,
 } from './bkk';
+import { compareSpans, isSpanEvent, toSpanEvent } from './spans';
 import type {
   DaySchedule,
   DayTimelineItem,
@@ -14,6 +15,7 @@ import type {
   PlanBlockOccurrence,
   ProjectTimeStrip,
   SpaceSelection,
+  SpanEvent,
 } from './types';
 
 export const PERSONAL_SPACE_KEY = '__personal__';
@@ -269,7 +271,7 @@ export function buildDaySchedule(input: BuildDayScheduleInput): DaySchedule {
   const calendarByKey = new Map(calendars.map((c) => [c.key, c]));
   const { startMs: dayStart, endMs: dayEnd } = dayBoundsBkkMs(dateKey);
 
-  const allDayEvents: DaySchedule['allDayEvents'] = [];
+  const spanEvents: SpanEvent[] = [];
   const timedItems: DayTimelineItem[] = [];
   const rawProjectIntervals: RawProjectInterval[] = [];
 
@@ -282,8 +284,9 @@ export function buildDaySchedule(input: BuildDayScheduleInput): DaySchedule {
     const isKey = cal?.isKey ?? false;
 
     const pushEvent = (): void => {
-      if (ev.allDay) {
-        allDayEvents.push({ event: ev, color, calendarName: cal?.name ?? ev.calendarKey });
+      if (isSpanEvent(ev)) {
+        const span = toSpanEvent(ev, color, cal?.name ?? ev.calendarKey);
+        if (span) spanEvents.push(span);
       } else {
         const sMs = parseBkkIsoMs(ev.startIso);
         const eMs = parseBkkIsoMs(ev.endIso);
@@ -371,9 +374,9 @@ export function buildDaySchedule(input: BuildDayScheduleInput): DaySchedule {
   const projectStrips =
     space.kind === 'personal' ? mergeProjectStripsForDay(rawProjectIntervals, dateKey, projects) : [];
 
-  allDayEvents.sort((a, b) => a.event.title.toLowerCase().localeCompare(b.event.title.toLowerCase()));
+  spanEvents.sort(compareSpans);
   timedItems.sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin || a.id.localeCompare(b.id));
-  return { dateKey, allDayEvents, timedItems, projectStrips };
+  return { dateKey, spanEvents, timedItems, projectStrips };
 }
 
 /**

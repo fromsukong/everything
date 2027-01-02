@@ -79,7 +79,13 @@ async fn device_events(
     Query(query): Query<DeviceEventsQuery>,
 ) -> Result<Json<Value>, AppError> {
     token.require_scope(TokenScope::ReadCalendar, "read:calendar")?;
+    // Read first, so a sync landing in between cannot make older events look newer.
+    let last_synced_at = device_service::last_device_sync(&state).await?;
     let (calendars, events) =
         device_service::list_device_calendar_events(&state, &query.from, &query.to).await?;
-    Ok(Json(json!({ "calendars": calendars, "events": events })))
+    Ok(Json(json!({
+        "calendars": calendars,
+        "events": events,
+        "lastSyncedAt": last_synced_at,
+    })))
 }

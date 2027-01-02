@@ -14,6 +14,11 @@
     activeProjects: ParaItem[];
     statusLabel: string;
     statusKind: 'unconfigured' | 'syncing' | 'live' | 'offline' | 'error';
+    /** Calendar only: omit to hide the Refresh button. */
+    onRefresh?: () => void;
+    refreshing?: boolean;
+    /** When the phone last sent its calendars, already formatted; `null` hides it. */
+    phoneSentAt?: string | null;
     onToday: () => void;
     onPrev: () => void;
     onNext: () => void;
@@ -34,6 +39,9 @@
     activeProjects,
     statusLabel,
     statusKind,
+    onRefresh,
+    refreshing = false,
+    phoneSentAt = null,
     onToday,
     onPrev,
     onNext,
@@ -49,7 +57,7 @@
   const shortStatusLabel = $derived(statusLabel.replace(/\s*\(.*\)$/, ''));
 </script>
 
-<header class="topbar">
+<header class={['topbar', { 'has-refresh': onRefresh }]}>
   <div class="left">
     <BrandNav />
 
@@ -77,6 +85,37 @@
         <span class="status-full">{statusLabel}</span>
         <span class="status-short">{shortStatusLabel}</span>
       </span>
+    {/if}
+
+    {#if onRefresh}
+      <div class="refresh-group">
+        {#if phoneSentAt}
+          <span class="phone-sent tabular" title="When the phone last sent its calendars to the server">
+            Phone sent {phoneSentAt}
+          </span>
+        {/if}
+        <button
+          type="button"
+          class="refresh-btn"
+          aria-busy={refreshing}
+          onclick={onRefresh}
+          title="Reload everything from the server"
+        >
+          <svg
+            class={{ spin: refreshing }}
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" />
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
     {/if}
 
     {#if onToggleActual}
@@ -312,6 +351,60 @@
     color: var(--accent-text);
   }
 
+  .refresh-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .phone-sent {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .refresh-btn {
+    height: 34px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .refresh-btn:hover {
+    background: var(--surface-hover);
+  }
+
+  .refresh-btn[aria-busy='true'] {
+    color: var(--accent-text);
+    border-color: var(--accent);
+  }
+
+  .refresh-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+
+  .spin {
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
   .space-wrap {
     display: inline-flex;
     align-items: center;
@@ -359,6 +452,7 @@
       padding: 0 12px;
     }
 
+
     .space-select {
       max-width: 130px;
     }
@@ -394,6 +488,104 @@
 
     .space-select {
       max-width: 112px;
+    }
+  }
+
+  /* The calendar bar carries Refresh too, so it compacts earlier than the other pages'. */
+  @media (max-width: 1599px) {
+    /* The sync time moves under the button, taking no width from the title. */
+    .refresh-group {
+      flex-direction: column-reverse;
+      gap: 1px;
+    }
+
+    .phone-sent {
+      font-size: 10px;
+      line-height: 12px;
+    }
+
+    .phone-sent + .refresh-btn {
+      height: 30px;
+    }
+
+    .has-refresh .status-full {
+      display: none;
+    }
+
+    .has-refresh .status-short {
+      display: inline;
+    }
+  }
+
+  @media (max-width: 1279px) {
+    .topbar.has-refresh :global(.brand-name) {
+      display: none;
+    }
+
+    .topbar.has-refresh :global(.brand),
+    .topbar.has-refresh :global(.app-nav) {
+      margin-right: 0;
+    }
+
+    .topbar.has-refresh :global(.nav-link) {
+      padding-left: 8px;
+      padding-right: 8px;
+    }
+
+    .has-refresh .right {
+      gap: 6px;
+    }
+
+    .has-refresh .view-btn {
+      padding-left: 8px;
+      padding-right: 8px;
+    }
+
+    .has-refresh .today-btn,
+    .has-refresh .actual-btn {
+      padding: 0 12px;
+    }
+
+    .has-refresh .space-select {
+      max-width: 120px;
+    }
+
+    .has-refresh .period-title {
+      margin-left: 0;
+      font-size: 17px;
+    }
+  }
+
+  /* Too narrow for one row: the controls go under the dates, and the time beside the button. */
+  @media (max-width: 1139px) {
+    .topbar.has-refresh {
+      height: auto;
+      flex-wrap: wrap;
+      row-gap: 6px;
+      padding-top: 8px;
+      padding-bottom: 8px;
+    }
+
+    .has-refresh .left,
+    .has-refresh .right {
+      flex: 1 1 100%;
+    }
+
+    .has-refresh .right {
+      justify-content: flex-end;
+    }
+
+    .has-refresh .refresh-group {
+      flex-direction: row;
+      gap: 8px;
+    }
+
+    .has-refresh .phone-sent {
+      font-size: 11px;
+    }
+
+    .has-refresh .phone-sent + .refresh-btn {
+      height: 34px;
     }
   }
 

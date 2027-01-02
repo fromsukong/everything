@@ -437,17 +437,19 @@ export function createApiClient(config: ServerConfig) {
         const payload = await request(`/v1/calendar/device-events?${params.toString()}`, {
           method: 'GET',
         });
-        if (!isRecord(payload)) return { calendars: [], events: [] };
+        if (!isRecord(payload)) return { calendars: [], events: [], lastSyncedAt: null };
         const calendars = Array.isArray(payload.calendars)
           ? payload.calendars.map(parseDeviceCalendar).filter((c): c is DeviceCalendar => c !== null)
           : [];
         const events = Array.isArray(payload.events)
           ? payload.events.map(parseDeviceEvent).filter((e): e is DeviceCalendarEvent => e !== null)
           : [];
-        return { calendars, events };
+        const lastSyncedAt =
+          typeof payload.lastSyncedAt === 'string' ? payload.lastSyncedAt : null;
+        return { calendars, events, lastSyncedAt };
       } catch (error) {
         if (error instanceof ApiError && error.isNotFound) {
-          return { calendars: [], events: [] };
+          return { calendars: [], events: [], lastSyncedAt: null };
         }
         throw error;
       }

@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { buildMonthGrid, formatTimeRange, parseDateKey } from '$lib/bkk';
+  import { buildMonthGrid, formatTimeRange, minutesToHHMM, parseDateKey } from '$lib/bkk';
+  import { layoutMonthWeek, layoutSpanRows } from '$lib/spans';
   import type { DaySchedule } from '$lib/types';
+  import SpanBar from './SpanBar.svelte';
 
   interface Props {
     anchorDate: string;
@@ -11,96 +13,108 @@
 
   let { anchorDate, todayKey, schedules, onOpenDay }: Props = $props();
 
+  /** Space above the first line (padding and day number) and below the last, per cell. */
+  const HEAD_PX = 32;
+  const FOOT_PX = 3;
+  const LINE_PX = 18;
+  const GAP_PX = 2;
+
+  let rowsHeight = $state(0);
+
   const rows = $derived(buildMonthGrid(anchorDate));
   const currentMonth = $derived(parseDateKey(anchorDate)?.month ?? 1);
   const weekdayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-  const MAX_CHIPS = 4;
-  const gridRows = $derived(
-    rows.map((row) =>
-      row.map((dateKey) => {
-        const parts = parseDateKey(dateKey);
-        const chips = chipsForDay(dateKey);
-        return {
-          dateKey,
-          dayNum: parts?.day ?? '',
-          outside: parts?.month !== currentMonth,
-          isToday: dateKey === todayKey,
-          visible: chips.visible,
-          extra: chips.extra,
-        };
-      }),
-    ),
-  );
+  /** Lines of bars and chips that fit in one cell; 4 until the grid has been measured. */
+  const capacity = $derived.by(() => {
+    if (rowsHeight <= 0) return 4;
+    const room = rowsHeight / rows.length - HEAD_PX - FOOT_PX;
+    return Math.max(1, Math.floor((room + GAP_PX) / (LINE_PX + GAP_PX)));
+  });
 
   interface MonthChip {
     id: string;
     label: string;
-    kind: 'allday' | 'event' | 'block' | 'strip';
+    tooltip: string;
+    sortMin: number;
+    kind: 'event' | 'block' | 'strip';
     color?: string;
     colorIndex?: number | null;
     isArea?: boolean;
   }
 
-  function chipsForDay(dateKey: string): { visible: MonthChip[]; extra: number } {
+  const weeks = $derived(
+    rows.map((row) => {
+      const dayChips = row.map(chipsForDay);
+      const segments = layoutSpanRows(
+        row.flatMap((dateKey) => schedules.get(dateKey)?.spanEvents ?? []),
+        row,
+      );
+      const layout = layoutMonthWeek(
+        segments,
+        dayChips.map((chips) => chips.length),
+        capacity,
+      );
+      return {
+        bars: layout.bars,
+        cells: row.map((dateKey, col) => {
+          const parts = parseDateKey(dateKey);
+          const column = layout.columns[col];
+          return {
+            dateKey,
+            col,
+            dayNum: parts?.day ?? '',
+            outside: parts?.month !== currentMonth,
+            isToday: dateKey === todayKey,
+            chips: (column?.chipRows ?? []).flatMap((line, i) => {
+              const chip = dayChips[col]?.[i];
+              return chip ? [{ ...chip, line }] : [];
+            }),
+            more: column?.more ?? 0,
+          };
+        }),
+      };
+    }),
+  );
+
+  function chipsForDay(dateKey: string): MonthChip[] {
     const schedule = schedules.get(dateKey);
-    if (!schedule) return { visible: [], extra: 0 };
+    if (!schedule) return [];
     const chips: MonthChip[] = [];
-
-    for (const ad of schedule.allDayEvents) {
-      chips.push({
-        id: `ad:${ad.event.calendarKey}:${ad.event.eventId}`,
-        label: ad.event.title,
-        kind: 'allday',
-        color: ad.color,
-      });
-    }
-
-    const timedEntries: Array<{ sortMin: number; chip: MonthChip }> = [];
     for (const item of schedule.timedItems) {
+      const time = minutesToHHMM(item.startMin);
+      const range = formatTimeRange(item.startMin, item.endMin);
       if (item.kind === 'block') {
-        const time = formatTimeRange(item.startMin, item.endMin).split('–')[0] ?? '';
-        timedEntries.push({
+        chips.push({
+          id: item.id,
+          label: `${time} ${item.block.title}`,
+          tooltip: `${item.block.title} · ${range}`,
           sortMin: item.startMin,
-          chip: {
-            id: item.id,
-            label: `${time} ${item.block.title}`,
-            kind: 'block',
-            colorIndex: item.colorIndex,
-            isArea: item.isArea,
-          },
+          kind: 'block',
+          colorIndex: item.colorIndex,
+          isArea: item.isArea,
         });
       } else {
-        const time = formatTimeRange(item.startMin, item.endMin).split('–')[0] ?? '';
-        timedEntries.push({
+        chips.push({
+          id: item.id,
+          label: `${time} ${item.event.title}`,
+          tooltip: `${item.event.title} · ${range} (${item.calendar?.name ?? 'Calendar'})`,
           sortMin: item.startMin,
-          chip: {
-            id: item.id,
-            label: `${time} ${item.event.title}`,
-            kind: 'event',
-            color: item.color,
-          },
+          kind: 'event',
+          color: item.color,
         });
       }
     }
     for (const strip of schedule.projectStrips) {
-      timedEntries.push({
+      chips.push({
+        id: `strip:${strip.projectId}:${strip.startMin}`,
+        label: strip.label,
+        tooltip: strip.label,
         sortMin: strip.startMin,
-        chip: {
-          id: `strip:${strip.projectId}:${strip.startMin}`,
-          label: strip.label,
-          kind: 'strip',
-          colorIndex: strip.colorIndex,
-        },
+        kind: 'strip',
+        colorIndex: strip.colorIndex,
       });
     }
-    timedEntries.sort((a, b) => a.sortMin - b.sortMin);
-    for (const entry of timedEntries) {
-      chips.push(entry.chip);
-    }
-
-    const visible = chips.slice(0, MAX_CHIPS);
-    const extra = Math.max(0, chips.length - MAX_CHIPS);
-    return { visible, extra };
+    return chips.sort((a, b) => a.sortMin - b.sortMin);
   }
 </script>
 
@@ -111,10 +125,10 @@
     {/each}
   </div>
 
-  <div class="month-rows" style={`--row-count: ${rows.length}`}>
-    {#each gridRows as row, rIdx (rIdx)}
+  <div class="month-rows" style={`--row-count: ${rows.length}`} bind:clientHeight={rowsHeight}>
+    {#each weeks as week, rIdx (rIdx)}
       <div class="month-row">
-        {#each row as cell (cell.dateKey)}
+        {#each week.cells as cell (cell.dateKey)}
           <button
             type="button"
             class={['day-cell', { outside: cell.outside }]}
@@ -122,33 +136,48 @@
             onclick={() => onOpenDay(cell.dateKey)}
           >
             <span class={['day-num', 'tabular', { today: cell.isToday }]}>{cell.dayNum}</span>
-            <div class="chip-stack">
-              {#each cell.visible as chip (chip.id)}
-                {#if chip.kind === 'allday'}
-                  <span class="chip chip-allday" style={`--ev-color: ${chip.color ?? 'var(--accent)'}`}>
-                    {chip.label}
-                  </span>
-                {:else if chip.kind === 'event'}
-                  <span class="chip chip-event" style={`--ev-color: ${chip.color ?? 'var(--accent)'}`}>
-                    {chip.label}
-                  </span>
-                {:else if chip.kind === 'strip'}
-                  <span class="chip chip-strip">{chip.label}</span>
-                {:else}
-                  <span
-                    class={['chip', 'chip-block', { area: chip.isArea && chip.colorIndex === null }]}
-                    data-proj={chip.colorIndex ?? undefined}
-                  >
-                    {chip.label}
-                  </span>
-                {/if}
-              {/each}
-              {#if cell.extra > 0}
-                <span class="more-label tabular">+{cell.extra} more</span>
-              {/if}
-            </div>
           </button>
         {/each}
+
+        <!-- Laid over the cells so a bar can run across several of them. -->
+        <div class="lines">
+          {#each week.bars as segment (segment.span.id)}
+            <SpanBar
+              {segment}
+              onOpen={(col) => onOpenDay(week.cells[col]?.dateKey ?? anchorDate)}
+            />
+          {/each}
+          {#each week.cells as cell (cell.dateKey)}
+            {#each cell.chips as chip (chip.id)}
+              <button
+                type="button"
+                tabindex="-1"
+                class={[
+                  'chip',
+                  `chip-${chip.kind}`,
+                  { area: chip.kind === 'block' && chip.isArea && chip.colorIndex === null },
+                ]}
+                data-proj={chip.kind === 'block' ? (chip.colorIndex ?? undefined) : undefined}
+                style={`grid-column: ${cell.col + 1}; grid-row: ${chip.line + 1}; --ev-color: ${chip.color ?? 'var(--accent)'};`}
+                title={chip.tooltip}
+                onclick={() => onOpenDay(cell.dateKey)}
+              >
+                {chip.label}
+              </button>
+            {/each}
+            {#if cell.more > 0}
+              <button
+                type="button"
+                tabindex="-1"
+                class="more-label tabular"
+                style={`grid-column: ${cell.col + 1}; grid-row: ${capacity};`}
+                onclick={() => onOpenDay(cell.dateKey)}
+              >
+                +{cell.more} more
+              </button>
+            {/if}
+          {/each}
+        </div>
       </div>
     {/each}
   </div>
@@ -196,6 +225,7 @@
   }
 
   .month-row {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     border-bottom: 1px solid var(--border-subtle);
@@ -214,7 +244,6 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
     text-align: left;
     cursor: pointer;
     min-width: 0;
@@ -253,23 +282,37 @@
     font-weight: 600;
   }
 
-  .chip-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
+  .lines {
+    position: absolute;
+    top: 32px;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-rows: 18px;
+    row-gap: 2px;
+    align-content: start;
     overflow: hidden;
+    pointer-events: none;
   }
 
   .chip {
     display: block;
-    font-size: 11px;
-    line-height: 1.35;
-    padding: 1px 6px;
+    min-width: 0;
+    height: 18px;
+    margin: 0 3px 0 4px;
+    padding: 0 6px;
+    border: 1px solid transparent;
     border-radius: 4px;
+    font-size: 11px;
+    line-height: 16px;
+    text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
   }
 
   .chip-block {
@@ -291,24 +334,37 @@
   .chip-block[data-proj='4'] { background: var(--proj-4-bg); color: var(--proj-4-text); border-left-color: var(--proj-4-border); }
   .chip-block[data-proj='5'] { background: var(--proj-5-bg); color: var(--proj-5-text); border-left-color: var(--proj-5-border); }
 
-  .chip-event,
-  .chip-allday {
+  .chip-event {
     background: transparent;
-    border: 1px solid var(--ev-color);
+    border-color: var(--ev-color);
     color: var(--text);
   }
 
   .chip-strip {
     background: var(--strip-bg);
-    border: 1px solid var(--strip-border);
+    border-color: var(--strip-border);
     color: var(--strip-text);
     font-style: italic;
   }
 
   .more-label {
+    min-width: 0;
+    margin: 0 3px 0 4px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
     font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
-    padding: 0 4px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    color: var(--text-secondary);
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .more-label:hover {
+    background: var(--surface-hover);
   }
 </style>

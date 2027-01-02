@@ -625,3 +625,80 @@ async fn device_calendar_auth_limits_and_error_privacy() -> Result<(), Box<dyn s
     assert!(!r.contains("SECRET_TITLE_ECHO"));
     Ok(())
 }
+
+#[tokio::test]
+async fn device_events_report_when_the_phone_last_sent() -> Result<(), Box<dyn std::error::Error>> {
+    let state = AppState::new(db::open_in_memory()?);
+    let (_id, tok) = state
+        .write(|c| {
+            issue_token(
+                c,
+                "phone-cal",
+                &[TokenScope::WriteCalendar, TokenScope::ReadCalendar],
+                Some("pixel"),
+                None,
+            )
+        })
+        .await?;
+    let addr = spawn_test_server(state.clone()).await?;
+    let read = "/v1/calendar/device-events?from=2027-01-01&to=2027-01-10";
+    let last_synced = |body: String| -> Result<Value, Box<dyn std::error::Error>> {
+        Ok(serde_json::from_str::<Value>(&body)?["lastSyncedAt"].clone())
+    };
+
+    let (status, body) = send_http(addr, "GET", read, Some(&tok), None).await?;
+    assert_eq!(status, 200);
+    assert!(last_synced(body)?.is_null());
+
+    let sync = json!({
+        "deviceId": "pixel",
+        "from": "2027-01-01",
+        "to": "2027-01-10",
+        "calendars": [{
+            "calendarId": 1, "name": "Cal", "color": "#112233",
+            "accessLevel": 700, "ownerAccount": "", "accountType": "local", "isKey": true
+        }],
+        "events": []
+    })
+    .to_string();
+    let path = "/v1/calendar/device-sync";
+    let (status, _) = send_http(addr, "POST", path, Some(&tok), Some(&sync)).await?;
+    assert_eq!(status, 200);
+
+    // An unchanged replay is still the phone sending its calendars.
+    state
+        .write(|c| {
+            c.execute(
+                "UPDATE device_calendars SET updated_at = '2020-01-01T00:00:00.000Z'",
+                [],
+            )?;
+            Ok(())
+        })
+        .await?;
+    let (_, body) = send_http(addr, "GET", read, Some(&tok), None).await?;
+    assert_eq!(last_synced(body)?, "2020-01-01T07:00:00+07:00");
+
+    let before = chrono::Utc::now().timestamp();
+    let (status, _) = send_http(addr, "POST", path, Some(&tok), Some(&sync)).await?;
+    assert_eq!(status, 200);
+    let (_, body) = send_http(addr, "GET", read, Some(&tok), None).await?;
+    let at = last_synced(body)?;
+    let at = at.as_str().ok_or("lastSyncedAt after a replay")?;
+    assert!(at.ends_with("+07:00"));
+    assert!(chrono::DateTime::parse_from_rfc3339(at)?.timestamp() >= before);
+
+    // A calendar the phone no longer sends does not count.
+    let none = json!({
+        "deviceId": "pixel",
+        "from": "2027-01-01",
+        "to": "2027-01-10",
+        "calendars": [],
+        "events": []
+    })
+    .to_string();
+    let (status, _) = send_http(addr, "POST", path, Some(&tok), Some(&none)).await?;
+    assert_eq!(status, 200);
+    let (_, body) = send_http(addr, "GET", read, Some(&tok), None).await?;
+    assert!(last_synced(body)?.is_null());
+    Ok(())
+}

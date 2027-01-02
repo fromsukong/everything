@@ -6,11 +6,11 @@ use crate::features::calendar::device_events_validate::validate_events;
 use crate::features::calendar::device_query_repo;
 use crate::features::calendar::device_repo;
 use crate::features::calendar::device_validate::{
-    parse_window, validate_calendars, validate_device_id,
+    bkk_offset, parse_window, validate_calendars, validate_device_id,
 };
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use everything_domain::TokenScope;
 
 pub async fn sync_device_calendar(
@@ -45,4 +45,16 @@ pub async fn list_device_calendar_events(
             Ok((calendars, events))
         })
         .await
+}
+
+/// When the phone last sent its calendars, in Asia/Bangkok.
+pub async fn last_device_sync(state: &AppState) -> Result<Option<String>, AppError> {
+    let stored = state.read(device_query_repo::last_device_sync).await?;
+    let bkk = bkk_offset()?;
+    Ok(stored
+        .and_then(|raw| DateTime::parse_from_rfc3339(&raw).ok())
+        .map(|at| {
+            at.with_timezone(&bkk)
+                .to_rfc3339_opts(SecondsFormat::Secs, false)
+        }))
 }
