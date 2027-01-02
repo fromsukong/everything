@@ -47,7 +47,7 @@ fn v10_migration_applies_from_v8_and_v9() -> Result<(), Box<dyn std::error::Erro
         db::migrations::apply(&conn)?;
         db::migrations::apply(&conn)?;
         let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-        assert_eq!(ver, 15);
+        assert_eq!(ver, 16);
         let count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
              AND name IN ('money_budgets', 'money_payee_rules', 'money_tx_overrides')",

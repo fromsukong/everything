@@ -86,7 +86,7 @@
   const emptyText = $derived.by(() => {
     const where =
       space.kind === 'personal'
-        ? ' in Personal'
+        ? ' in Life'
         : space.kind === 'project'
           ? ` in ${activeProjects.find((p) => p.id === space.projectId)?.title ?? 'this project'}`
           : '';

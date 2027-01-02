@@ -354,7 +354,7 @@
         <div class="field">
           <label for="bp-para">Project or area</label>
           <select id="bp-para" bind:value={paraItemId}>
-            <option value="">Personal (none)</option>
+            <option value="">Life (none)</option>
             {#if projects.length > 0}
               <optgroup label="Projects">
                 {#each projects as p (p.id)}

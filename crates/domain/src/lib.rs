@@ -1,5 +1,7 @@
 pub mod blocks;
 pub mod drive_guard;
+mod goal_types;
+pub mod goals;
 mod habit_types;
 pub mod habits;
 pub mod health;
@@ -10,6 +12,7 @@ mod kplus_header;
 pub mod models;
 pub mod money;
 pub mod money_ledger;
+pub mod money_ledger_save;
 pub mod money_ledger_types;
 pub mod money_notif;
 pub mod money_owe;
@@ -31,6 +34,11 @@ pub use blocks::{
 };
 
 pub use drive_guard::{DriveNodeMetadata, is_allowed_drive_node, is_denied_drive_entry};
+pub use goals::{
+    Goal, GoalMeasure, GoalMetricValue, GoalPace, GoalProgress, GoalStatus, GoalStep,
+    evaluate_habit_goal, evaluate_save_goal, evaluate_spend_goal, evaluate_steps_goal,
+    evaluate_weight_goal,
+};
 pub use habits::{
     DayState, HabitDay, HabitDefinition, HabitEvidence, HabitKind, HabitParams, HabitProgress,
     StreakUnit, bed_before_cutoff_ms, evaluate_habit,
@@ -61,9 +69,10 @@ pub use money::{
     MoneyStatementMeta, MoneySummary, MoneyTransactionView,
 };
 pub use money_ledger::{compute_money_month, last_six_months};
+pub use money_ledger_save::compute_money_saved_since;
 pub use money_ledger_types::{
     LedgerContext, LedgerInputTx, MoneyHistoryPoint, MoneyMonthPayee, MoneyMonthTx, MoneyMonthView,
-    PayeeRule, TxOverride, TxTreatment,
+    MoneySavedSummary, PayeeRule, TxOverride, TxTreatment,
 };
 pub use money_notif::{
     AlertTransaction, KPLUS_PACKAGE, MAKE_ACCOUNT_TAIL, MAKE_PACKAGE, is_generic_payee,

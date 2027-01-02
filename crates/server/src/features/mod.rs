@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod blocks;
 pub mod calendar;
+pub mod goals;
 pub mod habits;
 pub mod health;
 pub mod mcp;

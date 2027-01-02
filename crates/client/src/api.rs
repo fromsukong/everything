@@ -1,7 +1,7 @@
 use crate::activity::{ActivityBatch, ActivityBatchResult, ActivityEvent};
 use crate::config::{ClientConfig, ConfigError, load_config, validate_base_url};
 use everything_domain::{
-    BodyMetric, ExternalTaskUpsert, HealthSummary, ParaItem, SleepNight, Task,
+    BodyMetric, ExternalTaskUpsert, Goal, HabitProgress, HealthSummary, ParaItem, SleepNight, Task,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -201,6 +201,33 @@ impl EverythingClient {
         Ok(serde_json::from_value(val)?)
     }
 
+    pub fn list_goals(&self) -> Result<Vec<Goal>, ApiError> {
+        let val = self.get_value("/v1/goals", &[], true)?;
+        decode_required_field(val, "goals")
+    }
+
+    pub fn put_goal(&self, id: &str, body: &Value) -> Result<Goal, ApiError> {
+        let path = format!("/v1/goals/{}", encode_path_segment(id));
+        let val = self.put_value(&path, body, true)?;
+        decode_required_field(val, "goal")
+    }
+
+    pub fn list_habits(&self, days: Option<u32>) -> Result<Vec<HabitProgress>, ApiError> {
+        let days_str = days.map(|d| d.to_string());
+        let mut query = Vec::new();
+        if let Some(d) = days_str.as_deref() {
+            query.push(("days", d));
+        }
+        let val = self.get_value("/v1/habits", &query, true)?;
+        decode_required_field(val, "habits")
+    }
+
+    pub fn put_habit(&self, id: &str, body: &Value) -> Result<HabitProgress, ApiError> {
+        let path = format!("/v1/habits/{}", encode_path_segment(id));
+        let val = self.put_value(&path, body, true)?;
+        decode_required_field(val, "habit")
+    }
+
     fn url(&self, path: &str) -> Result<String, ApiError> {
         let base = validate_base_url(&self.config.base_url)?;
         Ok(format!("{base}{path}"))
@@ -225,6 +252,11 @@ impl EverythingClient {
 
     fn post_value(&self, path: &str, body: &Value, auth: bool) -> Result<Value, ApiError> {
         let req = self.apply_headers(self.agent.post(&self.url(path)?), auth);
+        decode_response(req.send_json(body))
+    }
+
+    fn put_value(&self, path: &str, body: &Value, auth: bool) -> Result<Value, ApiError> {
+        let req = self.apply_headers(self.agent.put(&self.url(path)?), auth);
         decode_response(req.send_json(body))
     }
 }

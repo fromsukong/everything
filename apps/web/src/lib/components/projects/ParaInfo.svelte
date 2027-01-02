@@ -34,7 +34,7 @@
   );
   const spaceText = $derived(
     item.type === 'area'
-      ? 'Part of Personal'
+      ? 'Part of Life'
       : item.type === 'project' && item.status === 'active'
         ? 'Its own space'
         : null,

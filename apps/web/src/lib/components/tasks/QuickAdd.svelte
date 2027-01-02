@@ -133,7 +133,7 @@
         <label class="option">
           <span>Space</span>
           <select value={projectId} onchange={(e) => (pickedProject = e.currentTarget.value)}>
-            <option value="">Personal</option>
+            <option value="">Life</option>
             {#each projects as project (project.id)}
               <option value={project.id}>{project.title}</option>
             {/each}

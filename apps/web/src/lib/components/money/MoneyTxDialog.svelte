@@ -127,7 +127,7 @@
       <div class="chips">
         <label class={['chip', { selected: space === 'personal' }]}>
           <input type="radio" name="money-space" value="personal" bind:group={space} />
-          Personal
+          Life
         </label>
         {#each projects as project (project.id)}
           <label class={['chip', { selected: space === project.id }]}>

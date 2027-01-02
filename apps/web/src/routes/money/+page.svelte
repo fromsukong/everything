@@ -79,7 +79,7 @@
   const editingOwe = $derived(editor?.kind === 'owe' ? editor.mode : null);
 
   function spaceLabel(key: string): string {
-    if (key === 'personal') return 'Personal';
+    if (key === 'personal') return 'Life';
     return activeProjects.find((p) => p.id === key)?.title ?? 'this project';
   }
 

@@ -1,5 +1,6 @@
 mod activity;
 mod commands;
+mod goals;
 mod issues;
 
 use clap::{Parser, Subcommand, ValueEnum};
@@ -150,6 +151,16 @@ enum Commands {
     Activity {
         #[command(subcommand)]
         action: ActivityCommands,
+    },
+    /// Track goals and live progress.
+    Goals {
+        #[command(subcommand)]
+        action: goals::GoalsCommands,
+    },
+    /// Track measured habits.
+    Habits {
+        #[command(subcommand)]
+        action: goals::HabitsCommands,
     },
 }
 
@@ -342,5 +353,7 @@ fn main() -> ExitCode {
                 activity::cmd_activity_collect(json, watch)
             }
         },
+        Commands::Goals { action } => goals::cmd_goals(json, action),
+        Commands::Habits { action } => goals::cmd_habits(json, action),
     }
 }

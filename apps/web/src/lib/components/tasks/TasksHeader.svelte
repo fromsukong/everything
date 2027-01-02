@@ -63,7 +63,7 @@
       value={spaceStorageKey(space)}
       onchange={(e) => onChangeSpace(e.currentTarget.value)}
     >
-      <option value={PERSONAL_SPACE_KEY}>Personal</option>
+      <option value={PERSONAL_SPACE_KEY}>Life</option>
       {#each activeProjects as project (project.id)}
         <option value={project.id}>{project.title}</option>
       {/each}

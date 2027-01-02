@@ -13,6 +13,12 @@ import { formatIsoDateKey } from './bkk';
 import { type BodySummary, parseBodySummary } from './body';
 import type { WeightLogBody } from './body-actions';
 import {
+  type Goal,
+  type UpsertGoalBody,
+  parseGoalResponse,
+  parseGoalsResponse,
+} from './goals';
+import {
   type Habit,
   HABITS_DAYS,
   type UpsertHabitBody,
@@ -528,6 +534,54 @@ export function createApiClient(config: ServerConfig) {
 
     async deleteHabit(id: string): Promise<void> {
       await request(`/v1/habits/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+
+    async listGoals(): Promise<Goal[]> {
+      const payload = await request('/v1/goals', { method: 'GET' });
+      const goals = parseGoalsResponse(payload);
+      if (!goals) throw new ApiError(200, 'Unexpected response from GET /v1/goals.');
+      return goals;
+    },
+
+    async putGoal(id: string, body: UpsertGoalBody): Promise<Goal> {
+      const payload = await request(`/v1/goals/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
+      const goal = parseGoalResponse(payload);
+      if (!goal) throw new ApiError(200, 'Unexpected response from PUT /v1/goals.');
+      return goal;
+    },
+
+    async completeGoal(id: string): Promise<Goal> {
+      const payload = await request(`/v1/goals/${encodeURIComponent(id)}/complete`, {
+        method: 'POST',
+      });
+      const goal = parseGoalResponse(payload);
+      if (!goal) throw new ApiError(200, 'Unexpected response from POST /v1/goals/complete.');
+      return goal;
+    },
+
+    async dropGoal(id: string): Promise<Goal> {
+      const payload = await request(`/v1/goals/${encodeURIComponent(id)}/drop`, {
+        method: 'POST',
+      });
+      const goal = parseGoalResponse(payload);
+      if (!goal) throw new ApiError(200, 'Unexpected response from POST /v1/goals/drop.');
+      return goal;
+    },
+
+    async reopenGoal(id: string): Promise<Goal> {
+      const payload = await request(`/v1/goals/${encodeURIComponent(id)}/reopen`, {
+        method: 'POST',
+      });
+      const goal = parseGoalResponse(payload);
+      if (!goal) throw new ApiError(200, 'Unexpected response from POST /v1/goals/reopen.');
+      return goal;
+    },
+
+    async deleteGoal(id: string): Promise<void> {
+      await request(`/v1/goals/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
 
     async getMoneyMonth(month: string, space: string): Promise<MoneyMonth> {

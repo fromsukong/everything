@@ -192,7 +192,7 @@
         <label class="field">
           <span>Space</span>
           <select bind:value={space} disabled={saving}>
-            <option value="personal">Personal</option>
+            <option value="personal">Life</option>
             {#each projects as p (p.id)}
               <option value={p.id}>{p.title}</option>
             {/each}

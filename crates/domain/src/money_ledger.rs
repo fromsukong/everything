@@ -14,12 +14,38 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 const HISTORY_MONTH_COUNT: usize = 6;
 
-struct ResolvedTx {
-    raw: LedgerInputTx,
-    month: String,
-    is_own: bool,
-    treatment: TxTreatment,
-    space: String,
+pub(crate) struct ResolvedTx {
+    pub(crate) raw: LedgerInputTx,
+    pub(crate) month: String,
+    pub(crate) is_own: bool,
+    pub(crate) treatment: TxTreatment,
+    pub(crate) space: String,
+}
+
+pub(crate) fn prepare_ledger<'a>(
+    ctx: &'a LedgerContext<'a>,
+    inputs: Vec<LedgerInputTx>,
+) -> (HashMap<String, Vec<&'a MoneyOwe>>, Vec<ResolvedTx>) {
+    let (kept, remapped) = drop_alerts_with_remap(inputs, ctx.statement_cutoffs);
+    let effective_overrides = resolve_effective_overrides(ctx.overrides, &remapped);
+
+    let mut owes_by_tx: HashMap<String, Vec<&'a MoneyOwe>> = HashMap::new();
+    for owe in ctx.owes {
+        if let Some(tx_id) = owe.tx_id.as_deref() {
+            let eff = remapped
+                .get(tx_id)
+                .cloned()
+                .unwrap_or_else(|| tx_id.to_string());
+            owes_by_tx.entry(eff).or_default().push(owe);
+        }
+    }
+    let paired_own = detect_own_transfer_pairs(&kept);
+    let resolved = kept
+        .into_iter()
+        .enumerate()
+        .map(|(i, raw)| resolve_tx(ctx, &effective_overrides, raw, paired_own.contains(&i)))
+        .collect();
+    (owes_by_tx, resolved)
 }
 
 pub fn last_six_months(month: &str) -> Vec<String> {
@@ -39,31 +65,13 @@ pub fn last_six_months(month: &str) -> Vec<String> {
 }
 
 pub fn compute_money_month(ctx: &LedgerContext<'_>, inputs: Vec<LedgerInputTx>) -> MoneyMonthView {
-    let (kept, remapped) = drop_alerts_with_remap(inputs, ctx.statement_cutoffs);
-    let effective_overrides = resolve_effective_overrides(ctx.overrides, &remapped);
-
+    let (owes_by_tx, resolved) = prepare_ledger(ctx, inputs);
     let contact_names: HashMap<&str, &str> = ctx
         .contacts
         .iter()
         .map(|c| (c.id.as_str(), c.name.as_str()))
         .collect();
-    let mut owes_by_tx: HashMap<&str, Vec<&MoneyOwe>> = HashMap::new();
-    for owe in ctx.owes {
-        if let Some(tx_id) = owe.tx_id.as_deref() {
-            let eff_id = remapped.get(tx_id).map(String::as_str).unwrap_or(tx_id);
-            owes_by_tx.entry(eff_id).or_default().push(owe);
-        }
-    }
-
     let (_, owed_to_me_satang, i_owe_satang) = compute_contact_balances(ctx.contacts, ctx.owes);
-
-    // Transfer detection always uses full amounts.
-    let paired_own = detect_own_transfer_pairs(&kept);
-    let resolved: Vec<ResolvedTx> = kept
-        .into_iter()
-        .enumerate()
-        .map(|(idx, raw)| resolve_tx(ctx, &effective_overrides, raw, paired_own.contains(&idx)))
-        .collect();
 
     let history_months = last_six_months(ctx.month);
     let mut history_map: BTreeMap<String, i64> =
@@ -297,17 +305,13 @@ fn compute_budget_for_space(
     active_projects: &HashSet<String>,
     budgets: &HashMap<String, i64>,
 ) -> Option<i64> {
-    if space == "all" {
-        let mut found = false;
-        let mut sum = 0i64;
-        for (k, v) in budgets {
-            if (k == "personal" || active_projects.contains(k)) && *v > 0 {
-                found = true;
-                sum = sum.saturating_add(*v);
-            }
-        }
-        found.then_some(sum)
-    } else {
-        budgets.get(space).copied().filter(|v| *v > 0)
+    if space != "all" {
+        return budgets.get(space).copied().filter(|v| *v > 0);
     }
+    let vals: Vec<i64> = budgets
+        .iter()
+        .filter(|(k, v)| (**k == "personal" || active_projects.contains(*k)) && **v > 0)
+        .map(|(_, v)| *v)
+        .collect();
+    (!vals.is_empty()).then(|| vals.into_iter().fold(0i64, i64::saturating_add))
 }

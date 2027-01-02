@@ -73,7 +73,7 @@ fn needed_kinds(habits: &[HabitDefinition]) -> (Vec<&'static str>, bool, bool) {
     (metric_kinds, need_sleep, need_phone_days)
 }
 
-async fn evaluate_all(
+pub(crate) async fn evaluate_all(
     state: &AppState,
     habits: Vec<HabitDefinition>,
     display_days: usize,

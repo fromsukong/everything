@@ -172,6 +172,13 @@ pub struct MoneyMonthView {
     pub transactions: Vec<MoneyMonthTx>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MoneySavedSummary {
+    pub kept_satang: i64,
+    pub has_tx: bool,
+    pub statement_through: Option<String>,
+}
+
 pub struct LedgerContext<'a> {
     pub month: &'a str,
     pub space: &'a str,
