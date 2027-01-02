@@ -47,6 +47,15 @@ import kotlin.reflect.KClass
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import okhttp3.OkHttpClient
+import com.fromsukong.everything.data.TrackedEventEntity
+import com.fromsukong.everything.tracking.ActivityUploader
+import com.fromsukong.everything.tracking.RawUsageEvent
+import com.fromsukong.everything.tracking.TrackingPrefs
+import com.fromsukong.everything.tracking.TrackingRules
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -525,5 +534,56 @@ class RealServerE2ETest {
             nowMs = nowMs + 60_000L,
         )
         assertEquals(CalendarSyncOutcome.Skipped, skipped)
+    }
+
+    @Test
+    fun trackedActivityUploadsAndReadsBackFromRealServer() = runTest {
+        configStore.save(testUrl, testToken, deviceId)
+        val dao = db.trackedEventDao()
+        val nowMs = System.currentTimeMillis()
+        val location = TrackingRules.buildLocationPayload(13.5, 100.5, 12.0, null, 1.5, null, 80, false)
+        val usage = TrackingRules.mapUsageEvent(
+            RawUsageEvent(TrackingRules.EVENT_ACTIVITY_RESUMED, nowMs, "com.example.app"),
+        ) { "Example" }
+        val screen = TrackingRules.mapUsageEvent(
+            RawUsageEvent(TrackingRules.EVENT_SCREEN_INTERACTIVE, nowMs, ""),
+        ) { "" }
+        val notification = TrackedEventEntity(
+            id = UUID.randomUUID().toString(),
+            kind = TrackingRules.KIND_NOTIFICATION,
+            occurredAtMs = nowMs,
+            payload = TrackingRules.buildNotificationPayload(
+                "com.example.chat", "Chat", "ตัวอย่าง", "ข้อความ".repeat(140), null,
+            ),
+        )
+        val rows = listOf(
+            TrackedEventEntity(UUID.randomUUID().toString(), TrackingRules.KIND_LOCATION, nowMs, location),
+            requireNotNull(usage),
+            requireNotNull(screen),
+            notification,
+        )
+        dao.recordAll(rows)
+        val prefs = TrackingPrefs(context)
+
+        val result = ActivityUploader.uploadPending(api, configStore.load(), dao, prefs)
+
+        assertEquals(false, result.failed)
+        assertEquals(4, result.uploadedCount)
+        assertTrue(dao.listOldest(10).isEmpty())
+        val date = TrackingRules.formatOccurredAtBkk(nowMs).take(10)
+        val request = Request.Builder()
+            .url("$testUrl/v1/activity/events?date=$date")
+            .header("Authorization", "Bearer $testToken")
+            .build()
+        val body = OkHttpClient().newCall(request).execute().use { response ->
+            assertEquals(200, response.code)
+            requireNotNull(response.body).string()
+        }
+        val stored = EverythingJson.parseToJsonElement(body).jsonObject.getValue("events").jsonArray
+            .map { it.jsonObject }
+            .associateBy { it.getValue("id").jsonPrimitive.content }
+        assertTrue(stored.keys.containsAll(rows.map { it.id }))
+        val sentLocation = stored.getValue(rows[0].id).getValue("data").jsonObject
+        assertEquals("13.5", sentLocation.getValue("lat").jsonPrimitive.content)
     }
 }
