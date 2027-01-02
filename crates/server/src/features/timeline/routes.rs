@@ -24,6 +24,15 @@ async fn timeline(
     Query(query): Query<TimelineQuery>,
 ) -> Result<Json<Value>, AppError> {
     token.require_scope(TokenScope::ReadActivity, "read:activity")?;
-    let blocks = service::day_timeline(&state, &query.date).await?;
+    // Plans and sleep are only shown to a token that may read them on their own routes.
+    let sources = service::Sources {
+        plan: token
+            .require_scope(TokenScope::ReadCalendar, "read:calendar")
+            .is_ok(),
+        sleep: token
+            .require_scope(TokenScope::ReadHealth, "read:health")
+            .is_ok(),
+    };
+    let blocks = service::day_timeline(&state, &query.date, sources).await?;
     Ok(Json(json!({ "blocks": blocks })))
 }

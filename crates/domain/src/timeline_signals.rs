@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 const HOUR_MS: i64 = 3_600_000;
 /// Longest an app stays "on screen" with no closing event.
 const APP_OPEN_CAP_MS: i64 = 4 * HOUR_MS;
-/// Longest the laptop stays "active" after its last state change or page visit. The
-/// collector reports changes only, so a suspended laptop never says it stopped.
-const LAPTOP_TRUST_MS: i64 = 3 * HOUR_MS;
+/// Longest the laptop stays "active" after its last report or page visit. The collector
+/// repeats "active" every quarter hour, so a longer silence means it stopped or slept.
+const LAPTOP_TRUST_MS: i64 = HOUR_MS / 2;
 /// Longest quiet stretch of usage events that still shows the phone was being recorded.
 const PHONE_QUIET_CAP_MS: i64 = 4 * HOUR_MS;
 const MAX_FIX_ACCURACY_M: f64 = 100.0;
@@ -71,17 +71,18 @@ pub(crate) struct Signals {
 }
 
 impl Signals {
-    /// Whether usage events on both sides show the phone was recording all through.
+    /// Whether usage events on both sides, and no long silence between them, show the
+    /// phone was recording all through.
     pub(crate) fn usage_covers(&self, start_ms: i64, end_ms: i64) -> bool {
         let before = self.usage_seen.partition_point(|&t| t <= start_ms);
         let after = self.usage_seen.partition_point(|&t| t < end_ms);
-        match (before.checked_sub(1), self.usage_seen.get(after)) {
-            (Some(i), Some(&next)) => self
-                .usage_seen
-                .get(i)
-                .is_some_and(|&prev| next - prev <= PHONE_QUIET_CAP_MS),
-            _ => false,
-        }
+        before
+            .checked_sub(1)
+            .and_then(|first| self.usage_seen.get(first..=after))
+            .is_some_and(|seen| {
+                seen.windows(2)
+                    .all(|pair| matches!(pair, [a, b] if b - a <= PHONE_QUIET_CAP_MS))
+            })
     }
 
     /// Metres moved within the range when the fixes show travel.

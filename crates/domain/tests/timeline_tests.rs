@@ -255,15 +255,20 @@ fn laptop_activity_shows_the_dominant_domains() {
 fn a_laptop_that_never_said_it_stopped_is_not_trusted_for_long() {
     // Suspended while active: the next report comes nine hours later.
     let day = input(vec![laptop(at(9, 0), "active"), laptop(at(18, 0), "idle")]);
-    assert_eq!(known(&derive_timeline(&day)), vec![(540, 720, "Computer")]);
+    assert_eq!(known(&derive_timeline(&day)), vec![(540, 570, "Computer")]);
 
     // Page visits keep proving it was in use.
     let day = input(vec![
         laptop(at(9, 0), "active"),
-        web(at(11, 0), "https://example.com/"),
+        web(at(9, 20), "https://example.com/"),
         laptop(at(13, 0), "idle"),
     ]);
-    assert_eq!(known(&derive_timeline(&day)), vec![(540, 780, "Computer")]);
+    assert_eq!(known(&derive_timeline(&day)), vec![(540, 585, "Computer")]);
+
+    // A session still in progress counts up to its last heartbeat.
+    let beats = (0..8).map(|i| laptop(at(9, i * 15), "active"));
+    let day = input(beats.collect());
+    assert_eq!(known(&derive_timeline(&day)), vec![(540, 645, "Computer")]);
 }
 
 #[test]
@@ -316,6 +321,20 @@ fn a_plan_is_only_likely_while_the_phone_is_seen_idle() {
     // No usage data at all: the plan alone is not evidence.
     day.records.clear();
     assert!(known(&derive_timeline(&day)).is_empty());
+
+    // Events inside the planned time show the phone was still recording.
+    day.records = vec![
+        screen(at(10, 0), "off"),
+        screen(at(13, 5), "on"),
+        screen(at(13, 6), "off"),
+        screen(at(16, 30), "on"),
+    ];
+    day.planned = vec![plan("Invented review", at(13, 0), at(14, 0))];
+    assert_eq!(
+        known(&derive_timeline(&day)),
+        vec![(780, 840, "Invented review")]
+    );
+    day.planned = vec![plan("Invented review", at(14, 0), at(15, 0))];
 
     // Tracking silent for hours on either side: idle cannot be told from off.
     day.records = vec![screen(at(9, 0), "off"), screen(at(19, 0), "on")];

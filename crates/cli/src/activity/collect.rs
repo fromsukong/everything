@@ -167,8 +167,8 @@ pub(crate) fn run_pass(
             )
         {
             events.push(event);
+            report.state_changed = cursor.laptop.map(|c| c.state) != Some(next.state);
             cursor.laptop = Some(next);
-            report.state_changed = true;
         }
         report.state = cursor.laptop.map(|c| c.state);
     }

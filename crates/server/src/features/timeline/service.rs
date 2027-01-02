@@ -128,10 +128,18 @@ async fn planned_items(state: &AppState, date: &str) -> Result<Vec<PlannedItem>,
     Ok(from_blocks.chain(from_events).collect())
 }
 
+/// What the caller may read besides activity itself.
+#[derive(Debug, Clone, Copy)]
+pub struct Sources {
+    pub plan: bool,
+    pub sleep: bool,
+}
+
 /// What happened on a Bangkok date, up to now.
 pub async fn day_timeline(
     state: &AppState,
     raw_date: &str,
+    sources: Sources,
 ) -> Result<Vec<TimelineBlockView>, AppError> {
     let date = parse_iso_date(raw_date).map_err(AppError::BadRequest)?;
     let day_start_ms = bkk_midnight_ms(date)?;
@@ -151,11 +159,19 @@ pub async fn day_timeline(
     let (rows, sleep) = state
         .read(move |conn| {
             let rows = repo::list_signal_rows(conn, from_ms, to_ms, MAX_EVENTS)?;
-            let sleep = repo::list_sleep_bounds(conn, &sleep_from, &sleep_before)?;
+            let sleep = if sources.sleep {
+                repo::list_sleep_bounds(conn, &sleep_from, &sleep_before)?
+            } else {
+                Vec::new()
+            };
             Ok((rows, sleep))
         })
         .await?;
-    let planned = planned_items(state, &date.to_string()).await?;
+    let planned = if sources.plan {
+        planned_items(state, &date.to_string()).await?
+    } else {
+        Vec::new()
+    };
     let input = TimelineInput {
         day_start_ms,
         now_ms,

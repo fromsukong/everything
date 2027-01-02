@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::process::Command;
 
 const IDLE_AFTER_MS: i64 = 5 * 60 * 1_000;
+/// While the laptop is in use, say so again this often. A suspended laptop reports nothing,
+/// so without this the server cannot tell an open session from one that stopped.
+const ACTIVE_HEARTBEAT_MS: i64 = 15 * 60 * 1_000;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Sample {
@@ -65,9 +68,10 @@ fn parse_bool(reply: &str) -> Option<bool> {
     }
 }
 
-/// The event to record when `sample` differs from the previous state, else `None`.
+/// The event to record when `sample` differs from the previous state, or when an active
+/// session is due a heartbeat, else `None`.
 ///
-/// Idle is dated at the last input, but never before the previous event.
+/// Idle and heartbeats are dated at the last input, but never before the previous event.
 pub(crate) fn transition(
     previous: Option<LaptopCursor>,
     sample: Sample,
@@ -80,11 +84,15 @@ pub(crate) fn transition(
     } else {
         LaptopState::Active
     };
-    if previous.is_some_and(|p| p.state == state) {
+    let unchanged = previous.filter(|p| p.state == state);
+    if let Some(p) = unchanged
+        && (state != LaptopState::Active
+            || now_ms.saturating_sub(p.occurred_ms) < ACTIVE_HEARTBEAT_MS)
+    {
         return None;
     }
     let mut occurred_ms = now_ms;
-    if state == LaptopState::Idle {
+    if state == LaptopState::Idle || unchanged.is_some() {
         occurred_ms = now_ms.saturating_sub(sample.idle_ms);
         if let Some(p) = previous {
             occurred_ms = occurred_ms.max(p.occurred_ms.saturating_add(1_000));
@@ -136,6 +144,26 @@ mod tests {
         let locked = transition(idle, sample(500_000, true), later + 100_000);
         assert_eq!(locked.map(|c| c.state), Some(LaptopState::Locked));
         assert_eq!(locked.map(|c| c.occurred_ms), Some(later + 100_000));
+    }
+
+    #[test]
+    fn an_active_session_reports_again_every_quarter_hour() {
+        let first = transition(None, sample(1_000, false), 10_000_000);
+        let due = 10_000_000 + ACTIVE_HEARTBEAT_MS;
+        assert_eq!(transition(first, sample(2_000, false), due - 1), None);
+        assert_eq!(
+            transition(first, sample(2_000, false), due),
+            Some(LaptopCursor {
+                state: LaptopState::Active,
+                occurred_ms: due - 2_000
+            })
+        );
+        // Only an active session has a heartbeat.
+        let locked = transition(first, sample(0, true), due);
+        assert_eq!(
+            transition(locked, sample(0, true), due + ACTIVE_HEARTBEAT_MS),
+            None
+        );
     }
 
     #[test]

@@ -14,20 +14,23 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const DATE: &str = "2020-03-02";
 const ALL_SCOPES: &str =
-    "read:activity,write:activity,write:plan,read:calendar,write:calendar,write:health";
+    "read:activity,write:activity,write:plan,read:calendar,write:calendar,read:health,write:health";
 
-async fn server() -> Result<(SocketAddr, String, String), Box<dyn std::error::Error>> {
+/// Address, a token that may read everything, one without `read:activity`, and one with only that.
+async fn server() -> Result<(SocketAddr, String, String, String), Box<dyn std::error::Error>> {
     let conn = db::open_in_memory()?;
     let (_, writer) = issue_token(&conn, "seed", &parse_scopes_csv(ALL_SCOPES)?, None, None)?;
     let scopes = parse_scopes_csv("read:calendar,read:tasks")?;
     let (_, outsider) = issue_token(&conn, "outsider", &scopes, None, None)?;
+    let scopes = parse_scopes_csv("read:activity")?;
+    let (_, narrow) = issue_token(&conn, "narrow", &scopes, None, None)?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let addr = listener.local_addr()?;
     let router = app::build_router(AppState::new(conn));
     tokio::spawn(async move {
         let _ = axum::serve(listener, router).await;
     });
-    Ok((addr, writer, outsider))
+    Ok((addr, writer, outsider, narrow))
 }
 
 async fn call(
@@ -100,6 +103,7 @@ fn laptop_events() -> Vec<Value> {
     vec![
         event("laptop", "09:00", json!({ "state": "active" })),
         event("web", "09:05", visit),
+        event("laptop", "09:20", json!({ "state": "active" })),
         event("laptop", "09:45", json!({ "state": "locked" })),
     ]
 }
@@ -152,7 +156,7 @@ async fn sync_calendar(addr: SocketAddr, token: &str, mark_own_key: bool) -> Tes
 
 #[tokio::test]
 async fn timeline_is_derived_from_stored_events_and_plan() -> TestResult {
-    let (addr, token, _) = server().await?;
+    let (addr, token, _, _) = server().await?;
     seed(addr, &token).await?;
     let path = format!("/v1/activity/timeline?date={DATE}");
     let (status, body) = call(addr, "GET", &path, &token, None).await?;
@@ -208,8 +212,25 @@ async fn timeline_is_derived_from_stored_events_and_plan() -> TestResult {
 }
 
 #[tokio::test]
+async fn timeline_shows_only_what_the_token_may_read() -> TestResult {
+    let (addr, token, _, narrow) = server().await?;
+    seed(addr, &token).await?;
+    let path = format!("/v1/activity/timeline?date={DATE}");
+    let (status, full) = call(addr, "GET", &path, &token, None).await?;
+    assert_eq!(status, 200);
+    let (status, partial) = call(addr, "GET", &path, &narrow, None).await?;
+    assert_eq!(status, 200);
+    for category in ["sleep", "planned"] {
+        let needle = format!("\"category\":\"{category}\"");
+        assert!(full.contains(&needle), "{category} missing: {full}");
+        assert!(!partial.contains(&needle), "{category} shown: {partial}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn timeline_needs_read_activity_and_a_valid_date() -> TestResult {
-    let (addr, token, outsider) = server().await?;
+    let (addr, token, outsider, _) = server().await?;
     let path = format!("/v1/activity/timeline?date={DATE}");
     let (status, body) = call(addr, "GET", &path, &outsider, None).await?;
     assert_eq!(status, 403);
