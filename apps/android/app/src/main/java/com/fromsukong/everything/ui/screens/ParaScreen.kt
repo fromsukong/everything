@@ -105,6 +105,6 @@ fun ParaScreen(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(88.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }

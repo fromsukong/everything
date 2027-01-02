@@ -34,6 +34,7 @@ import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.SettingsPage
 import com.fromsukong.everything.ui.TimeMode
 import com.fromsukong.everything.ui.TimeTab
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -475,7 +476,8 @@ class ScreenshotTest {
     fun settingsCalendarsSent() = capture(
         "settings_calendars_sent",
         state = baseState().copy(
-            showSettingsScreen = true,
+            activeDestination = AppDestination.ACCOUNT,
+            activeSettingsPage = SettingsPage.CALENDARS,
             calendarLastSentAtMs = now.toEpochMilli(),
             calendarSend = CalendarSendState.Sent(now.toEpochMilli()),
         ),
@@ -485,14 +487,19 @@ class ScreenshotTest {
     fun settingsCalendarsSending() = capture(
         "settings_calendars_sending",
         dark = true,
-        state = baseState().copy(showSettingsScreen = true, calendarSend = CalendarSendState.Sending),
+        state = baseState().copy(
+            activeDestination = AppDestination.ACCOUNT,
+            activeSettingsPage = SettingsPage.CALENDARS,
+            calendarSend = CalendarSendState.Sending,
+        ),
     )
 
     @Test
     fun settingsCalendarsRefused() = capture(
         "settings_calendars_refused",
         state = baseState().copy(
-            showSettingsScreen = true,
+            activeDestination = AppDestination.ACCOUNT,
+            activeSettingsPage = SettingsPage.CALENDARS,
             calendarSyncError = CalendarSyncStore.MISSING_WRITE_CALENDAR_MESSAGE,
             calendarSend = CalendarSendState.Failed(CalendarSyncStore.MISSING_WRITE_CALENDAR_MESSAGE),
         ),

@@ -35,7 +35,6 @@ import com.fromsukong.everything.ui.EverythingThemeTokens
 
 sealed interface HomeTarget {
     data class Destination(val destination: AppDestination) : HomeTarget
-    data object Settings : HomeTarget
 }
 
 enum class HomeActionIcon {
@@ -46,7 +45,6 @@ enum class HomeActionIcon {
     BODY,
     MONEY,
     PROJECTS,
-    SETTINGS,
 }
 
 data class HomeQuickAction(
@@ -58,7 +56,7 @@ data class HomeQuickAction(
 
 /**
  * Single source of truth for the quick-action destinations shown on Today.
- * Add a future destination (e.g. Habits, Goals) as one line here.
+ * Add a future destination as one line here.
  */
 val HomeQuickActions: List<HomeQuickAction> = listOf(
     HomeQuickAction("time", "Time", HomeActionIcon.TIME, HomeTarget.Destination(AppDestination.TIME)),
@@ -68,10 +66,9 @@ val HomeQuickActions: List<HomeQuickAction> = listOf(
     HomeQuickAction("body", "Body", HomeActionIcon.BODY, HomeTarget.Destination(AppDestination.BODY)),
     HomeQuickAction("money", "Money", HomeActionIcon.MONEY, HomeTarget.Destination(AppDestination.MONEY)),
     HomeQuickAction("projects", "Projects", HomeActionIcon.PROJECTS, HomeTarget.Destination(AppDestination.PARA)),
-    HomeQuickAction("settings", "Settings", HomeActionIcon.SETTINGS, HomeTarget.Settings),
 )
 
-private const val QUICK_ACTION_COLUMNS = 3
+private const val QUICK_ACTION_COLUMNS = 4
 
 @Composable
 fun HomeQuickActionsGrid(
@@ -120,7 +117,7 @@ private fun HomeQuickActionTile(
             .background(colors.sheet)
             .border(1.dp, colors.line, shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
@@ -228,17 +225,6 @@ private fun HomeQuickActionGlyph(
                     close()
                 }
                 drawPath(path = path, color = color, style = stroke)
-            }
-            HomeActionIcon.SETTINGS -> {
-                val ys = floatArrayOf(h * 0.25f, h * 0.50f, h * 0.75f)
-                val knobXs = floatArrayOf(w * 0.64f, w * 0.34f, w * 0.58f)
-                val knobR = 2.2.dp.toPx()
-                ys.forEachIndexed { idx, y ->
-                    val kx = knobXs[idx]
-                    drawLine(color, Offset(pad, y), Offset(kx - knobR, y), strokeWidth, StrokeCap.Round)
-                    drawLine(color, Offset(kx + knobR, y), Offset(w - pad, y), strokeWidth, StrokeCap.Round)
-                    drawCircle(color = color, radius = knobR, center = Offset(kx, y), style = stroke)
-                }
             }
         }
     }

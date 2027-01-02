@@ -273,7 +273,6 @@ fun TodayScreen(
             onAction = { target ->
                 when (target) {
                     is HomeTarget.Destination -> onNavigate(target.destination)
-                    HomeTarget.Settings -> onOpenSettings()
                 }
             },
         )
@@ -439,6 +438,6 @@ fun TodayScreen(
             }
         }
         HairlineDivider()
-        Spacer(modifier = Modifier.height(88.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }

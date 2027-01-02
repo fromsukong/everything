@@ -63,10 +63,13 @@ internal fun KeyCalendarsSettingsSection(
     onToggle: (Long) -> Unit,
     onSetCalendarSpace: (Long, String?) -> Unit,
     onRequestPermission: () -> Unit,
+    showHeader: Boolean = true,
 ) {
     val colors = EverythingThemeTokens.colors
     val activeProjectIds = remember(activeProjects) { activeProjects.mapTo(LinkedHashSet()) { it.id } }
-    SectionHeader(title = "KEY CALENDARS")
+    if (showHeader) {
+        SectionHeader(title = "KEY CALENDARS")
+    }
     if (!permissionGranted) {
         Row(
             modifier = Modifier
@@ -272,11 +275,14 @@ internal fun HealthConnectSettingsSection(
     lastError: String?,
     onRequestPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
+    showHeader: Boolean = true,
 ) {
     val colors = EverythingThemeTokens.colors
     val needsPermission = !permissionState.allGranted ||
         (permissionState.backgroundSupported && !permissionState.backgroundGranted)
-    SectionHeader(title = "HEALTH CONNECT")
+    if (showHeader) {
+        SectionHeader(title = "HEALTH CONNECT")
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()

@@ -11,6 +11,7 @@ import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TodayResponse
+import com.fromsukong.everything.domain.AccountActivitySnapshot
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.activeProjectIdsOf
 import com.fromsukong.everything.domain.activeProjectsOf
@@ -40,6 +41,7 @@ enum class AppDestination(val id: String, val label: String) {
     BODY("body", "Body"),
     MONEY("money", "Money"),
     PARA("para", "PARA"),
+    ACCOUNT("account", "Account"),
     ;
 
     companion object {
@@ -91,6 +93,33 @@ data class HoldingSheetState(
     val existing: MoneyHoldingDto? = null,
     val saving: Boolean = false,
     val error: String? = null,
+)
+
+enum class SettingsPage(val id: String, val title: String) {
+    SERVER("server", "Server"),
+    CALENDARS("calendars", "Calendars"),
+    TRACKING("tracking", "Tracking"),
+    HEALTH_CONNECT("health_connect", "Health Connect"),
+    NOTIFICATIONS("notifications", "Notifications"),
+    SYNC("sync", "Sync"),
+}
+
+data class AccountStatsUiState(
+    val doneTasks: List<TaskDto> = emptyList(),
+    val doneTasksLoaded: Boolean = false,
+    val doneTasksError: String? = null,
+    val tasksLoaded: Boolean = false,
+    val habitsLoaded: Boolean = false,
+    val goalsLoaded: Boolean = false,
+    val contactsLoaded: Boolean = false,
+    val accountMoneyMonth: MoneyMonthDto? = null,
+    val accountMoneyError: String? = null,
+    val activitySnapshot: AccountActivitySnapshot? = null,
+    val activityAvailability: HealthAvailability = HealthAvailability.UNAVAILABLE,
+    val activityStepsAllowed: Boolean = false,
+    val activityWorkoutsAllowed: Boolean = false,
+    val activityLoaded: Boolean = false,
+    val activityError: String? = null,
 )
 
 data class MainUiState(
@@ -160,8 +189,8 @@ data class MainUiState(
     val holdingSheet: HoldingSheetState? = null,
     val moneyOwes: MoneyOwesUiState = MoneyOwesUiState(),
     val eventPeople: EventPeopleUiState = EventPeopleUiState(),
-    val showSettingsScreen: Boolean = false,
-    val scrollToTrackingNonce: Long = 0L,
+    val activeSettingsPage: SettingsPage? = null,
+    val accountStats: AccountStatsUiState = AccountStatsUiState(),
     val habits: List<HabitProgressDto> = emptyList(),
     val habitsLoading: Boolean = false,
     val habitsError: String? = null,

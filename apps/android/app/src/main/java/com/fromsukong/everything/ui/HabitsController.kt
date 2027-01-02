@@ -58,7 +58,13 @@ internal class HabitsController(
             val cached = runCatching {
                 EverythingJson.decodeFromString<HabitsListResponse>(raw).habits
             }.getOrNull() ?: return@launch
-            uiState.update { if (it.habits.isEmpty()) it.copy(habits = cached) else it }
+            uiState.update {
+                if (it.habits.isEmpty()) {
+                    it.copy(habits = cached, accountStats = it.accountStats.copy(habitsLoaded = true))
+                } else {
+                    it
+                }
+            }
         }
     }
 
@@ -79,7 +85,12 @@ internal class HabitsController(
                         ),
                     )
                     uiState.update {
-                        it.copy(habits = res.habits, habitsLoading = false, habitsError = null)
+                        it.copy(
+                            habits = res.habits,
+                            habitsLoading = false,
+                            habitsError = null,
+                            accountStats = it.accountStats.copy(habitsLoaded = true),
+                        )
                     }
                 }
                 .onFailure { err ->

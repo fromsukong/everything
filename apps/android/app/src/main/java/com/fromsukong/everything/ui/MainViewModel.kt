@@ -117,7 +117,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val keyCalendarLock = Any()
     private val undoSeq = AtomicLong(1L)
     private val notifPermSeq = AtomicLong(1L)
-    private val trackingScrollSeq = AtomicLong(1L)
     private var syncedTasks: List<TaskDto> = emptyList()
     private var syncedBlocks: List<PlanBlockDto> = emptyList()
     private var pendingOutboxRows: List<OutboxEntity> = emptyList()
@@ -155,6 +154,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (cached != null && _uiState.value.moneyMonth == null) {
                 _uiState.update { it.copy(moneyMonth = cached, moneyMonthKey = it.moneyMonthKey ?: cached.month) }
             }
+            val cachedActivity = loadCachedAccountActivity(dao)
+            if (cachedActivity != null) {
+                _uiState.update { s ->
+                    s.copy(accountStats = s.accountStats.copy(activitySnapshot = cachedActivity))
+                }
+            }
+            refreshActivityForDisplay()
         }
     }
 
@@ -227,7 +233,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<TasksListResponse>(it.payloadJson) }.getOrNull() }
                 if (decoded != null) {
                     syncedTasks = decoded.tasks
+                    _uiState.update { s -> s.copy(accountStats = s.accountStats.copy(tasksLoaded = true)) }
                     applyTaskOverlayAndReschedule()
+                }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeSnapshot(SNAPSHOT_DONE_TASKS_KEY).collect { snapshot ->
+                val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<TasksListResponse>(it.payloadJson) }.getOrNull() }
+                if (decoded != null) {
+                    _uiState.update { s ->
+                        s.copy(
+                            accountStats = s.accountStats.copy(
+                                doneTasks = decoded.tasks,
+                                doneTasksLoaded = true,
+                                doneTasksError = null,
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -309,6 +332,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (_uiState.value.activeDestination == AppDestination.HABITS) habits.refresh()
         if (_uiState.value.activeDestination == AppDestination.GOALS) goals.refresh()
+        if (_uiState.value.activeDestination == AppDestination.ACCOUNT) refreshAccountStats()
+        if (_uiState.value.activeSettingsPage == SettingsPage.HEALTH_CONNECT) refreshActivityForDisplay()
     }
 
     fun refreshNotificationStatus() {
@@ -334,6 +359,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** A newly allowed source is collected right away rather than at the next periodic sync. */
     fun onPhoneSourcePermissionResult() {
         refreshTrackingStatus()
+        refreshActivityForDisplay()
         collectPhoneSources()
     }
 
@@ -380,10 +406,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val match = _uiState.value.allTasks.firstOrNull { it.id == trimmed }
         if (match != null) {
             pendingOpenTaskId = null
-            _uiState.update { it.copy(activeDestination = AppDestination.TASKS, selectedTask = match, showSettingsScreen = false) }
+            _uiState.update { it.copy(activeDestination = AppDestination.TASKS, selectedTask = match, activeSettingsPage = null) }
         } else {
             pendingOpenTaskId = trimmed
-            _uiState.update { it.copy(activeDestination = AppDestination.TASKS, showSettingsScreen = false) }
+            _uiState.update { it.copy(activeDestination = AppDestination.TASKS, activeSettingsPage = null) }
         }
     }
 
@@ -462,11 +488,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onHealthPermissionsResult() {
         refreshHealthStatus()
+        refreshActivityForDisplay()
         if (_uiState.value.config.isConfigured) syncNow()
     }
 
     fun navigate(destination: AppDestination) {
-        _uiState.update { it.copy(activeDestination = destination, showSettingsScreen = false, nowInstant = Instant.now()) }
+        _uiState.update { it.copy(activeDestination = destination, activeSettingsPage = null, nowInstant = Instant.now()) }
         val s = _uiState.value
         if (destination == AppDestination.TIME && s.calendarPermissionGranted && !s.hasPromptedKeyCalendars && s.keyCalendarIds.isEmpty()) {
             _uiState.update { it.copy(showKeyCalendarsSheet = true) }
@@ -486,6 +513,103 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (destination == AppDestination.GOALS) {
             goals.refresh()
             if (_uiState.value.habits.isEmpty()) habits.refresh()
+        }
+        if (destination == AppDestination.ACCOUNT) {
+            refreshAccountStats()
+        }
+    }
+
+    fun refreshAccountStats() {
+        refreshActivityForDisplay()
+        if (!_uiState.value.config.isConfigured) return
+        refreshDoneTasks()
+        habits.refresh()
+        goals.refresh()
+        owes.refreshContacts()
+        refreshAccountMoneyMonth()
+    }
+
+    private fun refreshDoneTasks() {
+        val config = _uiState.value.config
+        if (!config.isConfigured) return
+        viewModelScope.launch {
+            api.listTasks(config, limit = 200, status = "done")
+                .onSuccess { res ->
+                    dao.upsertSnapshot(
+                        com.fromsukong.everything.data.SnapshotEntity(
+                            key = SNAPSHOT_DONE_TASKS_KEY,
+                            payloadJson = EverythingJson.encodeToString(res),
+                            fetchedAtMs = System.currentTimeMillis(),
+                        ),
+                    )
+                    _uiState.update { s ->
+                        s.copy(
+                            accountStats = s.accountStats.copy(
+                                doneTasks = res.tasks,
+                                doneTasksLoaded = true,
+                                doneTasksError = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update { s ->
+                        s.copy(accountStats = s.accountStats.copy(doneTasksError = "Can't reach server"))
+                    }
+                }
+        }
+    }
+
+    private fun refreshAccountMoneyMonth() {
+        val s = _uiState.value
+        if (!s.config.isConfigured) return
+        val monthKey = currentMonthKey(s.todayBkk)
+        viewModelScope.launch {
+            fetchAndCacheMoneyMonth(api, dao, s.config, s.effectiveSpace, monthKey)
+                .onSuccess { dto ->
+                    _uiState.update { cur ->
+                        cur.copy(
+                            accountStats = cur.accountStats.copy(
+                                accountMoneyMonth = dto,
+                                accountMoneyError = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { cur ->
+                        cur.copy(
+                            accountStats = cur.accountStats.copy(
+                                accountMoneyError = moneyErrorMessage(err),
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun refreshActivityForDisplay() {
+        viewModelScope.launch {
+            val now = Instant.now()
+            val today = now.atZone(com.fromsukong.everything.data.BangkokZone).toLocalDate()
+            val result = withContext(Dispatchers.IO) {
+                readAccountActivity(healthActivity, today, now.toEpochMilli())
+            }
+            if (result.snapshot != null) {
+                withContext(Dispatchers.IO) { cacheAccountActivity(dao, result.snapshot) }
+            }
+            _uiState.update { s ->
+                s.copy(
+                    accountStats = s.accountStats.copy(
+                        activityAvailability = result.availability,
+                        activityStepsAllowed = result.stepsAllowed,
+                        activityWorkoutsAllowed = result.workoutsAllowed,
+                        activitySnapshot = result.snapshot ?: s.accountStats.activitySnapshot,
+                        activityLoaded = true,
+                        activityError = result.error,
+                    ),
+                )
+            }
         }
     }
 
@@ -701,7 +825,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun selectSpace(space: SpaceSelection) {
         uiPrefs.setSelectedSpace(space)
-        _uiState.update { it.copy(selectedSpace = space, showSpacesSheet = false, moneyError = null) }
+        _uiState.update {
+            it.copy(
+                selectedSpace = space,
+                showSpacesSheet = false,
+                moneyError = null,
+                accountStats = it.accountStats.copy(accountMoneyMonth = null, accountMoneyError = null),
+            )
+        }
         viewModelScope.launch {
             val cached = loadCachedMoneyMonth(dao, space)
             _uiState.update { it.copy(moneyMonth = cached) }
@@ -715,18 +846,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCaptureKind(kind: CaptureKind) { _uiState.update { it.copy(quickCaptureKind = kind) } }
     fun setCaptureSpace(spaceId: String?) { _uiState.update { it.copy(quickCaptureSpaceId = spaceId) } }
     fun selectTask(task: TaskDto?) { _uiState.update { it.copy(selectedTask = task) } }
-    fun openSettings() { _uiState.update { it.copy(showSettingsScreen = true, connectionTestStatus = null, calendarSend = it.calendarSend as? CalendarSendState.Sending) } }
-    fun openSettingsToTracking() {
+    fun openSettings(page: SettingsPage = SettingsPage.SERVER) {
         _uiState.update {
             it.copy(
-                showSettingsScreen = true,
-                scrollToTrackingNonce = trackingScrollSeq.incrementAndGet(),
+                activeDestination = AppDestination.ACCOUNT,
+                activeSettingsPage = page,
                 connectionTestStatus = null,
                 calendarSend = it.calendarSend as? CalendarSendState.Sending,
             )
         }
+        if (page == SettingsPage.HEALTH_CONNECT) {
+            refreshActivityForDisplay()
+        }
     }
-    fun closeSettings() { _uiState.update { it.copy(showSettingsScreen = false, scrollToTrackingNonce = 0L, connectionTestStatus = null) } }
+    fun openSettingsToTracking() = openSettings(SettingsPage.TRACKING)
+    fun closeSettings() {
+        _uiState.update { it.copy(activeSettingsPage = null, connectionTestStatus = null) }
+    }
     fun clearTransientMessage() { _uiState.update { it.copy(transientMessage = null) } }
 
     fun testConnection(rawBaseUrl: String) {
@@ -750,6 +886,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cleanedToken = rawToken.trim()
         if (!isAllowedServerUrl(cleanedUrl)) return SERVER_URL_POLICY_MESSAGE
         if (cleanedToken.isEmpty()) return "Scoped bearer token is required."
+        val wasConfigured = _uiState.value.config.isConfigured
         configStore.save(cleanedUrl, cleanedToken, rawDeviceId)
         calendarSyncStore.clearBackoff()
         // A new server or token deserves a try now, not after the 403/404 back-off.
@@ -759,7 +896,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 config = configStore.load(),
-                showSettingsScreen = false,
+                activeSettingsPage = null,
+                activeDestination = if (wasConfigured) AppDestination.ACCOUNT else AppDestination.TODAY,
                 authError = false,
                 lastSyncError = null,
                 calendarSyncError = null,
@@ -778,7 +916,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearCredentials() {
         configStore.clearCredentials()
         calendarSyncStore.reset()
-        _uiState.update { it.copy(config = configStore.load(), showSettingsScreen = false, authError = false, lastSyncError = null, calendarLastSentAtMs = null, calendarSyncError = null) }
+        _uiState.update {
+            it.copy(
+                config = configStore.load(),
+                activeSettingsPage = null,
+                activeDestination = AppDestination.TODAY,
+                authError = false,
+                lastSyncError = null,
+                calendarLastSentAtMs = null,
+                calendarSyncError = null,
+            )
+        }
     }
 
     fun syncNow() {

@@ -293,7 +293,7 @@ fun MoneyScreen(
             text = summaryLine,
             style = MaterialTheme.typography.bodySmall,
             color = colors.muted,
-            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 88.dp),
+            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 24.dp),
         )
     }
 }

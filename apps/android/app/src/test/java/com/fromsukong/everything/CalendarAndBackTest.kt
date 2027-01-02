@@ -27,6 +27,7 @@ import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.MainViewModel
+import com.fromsukong.everything.ui.SettingsPage
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -191,9 +192,11 @@ class CalendarAndBackTest {
                 EverythingApp(
                     state = state,
                     actions = EverythingAppActions(
-                        onNavigate = { dest -> state = state.copy(activeDestination = dest, showSettingsScreen = false) },
-                        onOpenSettings = { state = state.copy(showSettingsScreen = true) },
-                        onCloseSettings = { state = state.copy(showSettingsScreen = false) },
+                        onNavigate = { dest -> state = state.copy(activeDestination = dest, activeSettingsPage = null) },
+                        onOpenSettingsPage = { page ->
+                            state = state.copy(activeDestination = AppDestination.ACCOUNT, activeSettingsPage = page)
+                        },
+                        onCloseSettings = { state = state.copy(activeSettingsPage = null) },
                         onOpenCapture = { captureOpened++ },
                     ),
                 )
@@ -203,13 +206,15 @@ class CalendarAndBackTest {
         val destinations = listOf(
             "Time" to AppDestination.TIME,
             "Tasks" to AppDestination.TASKS,
+            "Habits" to AppDestination.HABITS,
+            "Goals" to AppDestination.GOALS,
             "Body" to AppDestination.BODY,
             "Money" to AppDestination.MONEY,
             "Projects" to AppDestination.PARA,
         )
 
         composeRule.waitForIdle()
-        // Floating "+" button works from home
+        // Center "+" button works from home
         composeRule.onNodeWithContentDescription("Quick capture").assertIsDisplayed().performClick()
         assertEquals(1, captureOpened)
 
@@ -223,14 +228,18 @@ class CalendarAndBackTest {
             assertEquals(AppDestination.TODAY, state.activeDestination)
         }
 
-        // Settings quick action opens Settings and its Back closes it
-        composeRule.onNodeWithText("Settings").assertIsDisplayed().performClick()
+        // Settings tile is no longer on Home; Account tab opens Account -> Server page -> Back closes page
+        composeRule.onNodeWithText("Settings").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Account").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        assertTrue(state.showSettingsScreen)
+        assertEquals(AppDestination.ACCOUNT, state.activeDestination)
+        composeRule.onNodeWithText("Server").performClick()
+        composeRule.waitForIdle()
+        assertEquals(SettingsPage.SERVER, state.activeSettingsPage)
         composeRule.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        assertFalse(state.showSettingsScreen)
-        assertEquals(AppDestination.TODAY, state.activeDestination)
+        assertEquals(null, state.activeSettingsPage)
+        assertEquals(AppDestination.ACCOUNT, state.activeDestination)
     }
 
     @Test

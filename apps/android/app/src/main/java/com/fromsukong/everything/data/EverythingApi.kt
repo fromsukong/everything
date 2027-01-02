@@ -69,12 +69,19 @@ class EverythingApi(
             EverythingJson.decodeFromString<TodayResponse>(body)
         }
 
-    suspend fun listTasks(config: ServerConfig, limit: Int = 20): Result<TasksListResponse> =
+    suspend fun listTasks(
+        config: ServerConfig,
+        limit: Int = 20,
+        status: String? = null,
+    ): Result<TasksListResponse> =
         executeGet(
             baseUrl = config.baseUrl,
             pathSegments = listOf("v1", "tasks"),
             bearerToken = config.bearerToken,
-            queryParams = mapOf("limit" to limit.coerceIn(1, 200).toString()),
+            queryParams = buildMap {
+                put("limit", limit.coerceIn(1, 200).toString())
+                if (!status.isNullOrBlank()) put("status", status)
+            },
         ) { body ->
             EverythingJson.decodeFromString<TasksListResponse>(body)
         }

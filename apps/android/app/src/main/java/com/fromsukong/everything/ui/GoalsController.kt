@@ -41,7 +41,13 @@ internal class GoalsController(
             val cached = runCatching {
                 EverythingJson.decodeFromString<GoalsListResponse>(raw).goals
             }.getOrNull() ?: return@launch
-            uiState.update { if (it.goals.isEmpty()) it.copy(goals = cached) else it }
+            uiState.update {
+                if (it.goals.isEmpty()) {
+                    it.copy(goals = cached, accountStats = it.accountStats.copy(goalsLoaded = true))
+                } else {
+                    it
+                }
+            }
         }
     }
 
@@ -62,7 +68,12 @@ internal class GoalsController(
                         ),
                     )
                     uiState.update {
-                        it.copy(goals = res.goals, goalsLoading = false, goalsError = null)
+                        it.copy(
+                            goals = res.goals,
+                            goalsLoading = false,
+                            goalsError = null,
+                            accountStats = it.accountStats.copy(goalsLoaded = true),
+                        )
                     }
                 }
                 .onFailure { err ->

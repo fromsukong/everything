@@ -28,6 +28,7 @@ import java.util.UUID
 import kotlinx.serialization.encodeToString
 
 internal const val SNAPSHOT_TASKS_KEY = "tasks"
+internal const val SNAPSHOT_DONE_TASKS_KEY = "tasks_done"
 internal const val SNAPSHOT_PARA_KEY = "para"
 internal const val SNAPSHOT_SUGGESTIONS_KEY = "task_item_suggestions"
 internal const val COMPLETE_UNDO_DELAY_MS = 5_000L
@@ -45,7 +46,7 @@ internal fun readCalendarWindow(reader: DeviceCalendarReader): CalendarSnapshot 
     }
     val now = Instant.now()
     val today = now.atZone(BangkokZone).toLocalDate()
-    val startMs = today.minusDays(1).atStartOfDay(BangkokZone).toInstant().toEpochMilli()
+    val startMs = today.minusDays(7).atStartOfDay(BangkokZone).toInstant().toEpochMilli()
     val endMs = today.plusDays(29).atStartOfDay(BangkokZone).toInstant().toEpochMilli()
     return CalendarSnapshot(
         permissionGranted = true,
@@ -63,6 +64,9 @@ internal suspend fun refreshSecondarySnapshots(
     val nowMs = System.currentTimeMillis()
     api.listTasks(config, limit = 200).onSuccess { res ->
         dao.upsertSnapshot(SnapshotEntity(SNAPSHOT_TASKS_KEY, EverythingJson.encodeToString(res), nowMs))
+    }
+    api.listTasks(config, limit = 200, status = "done").onSuccess { res ->
+        dao.upsertSnapshot(SnapshotEntity(SNAPSHOT_DONE_TASKS_KEY, EverythingJson.encodeToString(res), nowMs))
     }
     api.listPara(config, limit = 200).onSuccess { res ->
         dao.upsertSnapshot(SnapshotEntity(SNAPSHOT_PARA_KEY, EverythingJson.encodeToString(res), nowMs))

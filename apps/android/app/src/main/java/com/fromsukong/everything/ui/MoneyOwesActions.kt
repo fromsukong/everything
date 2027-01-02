@@ -72,7 +72,14 @@ internal class MoneyOwesController(
         scope.launch {
             val cached = loadCachedContacts(dao) ?: return@launch
             uiState.update { s ->
-                if (s.moneyOwes.contacts.isEmpty()) s.copy(moneyOwes = s.moneyOwes.copy(contacts = cached)) else s
+                if (s.moneyOwes.contacts.isEmpty()) {
+                    s.copy(
+                        moneyOwes = s.moneyOwes.copy(contacts = cached),
+                        accountStats = s.accountStats.copy(contactsLoaded = true),
+                    )
+                } else {
+                    s
+                }
             }
         }
     }
@@ -102,6 +109,7 @@ internal class MoneyOwesController(
                                 error = null,
                                 contactSheet = s.moneyOwes.contactSheet?.copy(contact = refreshedSelected),
                             ),
+                            accountStats = s.accountStats.copy(contactsLoaded = true),
                         )
                     }
                 }
