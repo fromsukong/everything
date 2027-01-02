@@ -343,8 +343,9 @@ describe('project strips and spaces', () => {
 
   test('Personal collapses project blocks and events into strips without titles', () => {
     const calendars: DeviceCalendar[] = [
-      { key: 'cal-a', name: 'Work A', color: '#0f9d58', spaceId: 'proj-a', isKey: false, ownerKey: 'o1' },
-      { key: 'cal-p', name: 'Personal', color: '#1a73e8', spaceId: null, isKey: true, ownerKey: 'o1' },
+      { key: 'cal-a', name: 'Work A', color: '#0f9d58', spaceId: 'proj-a', ownerKey: 'o1' },
+      { key: 'cal-p', name: 'Personal', color: '#1a73e8', spaceId: null, ownerKey: 'o1' },
+      { key: 'cal-s', name: 'Shared', color: '#fbbc04', spaceId: null, ownerKey: 'o2' },
     ];
     const events: DeviceCalendarEvent[] = [
       {
@@ -373,6 +374,14 @@ describe('project strips and spaces', () => {
         endIso: '2027-01-06T15:00:00+07:00',
         allDay: false,
       },
+      {
+        calendarKey: 'cal-s',
+        eventId: 14,
+        title: 'Dinner',
+        startIso: '2027-01-06T19:00:00+07:00',
+        endIso: '2027-01-06T20:00:00+07:00',
+        allDay: false,
+      },
     ];
     const blocks: PlanBlockOccurrence[] = [
       makeBlock({
@@ -398,18 +407,35 @@ describe('project strips and spaces', () => {
       events,
       paraItems,
       space: { kind: 'personal' },
-      showAllCalendars: false,
     });
     expect(personal.spanEvents).toHaveLength(0);
     expect(personal.timedItems.map((i) => (i.kind === 'block' ? i.block.title : i.event.title))).toEqual([
       'Run',
       'Dentist',
+      'Dinner',
     ]);
     expect(personal.projectStrips.map((s) => s.label)).toEqual(['Project A · 09:00–10:30']);
     const serialized = JSON.stringify(personal);
     expect(serialized).not.toContain('Secret Launch Sync');
     expect(serialized).not.toContain('Secret Design Spec');
     expect(serialized).not.toContain('Hidden All Day');
+
+    const allView = buildDaySchedule({
+      dateKey: '2027-01-06',
+      blocks,
+      calendars,
+      events,
+      paraItems,
+      space: { kind: 'all' },
+    });
+    expect(allView.spanEvents.map((e) => e.event.title)).toEqual(['Hidden All Day']);
+    expect(allView.timedItems.map((i) => (i.kind === 'block' ? i.block.title : i.event.title))).toEqual([
+      'Run',
+      'Secret Design Spec',
+      'Secret Launch Sync',
+      'Dentist',
+      'Dinner',
+    ]);
 
     const projView = buildDaySchedule({
       dateKey: '2027-01-06',
@@ -418,7 +444,6 @@ describe('project strips and spaces', () => {
       events,
       paraItems,
       space: { kind: 'project', projectId: 'proj-a' },
-      showAllCalendars: false,
     });
     expect(projView.projectStrips).toHaveLength(0);
     expect(projView.spanEvents.map((e) => e.event.title)).toEqual(['Hidden All Day']);
@@ -459,15 +484,15 @@ describe('project strips and spaces', () => {
 });
 
 describe('collapseDuplicateEvents', () => {
-  test('collapses duplicates by ownerKey + title + start + end and prefers key calendar', () => {
+  test('collapses duplicates by ownerKey + title + start + end with a deterministic choice', () => {
     const calMap = new Map<string, DeviceCalendar>([
-      ['c-nonkey', { key: 'c-nonkey', name: 'Copy', color: '#888888', spaceId: null, isKey: false, ownerKey: 'acct-1' }],
-      ['c-key', { key: 'c-key', name: 'Main', color: '#1a73e8', spaceId: null, isKey: true, ownerKey: 'acct-1' }],
-      ['c-other', { key: 'c-other', name: 'Other', color: '#ea4335', spaceId: null, isKey: true, ownerKey: 'acct-2' }],
+      ['c-b', { key: 'c-b', name: 'Copy', color: '#888888', spaceId: null, ownerKey: 'acct-1' }],
+      ['c-a', { key: 'c-a', name: 'Main', color: '#1a73e8', spaceId: null, ownerKey: 'acct-1' }],
+      ['c-other', { key: 'c-other', name: 'Other', color: '#ea4335', spaceId: null, ownerKey: 'acct-2' }],
     ]);
     const events: DeviceCalendarEvent[] = [
       {
-        calendarKey: 'c-nonkey',
+        calendarKey: 'c-b',
         eventId: 1,
         title: 'Standup',
         startIso: '2027-01-06T09:00:00+07:00',
@@ -475,7 +500,7 @@ describe('collapseDuplicateEvents', () => {
         allDay: false,
       },
       {
-        calendarKey: 'c-key',
+        calendarKey: 'c-a',
         eventId: 2,
         title: 'Standup',
         startIso: '2027-01-06T09:00:00+07:00',
@@ -491,7 +516,7 @@ describe('collapseDuplicateEvents', () => {
         allDay: false,
       },
       {
-        calendarKey: 'c-nonkey',
+        calendarKey: 'c-b',
         eventId: 4,
         title: 'Holiday',
         startIso: '2027-01-06T00:00:00+07:00',
@@ -501,7 +526,7 @@ describe('collapseDuplicateEvents', () => {
         endDate: '2027-01-07',
       },
       {
-        calendarKey: 'c-key',
+        calendarKey: 'c-a',
         eventId: 5,
         title: 'Holiday',
         startIso: '2027-01-05T17:00:00Z',
@@ -510,8 +535,26 @@ describe('collapseDuplicateEvents', () => {
         startDate: '2027-01-06',
         endDate: '2027-01-07',
       },
+      {
+        calendarKey: 'c-a',
+        eventId: 9,
+        title: 'Sync',
+        startIso: '2027-01-06T11:00:00+07:00',
+        endIso: '2027-01-06T11:30:00+07:00',
+        allDay: false,
+      },
+      {
+        calendarKey: 'c-a',
+        eventId: 7,
+        title: 'Sync',
+        startIso: '2027-01-06T11:00:00+07:00',
+        endIso: '2027-01-06T11:30:00+07:00',
+        allDay: false,
+      },
     ];
-    const out = collapseDuplicateEvents(events, calMap);
-    expect(out.map((e) => e.eventId)).toEqual([2, 3, 5]);
+    expect(collapseDuplicateEvents(events, calMap).map((e) => e.eventId)).toEqual([2, 3, 5, 7]);
+    expect(collapseDuplicateEvents([...events].reverse(), calMap).map((e) => e.eventId).sort()).toEqual([
+      2, 3, 5, 7,
+    ]);
   });
 });

@@ -46,7 +46,6 @@ export interface DeviceCalendar {
   color: string;
   accessLevel?: number;
   spaceId: string | null;
-  isKey: boolean;
   ownerKey: string;
 }
 

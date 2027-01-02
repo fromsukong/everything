@@ -214,7 +214,7 @@ describe('buildDaySchedule spans', () => {
       dateKey: '2027-01-05',
       blocks: [],
       calendars: [
-        { key: 'cal', name: 'Main', color: '#1a73e8', spaceId: null, isKey: true, ownerKey: 'o' },
+        { key: 'cal', name: 'Main', color: '#1a73e8', spaceId: null, ownerKey: 'o' },
       ],
       events: [
         timed('Conference', '2027-01-04T09:00', '2027-01-06T17:00'),
@@ -223,7 +223,6 @@ describe('buildDaySchedule spans', () => {
       ],
       paraItems: [],
       space: { kind: 'personal' },
-      showAllCalendars: false,
     });
     expect(schedule.spanEvents.map((s) => s.event.title)).toEqual(['Conference', 'Holiday']);
     expect(schedule.timedItems.map((i) => (i.kind === 'event' ? i.event.title : ''))).toEqual([

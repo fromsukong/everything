@@ -5,6 +5,6 @@ export const NAV_ITEMS = [
   { href: '/body', label: 'Body' },
   { href: '/habits', label: 'Habits' },
   { href: '/goals', label: 'Goals' },
-  { href: '/money', label: 'Money' },
+  { href: '/money', label: 'Wealth' },
   { href: '/projects', label: 'Projects' },
 ] as const;

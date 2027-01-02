@@ -15,9 +15,9 @@ import { buildDaySchedule } from '../src/lib/spaces';
 import type { CalendarEventRequest, DeviceCalendar } from '../src/lib/types';
 
 const cals: DeviceCalendar[] = [
-  { key: 'px:1', name: 'Work', color: '#3B82E0', accessLevel: 700, spaceId: null, isKey: true, ownerKey: 'a' },
-  { key: 'px:2', name: 'Team', color: '#2F9E6A', accessLevel: 500, spaceId: null, isKey: true, ownerKey: 'a' },
-  { key: 'px:3', name: 'Holidays', color: '#888888', accessLevel: 200, spaceId: null, isKey: true, ownerKey: 'b' },
+  { key: 'px:1', name: 'Work', color: '#3B82E0', accessLevel: 700, spaceId: null, ownerKey: 'a' },
+  { key: 'px:2', name: 'Team', color: '#2F9E6A', accessLevel: 500, spaceId: null, ownerKey: 'a' },
+  { key: 'px:3', name: 'Holidays', color: '#888888', accessLevel: 200, spaceId: null, ownerKey: 'b' },
 ];
 
 describe('events helpers', () => {
@@ -124,7 +124,6 @@ describe('events helpers', () => {
       eventRequests: [req],
       paraItems: [],
       space: { kind: 'personal' },
-      showAllCalendars: true,
     });
     expect(schedule.timedItems.length).toBe(1);
     expect(schedule.timedItems[0]?.kind).toBe('request');

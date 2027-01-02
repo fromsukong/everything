@@ -259,7 +259,6 @@ function parseDeviceCalendar(raw: unknown): DeviceCalendar | null {
     color: typeof raw.color === 'string' && raw.color.trim().length > 0 ? raw.color.trim() : '#1a73e8',
     accessLevel: typeof raw.accessLevel === 'number' ? raw.accessLevel : undefined,
     spaceId: typeof raw.spaceId === 'string' && raw.spaceId.trim().length > 0 ? raw.spaceId : null,
-    isKey: raw.isKey === true,
     ownerKey: typeof raw.ownerKey === 'string' && raw.ownerKey.length > 0 ? raw.ownerKey : raw.key,
   };
 }

@@ -373,6 +373,10 @@
   });
 </script>
 
+<svelte:head>
+  <title>Wealth · everything</title>
+</svelte:head>
+
 <svelte:window onkeydown={handleGlobalKeydown} />
 
 <div class="app">

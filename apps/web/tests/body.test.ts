@@ -46,7 +46,7 @@ describe('navigation', () => {
       'Body',
       'Habits',
       'Goals',
-      'Money',
+      'Wealth',
       'Projects',
     ]);
   });

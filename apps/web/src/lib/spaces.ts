@@ -140,25 +140,34 @@ export function projectColorIndex(projectId: string, projects: readonly ParaItem
   return Math.abs(hash) % 6;
 }
 
+function prefersDuplicate(
+  candidate: DeviceCalendarEvent,
+  current: DeviceCalendarEvent,
+): boolean {
+  if (candidate.calendarKey !== current.calendarKey) {
+    return candidate.calendarKey < current.calendarKey;
+  }
+  return candidate.eventId < current.eventId;
+}
+
 /**
  * Collapses duplicate calendar events sharing the same `ownerKey + title + start + end`.
- * Prefers events from key calendars so toggling key-only view keeps the visible copy.
+ * Picks the copy with the smallest `calendarKey` (then `eventId`) so the choice is deterministic.
  */
 export function collapseDuplicateEvents(
   events: readonly DeviceCalendarEvent[],
   calendarByKey: ReadonlyMap<string, DeviceCalendar>,
 ): DeviceCalendarEvent[] {
-  const bestByKey = new Map<string, { event: DeviceCalendarEvent; isKey: boolean; index: number }>();
+  const bestByKey = new Map<string, { event: DeviceCalendarEvent; index: number }>();
   events.forEach((event, index) => {
     const cal = calendarByKey.get(event.calendarKey);
     const owner = cal?.ownerKey ?? event.calendarKey;
     const startKey = event.allDay ? (event.startDate ?? event.startIso) : event.startIso;
     const endKey = event.allDay ? (event.endDate ?? event.endIso) : event.endIso;
     const dedupeKey = `${owner}\0${event.title}\0${startKey}\0${endKey}`;
-    const isKey = cal?.isKey ?? false;
     const existing = bestByKey.get(dedupeKey);
-    if (!existing || (!existing.isKey && isKey)) {
-      bestByKey.set(dedupeKey, { event, isKey, index });
+    if (!existing || prefersDuplicate(event, existing.event)) {
+      bestByKey.set(dedupeKey, { event, index });
     }
   });
   return Array.from(bestByKey.values())
@@ -262,7 +271,6 @@ export interface BuildDayScheduleInput {
   eventRequests?: readonly CalendarEventRequest[];
   paraItems: readonly ParaItem[];
   space: SpaceSelection;
-  showAllCalendars: boolean;
 }
 
 export function buildDaySchedule(input: BuildDayScheduleInput): DaySchedule {
@@ -274,7 +282,6 @@ export function buildDaySchedule(input: BuildDayScheduleInput): DaySchedule {
     eventRequests = [],
     paraItems,
     space,
-    showAllCalendars,
   } = input;
   const projects = activeProjectsOf(paraItems);
   const activeProjectIds = new Set(projects.map((p) => p.id));
@@ -293,7 +300,6 @@ export function buildDaySchedule(input: BuildDayScheduleInput): DaySchedule {
     const cal = calendarByKey.get(ev.calendarKey);
     const evSpace = resolveCalendarSpace(cal, activeProjectIds);
     const color = cal?.color || DEFAULT_EVENT_COLOR;
-    const isKey = cal?.isKey ?? false;
 
     const pushEvent = (): void => {
       if (isSpanEvent(ev)) {
@@ -328,14 +334,14 @@ export function buildDaySchedule(input: BuildDayScheduleInput): DaySchedule {
             rawProjectIntervals.push({ projectId: evSpace.projectId, projectName: name, startMs: sMs, endMs: eMs });
           }
         }
-      } else if (showAllCalendars || isKey) {
+      } else {
         pushEvent();
       }
     } else if (space.kind === 'project') {
       if (evSpace.kind === 'project' && evSpace.projectId === space.projectId) {
         pushEvent();
       }
-    } else if (showAllCalendars || isKey) {
+    } else {
       pushEvent();
     }
   }

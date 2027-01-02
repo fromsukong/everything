@@ -8,11 +8,8 @@
     todayKey: string;
     view: CalendarViewMode;
     tasks: Task[];
-    showAllCalendars: boolean;
-    hasAnyCalendars: boolean;
     onCreate: () => void;
     onSelectDate: (dateKey: string) => void;
-    onToggleAllCalendars: (next: boolean) => void;
     onTaskDragStart: (task: Task | null) => void;
     onTaskClick: (task: Task) => void;
   }
@@ -22,11 +19,8 @@
     todayKey,
     view,
     tasks,
-    showAllCalendars,
-    hasAnyCalendars,
     onCreate,
     onSelectDate,
-    onToggleAllCalendars,
     onTaskDragStart,
     onTaskClick,
   }: Props = $props();
@@ -50,20 +44,6 @@
   </button>
 
   <MiniMonth {anchorDate} {todayKey} {view} {onSelectDate} />
-
-  <div class="divider"></div>
-
-  <label class="toggle-row">
-    <input
-      type="checkbox"
-      checked={showAllCalendars}
-      onchange={(e) => onToggleAllCalendars(e.currentTarget.checked)}
-    />
-    <span class="toggle-text">All calendars</span>
-    {#if !hasAnyCalendars}
-      <span class="toggle-hint">none synced</span>
-    {/if}
-  </label>
 
   <div class="divider"></div>
 
@@ -145,41 +125,6 @@
     height: 1px;
     background: var(--border-subtle);
     margin: 0 4px;
-  }
-
-  .toggle-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 8px;
-    font-size: 13px;
-    color: var(--text-secondary);
-    cursor: pointer;
-    user-select: none;
-    border-radius: 8px;
-  }
-
-  .toggle-row:hover {
-    background: var(--surface-hover);
-  }
-
-  .toggle-row input[type='checkbox'] {
-    accent-color: var(--accent);
-    width: 15px;
-    height: 15px;
-    margin: 0;
-    cursor: pointer;
-  }
-
-  .toggle-text {
-    font-weight: 500;
-    color: var(--text);
-  }
-
-  .toggle-hint {
-    margin-left: auto;
-    font-size: 11px;
-    color: var(--text-muted);
   }
 
   .tasks-section {

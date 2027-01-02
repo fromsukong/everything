@@ -4,7 +4,6 @@ import type { DeviceCalendar, DeviceCalendarEvent, PlanBlockOccurrence } from '.
 export const CONFIG_STORAGE_KEY = 'everything.config.v1' as const;
 export const SNAPSHOT_STORAGE_KEY = 'everything.calendar.snapshot.v1' as const;
 export const SPACE_STORAGE_KEY = 'everything.space.v1' as const;
-export const ALL_CALENDARS_STORAGE_KEY = 'everything.allCalendars.v1' as const;
 export const SHOW_ACTUAL_STORAGE_KEY = 'everything.showActual.v1' as const;
 
 export interface ServerConfig {
@@ -206,24 +205,6 @@ export function saveStoredSpaceKey(key: string): void {
   if (!canUseStorage()) return;
   try {
     window.localStorage.setItem(SPACE_STORAGE_KEY, key);
-  } catch {
-    // Ignore storage restrictions.
-  }
-}
-
-export function loadShowAllCalendars(): boolean {
-  if (!canUseStorage()) return false;
-  try {
-    return window.localStorage.getItem(ALL_CALENDARS_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function saveShowAllCalendars(enabled: boolean): void {
-  if (!canUseStorage()) return;
-  try {
-    window.localStorage.setItem(ALL_CALENDARS_STORAGE_KEY, enabled ? '1' : '0');
   } catch {
     // Ignore storage restrictions.
   }

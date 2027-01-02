@@ -40,13 +40,11 @@
     clearSnapshot,
     loadConfig,
     loadShowActual,
-    loadShowAllCalendars,
     loadSnapshot,
     loadStoredSpaceKey,
     loadTauriConfig,
     saveConfig,
     saveShowActual,
-    saveShowAllCalendars,
     saveSnapshot,
     saveStoredSpaceKey,
   } from '$lib/config';
@@ -84,7 +82,6 @@
   let nowMinutes = $state(nowBkkMinutes());
   let anchorDate = $state(nowBkkDateKey());
   let rawSpaceKey = $state<string | null>(null);
-  let showAllCalendars = $state(false);
 
   let blocks = $state<PlanBlockOccurrence[]>([]);
   let calendars = $state<DeviceCalendar[]>([]);
@@ -154,7 +151,6 @@
           eventRequests,
           paraItems,
           space,
-          showAllCalendars,
         }),
       );
     }
@@ -764,7 +760,6 @@
   onMount(() => {
     showActual = loadShowActual();
     rawSpaceKey = loadStoredSpaceKey();
-    showAllCalendars = loadShowAllCalendars();
     const cached = loadSnapshot();
     if (cached) {
       blocks = cached.blocks;
@@ -857,14 +852,8 @@
       {todayKey}
       {view}
       tasks={openTasks}
-      {showAllCalendars}
-      hasAnyCalendars={calendars.length > 0}
       onCreate={() => openCreatePopover(anchorDate, '09:00', '10:00', { x: 268, y: 120 })}
       onSelectDate={(d) => (anchorDate = d)}
-      onToggleAllCalendars={(next) => {
-        showAllCalendars = next;
-        saveShowAllCalendars(next);
-      }}
       onTaskDragStart={(t) => (draggedTask = t)}
       onTaskClick={(t) => openCreatePopover(anchorDate, '09:00', '10:00', { x: 268, y: 180 }, t)}
     />
