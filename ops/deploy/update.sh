@@ -123,7 +123,7 @@ tmp="$(mktemp -d)"
 prev_target=""
 service_stopped=0
 db_partial=""
-# shellcheck disable=SC2329  # run by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # run by the EXIT trap
 cleanup() {
   # A failure between stopping the service and switching releases must not leave it down.
   if (( service_stopped == 1 )) && [[ -n "$prev_target" ]]; then

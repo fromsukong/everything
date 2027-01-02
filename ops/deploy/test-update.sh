@@ -222,6 +222,7 @@ JSON
 
 run_update() {
   set +e
+  # shellcheck disable=SC2016  # $1 and $2 are for the inner shell
   LAST_OUTPUT="$(env \
     EVERYTHING_API_BASE="$BASE" \
     EVERYTHING_REPO="test/repo" \
