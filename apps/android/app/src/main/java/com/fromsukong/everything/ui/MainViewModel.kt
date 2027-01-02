@@ -554,7 +554,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             submitMoneyTxDecision(api, s.config, tx, spaceParam, treatment, alwaysForPayee)
                 .onSuccess { _uiState.update { it.copy(moneySheetSaving = false, selectedMoneyTx = null, transientMessage = if (alwaysForPayee) "Rule saved" else "Updated") }; refreshMoneyMonth() }
-                .onFailure { err -> _uiState.update { it.copy(moneySheetSaving = false, moneySheetError = moneyErrorMessage(err)) } }
+                .onFailure { err ->
+                    _uiState.update { it.copy(moneySheetSaving = false, moneySheetError = moneyTxErrorMessage(err)) }
+                    // A saved rule already changed other rows, so show what the server now has.
+                    if (err is PayeeRuleSavedException) refreshMoneyMonth()
+                }
         }
     }
     fun selectSpace(space: SpaceSelection) {

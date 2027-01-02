@@ -10,7 +10,9 @@ import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.ui.EverythingTheme
+import com.fromsukong.everything.ui.PayeeRuleSavedException
 import com.fromsukong.everything.ui.components.MoneyTransactionSheetContent
+import com.fromsukong.everything.ui.moneyTxErrorMessage
 import com.fromsukong.everything.ui.submitMoneyTxDecision
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
@@ -113,5 +115,57 @@ class MoneyTxSheetTest {
         server.enqueue(ok())
         assertTrue(submit(moneyIn, "personal", "not_spending", always = false).isSuccess)
         assertEquals("""{"space":"personal","treatment":"not_spending"}""", next().body.readUtf8())
+    }
+
+    private fun assertWrite(request: RecordedRequest, path: String, body: String) {
+        assertEquals("PUT", request.method)
+        assertEquals(path, request.path)
+        assertEquals(body, request.body.readUtf8())
+    }
+
+    @Test
+    fun alwaysForPayeeOnMoneyOutAlsoClearsTheTappedTransactionsOverride() {
+        repeat(2) { server.enqueue(ok()) }
+        assertTrue(submit(moneyOut, "proj-a", "not_spending", always = true).isSuccess)
+        assertEquals(2, server.requestCount)
+        assertWrite(
+            next(),
+            "/v1/money/rules",
+            """{"payee":"EXAMPLE CAFE","space":"proj-a","treatment":"not_spending"}""",
+        )
+        assertWrite(next(), "/v1/money/transactions/notif:m-1", "{}")
+    }
+
+    @Test
+    fun alwaysForPayeeOnMoneyInKeepsAnOverrideOnTheTappedTransaction() {
+        repeat(2) { server.enqueue(ok()) }
+        assertTrue(submit(moneyIn, "proj-a", "income", always = true).isSuccess)
+        assertEquals(2, server.requestCount)
+        assertWrite(
+            next(),
+            "/v1/money/rules",
+            """{"payee":"EXAMPLE CAFE","space":"proj-a","treatment":"spend"}""",
+        )
+        assertWrite(next(), "/v1/money/transactions/tx-in", """{"space":"proj-a"}""")
+    }
+
+    @Test
+    fun aRefusedRuleChangesNoTransaction() {
+        server.enqueue(MockResponse().setResponseCode(400))
+        val result = submit(moneyOut, "personal", "debt", always = true)
+        assertEquals("Could not save those changes. Check the values and try again.", moneyTxErrorMessage(result.exceptionOrNull()!!))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun aRuleSavedWithoutTheTransactionSaysSo() {
+        server.enqueue(ok())
+        server.enqueue(MockResponse().setResponseCode(500))
+        val error = submit(moneyOut, "personal", "debt", always = true).exceptionOrNull()!!
+        assertTrue(error is PayeeRuleSavedException)
+        assertEquals(
+            "The payee rule was saved, but not this transaction. Server had a problem. Try again in a moment.",
+            moneyTxErrorMessage(error),
+        )
     }
 }
