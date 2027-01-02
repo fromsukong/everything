@@ -62,24 +62,12 @@ fun HabitsScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeaderBar(
-                leadingText = "Habits",
-                onBack = onBack,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "New",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.accent,
-                modifier = Modifier
-                    .clickable(role = Role.Button, onClick = onNewHabit)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-            )
-        }
+        HeaderBar(
+            leadingText = "Habits",
+            onBack = onBack,
+            onAdd = onNewHabit,
+            addContentDescription = "New habit",
+        )
         HairlineDivider()
 
         Text(

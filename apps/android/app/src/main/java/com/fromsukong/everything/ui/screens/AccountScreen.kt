@@ -62,9 +62,9 @@ import com.fromsukong.everything.goals.GoalPace
 import com.fromsukong.everything.goals.formatGoalPaceLabel
 import com.fromsukong.everything.money.currentMonthKey
 import com.fromsukong.everything.money.formatBaht
-import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.NavRoute
 import com.fromsukong.everything.ui.SettingsPage
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
@@ -79,7 +79,7 @@ private val AccountNumberFormat: NumberFormat = NumberFormat.getIntegerInstance(
 @Composable
 fun AccountScreen(
     state: MainUiState,
-    onNavigate: (AppDestination) -> Unit,
+    onNavigate: (NavRoute) -> Unit,
     onOpenSettingsPage: (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -174,27 +174,27 @@ fun AccountScreen(
         ) {
             ScheduledStatCard(
                 stats = scheduled,
-                onClick = { onNavigate(AppDestination.TIME) },
+                onClick = { onNavigate(NavRoute.Time) },
             )
             TasksStatCard(
                 stats = tasks,
-                onClick = { onNavigate(AppDestination.TASKS) },
+                onClick = { onNavigate(NavRoute.Tasks) },
             )
             HabitsStatCard(
                 stats = habits,
-                onClick = { onNavigate(AppDestination.HABITS) },
+                onClick = { onNavigate(NavRoute.Habits) },
             )
             GoalsStatCard(
                 stats = goals,
-                onClick = { onNavigate(AppDestination.GOALS) },
+                onClick = { onNavigate(NavRoute.Goals) },
             )
             BodyStatCard(
                 stats = body,
-                onClick = { onNavigate(AppDestination.BODY) },
+                onClick = { onNavigate(NavRoute.Body) },
             )
             MoneyStatCard(
                 stats = money,
-                onClick = { onNavigate(AppDestination.MONEY) },
+                onClick = { onNavigate(NavRoute.Money) },
             )
         }
 
@@ -210,7 +210,7 @@ fun AccountScreen(
             title = "Calendars",
             status = calendarsStatusLine(
                 permissionGranted = state.calendarPermissionGranted,
-                keyCalendarCount = state.keyCalendarIds.size,
+                calendarCount = state.deviceCalendars.size,
                 syncError = state.calendarSyncError,
             ),
             isWarn = !state.calendarSyncError.isNullOrBlank(),

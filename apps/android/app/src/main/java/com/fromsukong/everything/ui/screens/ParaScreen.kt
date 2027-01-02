@@ -40,6 +40,7 @@ fun ParaScreen(
     onOpenSpaces: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
+    onAddTask: (() -> Unit)? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     val groups = ParaTypeOrder.mapNotNull { (typeKey, label) ->
@@ -60,6 +61,8 @@ fun ParaScreen(
             selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
             onBack = onBack,
+            onAdd = onAddTask,
+            addContentDescription = "New task",
         )
 
         if (groups.isEmpty()) {

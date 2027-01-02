@@ -114,7 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
     private val moneyMonthSeq = AtomicLong(0L)
-    private val keyCalendarLock = Any()
+    private val calendarSpaceLock = Any()
     private val undoSeq = AtomicLong(1L)
     private val notifPermSeq = AtomicLong(1L)
     private var syncedTasks: List<TaskDto> = emptyList()
@@ -173,14 +173,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             calendarPermissionGranted = calendarReader.hasPermission(),
             writeCalendarPermissionGranted = calendarWriter.hasWritePermission(),
             notificationPermissionGranted = ReminderScheduler.hasNotificationPermission(appContext),
-            keyCalendarIds = prefs.keyCalendarIds,
             calendarSpaceIds = prefs.calendarSpaceIds,
             lastEventCalendarBySpace = prefs.lastEventCalendarBySpace,
-            hasPromptedKeyCalendars = prefs.hasPromptedKeyCalendars,
             calendarLastSentAtMs = calSync.lastSentAtMs,
             calendarSyncError = calSync.lastError,
             selectedSpace = prefs.selectedSpace,
-            timeMode = TimeMode.fromId(prefs.timeMode),
         )
     }
 
@@ -320,20 +317,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Location may have just been allowed from system settings.
         TrackingService.startIfEnabled(appContext)
         refreshTrackingStatus()
-        if (_uiState.value.activeDestination == AppDestination.MONEY || _uiState.value.activeDestination == AppDestination.TODAY) {
-            refreshMoneySummary()
+        when (val top = _uiState.value.navStack.top) {
+            NavRoute.Home -> refreshMoneySummary()
+            NavRoute.Money -> {
+                refreshMoneySummary()
+                holdings.refresh()
+                owes.refreshContacts()
+            }
+            NavRoute.Contacts -> owes.refreshContacts()
+            NavRoute.Time -> eventPeople.refresh()
+            NavRoute.Habits -> habits.refresh()
+            NavRoute.Goals -> goals.refresh()
+            NavRoute.Account -> refreshAccountStats()
+            is NavRoute.Settings -> if (top.page == SettingsPage.HEALTH_CONNECT) refreshActivityForDisplay()
+            else -> Unit
         }
-        if (_uiState.value.activeDestination == AppDestination.MONEY) {
-            holdings.refresh()
-            owes.refreshContacts()
-        }
-        if (_uiState.value.activeDestination == AppDestination.TIME) {
-            eventPeople.refresh()
-        }
-        if (_uiState.value.activeDestination == AppDestination.HABITS) habits.refresh()
-        if (_uiState.value.activeDestination == AppDestination.GOALS) goals.refresh()
-        if (_uiState.value.activeDestination == AppDestination.ACCOUNT) refreshAccountStats()
-        if (_uiState.value.activeSettingsPage == SettingsPage.HEALTH_CONNECT) refreshActivityForDisplay()
     }
 
     fun refreshNotificationStatus() {
@@ -406,10 +404,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val match = _uiState.value.allTasks.firstOrNull { it.id == trimmed }
         if (match != null) {
             pendingOpenTaskId = null
-            _uiState.update { it.copy(activeDestination = AppDestination.TASKS, selectedTask = match, activeSettingsPage = null) }
+            _uiState.update { it.copy(navStack = it.navStack.resetToRootAndPush(NavRoute.Home, NavRoute.Tasks), selectedTask = match) }
         } else {
             pendingOpenTaskId = trimmed
-            _uiState.update { it.copy(activeDestination = AppDestination.TASKS, activeSettingsPage = null) }
+            _uiState.update { it.copy(navStack = it.navStack.resetToRootAndPush(NavRoute.Home, NavRoute.Tasks)) }
         }
     }
 
@@ -482,8 +480,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onCalendarPermissionResult(granted: Boolean) {
         refreshCalendars()
-        val s = _uiState.value
-        if (granted && !s.hasPromptedKeyCalendars && s.keyCalendarIds.isEmpty()) _uiState.update { it.copy(showKeyCalendarsSheet = true) }
     }
 
     fun onHealthPermissionsResult() {
@@ -492,30 +488,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.config.isConfigured) syncNow()
     }
 
-    fun navigate(destination: AppDestination) {
-        _uiState.update { it.copy(activeDestination = destination, activeSettingsPage = null, nowInstant = Instant.now()) }
-        val s = _uiState.value
-        if (destination == AppDestination.TIME && s.calendarPermissionGranted && !s.hasPromptedKeyCalendars && s.keyCalendarIds.isEmpty()) {
-            _uiState.update { it.copy(showKeyCalendarsSheet = true) }
-        }
-        if (destination == AppDestination.MONEY) {
-            refreshMoneyStatus()
-            refreshMoneySummary()
-            holdings.refresh()
-            owes.refreshContacts()
-        }
-        if (destination == AppDestination.TIME) {
-            eventPeople.refresh()
-        }
-        if (destination == AppDestination.HABITS) {
-            habits.refresh()
-        }
-        if (destination == AppDestination.GOALS) {
-            goals.refresh()
-            if (_uiState.value.habits.isEmpty()) habits.refresh()
-        }
-        if (destination == AppDestination.ACCOUNT) {
-            refreshAccountStats()
+    fun navigate(route: NavRoute) {
+        _uiState.update { it.copy(navStack = it.navStack.push(route), nowInstant = Instant.now()) }
+        refreshForRoute(route)
+    }
+
+    fun switchTab(root: NavRoute) {
+        _uiState.update { it.copy(navStack = it.navStack.switchTab(root), nowInstant = Instant.now()) }
+        refreshForRoute(root)
+    }
+
+    fun resetTo(root: NavRoute, target: NavRoute) {
+        _uiState.update { it.copy(navStack = it.navStack.resetToRootAndPush(root, target), nowInstant = Instant.now()) }
+        refreshForRoute(target)
+    }
+
+    fun pop() {
+        _uiState.update { it.copy(navStack = it.navStack.pop(), connectionTestStatus = null, nowInstant = Instant.now()) }
+        refreshForRoute(_uiState.value.navStack.top)
+    }
+
+    private fun refreshForRoute(route: NavRoute) {
+        when (route) {
+            NavRoute.Money -> {
+                refreshMoneyStatus()
+                refreshMoneySummary()
+                holdings.refresh()
+                owes.refreshContacts()
+            }
+            NavRoute.Contacts -> owes.refreshContacts()
+            NavRoute.Time -> eventPeople.refresh()
+            NavRoute.Habits -> habits.refresh()
+            NavRoute.Goals -> {
+                goals.refresh()
+                if (_uiState.value.habits.isEmpty()) habits.refresh()
+            }
+            NavRoute.Account -> refreshAccountStats()
+            is NavRoute.Settings -> {
+                _uiState.update {
+                    it.copy(
+                        connectionTestStatus = null,
+                        calendarSend = it.calendarSend as? CalendarSendState.Sending,
+                    )
+                }
+                if (route.page == SettingsPage.HEALTH_CONNECT) {
+                    refreshActivityForDisplay()
+                }
+            }
+            else -> Unit
         }
     }
 
@@ -613,7 +633,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setTimeMode(mode: TimeMode) { uiPrefs.setTimeMode(mode.id); _uiState.update { it.copy(timeMode = mode) } }
     fun setTimeTab(tab: TimeTab) { _uiState.update { it.copy(timeTab = tab) } }
     fun setTimeDate(date: java.time.LocalDate) {
         _uiState.update { it.copy(timeSelectedDate = date) }
@@ -683,22 +702,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun setSpacesSheetVisible(visible: Boolean) { _uiState.update { it.copy(showSpacesSheet = visible) } }
-    fun setKeyCalendarsSheetVisible(visible: Boolean) { _uiState.update { it.copy(showKeyCalendarsSheet = visible) } }
-    fun dismissKeyCalendarsSheet() { uiPrefs.markKeyCalendarsPrompted(); _uiState.update { it.copy(showKeyCalendarsSheet = false, hasPromptedKeyCalendars = true) } }
-    fun toggleKeyCalendar(id: Long) {
-        synchronized(keyCalendarLock) {
-            val next = _uiState.updateAndGet { s ->
-                val cur = s.keyCalendarIds
-                val updated = if (id in cur) cur - id else cur + id
-                s.copy(keyCalendarIds = updated, hasPromptedKeyCalendars = true)
-            }.keyCalendarIds
-            uiPrefs.setKeyCalendarIds(next)
-        }
-        viewModelScope.launch(Dispatchers.IO) { TimeBlockWidgetUpdater.refresh(appContext) }
-        calendarSyncObserver.scheduleDebounced()
-    }
     fun setCalendarSpace(calendarId: Long, projectId: String?) {
-        synchronized(keyCalendarLock) {
+        synchronized(calendarSpaceLock) {
             val trimmed = projectId?.trim()?.takeIf { it.isNotEmpty() }
             val next = _uiState.updateAndGet { s ->
                 val updated = if (trimmed == null) {
@@ -847,22 +852,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCaptureSpace(spaceId: String?) { _uiState.update { it.copy(quickCaptureSpaceId = spaceId) } }
     fun selectTask(task: TaskDto?) { _uiState.update { it.copy(selectedTask = task) } }
     fun openSettings(page: SettingsPage = SettingsPage.SERVER) {
-        _uiState.update {
-            it.copy(
-                activeDestination = AppDestination.ACCOUNT,
-                activeSettingsPage = page,
-                connectionTestStatus = null,
-                calendarSend = it.calendarSend as? CalendarSendState.Sending,
-            )
-        }
-        if (page == SettingsPage.HEALTH_CONNECT) {
-            refreshActivityForDisplay()
-        }
+        navigate(NavRoute.Settings(page))
     }
-    fun openSettingsToTracking() = openSettings(SettingsPage.TRACKING)
-    fun closeSettings() {
-        _uiState.update { it.copy(activeSettingsPage = null, connectionTestStatus = null) }
-    }
+    fun openSettingsToTracking() = resetTo(NavRoute.Home, NavRoute.Settings(SettingsPage.TRACKING))
+    fun openCalendarSettingsFromNotice() = resetTo(NavRoute.Home, NavRoute.Settings(SettingsPage.CALENDARS))
+    fun closeSettings() = pop()
     fun clearTransientMessage() { _uiState.update { it.copy(transientMessage = null) } }
 
     fun testConnection(rawBaseUrl: String) {
@@ -896,8 +890,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 config = configStore.load(),
-                activeSettingsPage = null,
-                activeDestination = if (wasConfigured) AppDestination.ACCOUNT else AppDestination.TODAY,
+                navStack = if (wasConfigured) it.navStack.pop() else NavStack.Home,
                 authError = false,
                 lastSyncError = null,
                 calendarSyncError = null,
@@ -919,8 +912,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 config = configStore.load(),
-                activeSettingsPage = null,
-                activeDestination = AppDestination.TODAY,
+                navStack = NavStack.Home,
                 authError = false,
                 lastSyncError = null,
                 calendarLastSentAtMs = null,

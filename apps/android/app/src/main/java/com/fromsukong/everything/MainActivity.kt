@@ -32,12 +32,12 @@ import com.fromsukong.everything.money.StatementImportActivity
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.tracking.TrackingPrefs
 import com.fromsukong.everything.tracking.TrackingStatusHelper
-import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.CaptureKind
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainViewModel
+import com.fromsukong.everything.ui.NavRoute
 import com.fromsukong.everything.ui.openDeviceCalendarEvent
 import com.fromsukong.everything.ui.rememberPhoneSourceRequester
 import com.fromsukong.everything.widget.TimeBlockWidget
@@ -170,10 +170,12 @@ class MainActivity : ComponentActivity() {
                 val actions = remember {
                     EverythingAppActions(
                         onNavigate = viewModel::navigate,
+                        onSwitchTab = viewModel::switchTab,
+                        onResetTo = viewModel::resetTo,
+                        onBack = viewModel::pop,
                         onOpenSpaces = { viewModel.setSpacesSheetVisible(true) },
                         onDismissSpaces = { viewModel.setSpacesSheetVisible(false) },
                         onSelectSpace = viewModel::selectSpace,
-                        onTimeModeChange = viewModel::setTimeMode,
                         onTimeTabChange = viewModel::setTimeTab,
                         onTimeDateChange = viewModel::setTimeDate,
                         onEventClick = viewModel::openEventSheet,
@@ -199,7 +201,7 @@ class MainActivity : ComponentActivity() {
                         onDismissBlockSheet = viewModel::closeBlockSheet,
                         onSaveBlock = viewModel::saveBlock,
                         onRemoveBlock = viewModel::removeBlock,
-                        onOpenCapture = { viewModel.openCapture() },
+                        onOpenCapture = { kind -> viewModel.openCapture(kind = kind) },
                         onDismissCapture = viewModel::closeCapture,
                         onCaptureKindChange = viewModel::setCaptureKind,
                         onCaptureSpaceChange = viewModel::setCaptureSpace,
@@ -239,15 +241,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         },
-                        onOpenKeyCalendars = { viewModel.setKeyCalendarsSheetVisible(true) },
-                        onDismissKeyCalendars = viewModel::dismissKeyCalendarsSheet,
-                        onToggleKeyCalendar = viewModel::toggleKeyCalendar,
                         onSetCalendarSpace = viewModel::setCalendarSpace,
                         onSyncCalendarsNow = viewModel::syncCalendarsNow,
-                        onOpenSettings = { viewModel.openSettings() },
                         onOpenSettingsPage = viewModel::openSettings,
                         onOpenTrackingSettings = viewModel::openSettingsToTracking,
-                        onCloseSettings = viewModel::closeSettings,
+                        onOpenCalendarSettingsNotice = viewModel::openCalendarSettingsFromNotice,
                         onRefreshHabits = { viewModel.habits.refresh() },
                         onNewHabit = { viewModel.habits.openSheet(null) },
                         onEditHabit = { viewModel.habits.openSheet(it) },
@@ -291,6 +289,7 @@ class MainActivity : ComponentActivity() {
                         onCompleteGoal = { viewModel.goals.complete(it) },
                         onDropGoal = { viewModel.goals.drop(it) },
                         onReopenGoal = { viewModel.goals.reopen(it) },
+                        onRefreshContacts = { viewModel.owes.refreshContacts() },
                         onTestConnection = viewModel::testConnection,
                         onSaveServer = viewModel::saveSettings,
                         onClearCredentials = viewModel::clearCredentials,
@@ -426,10 +425,10 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         when (intent.action) {
             ACTION_QUICK_CAPTURE -> viewModel.openCapture(initialText = "", kind = CaptureKind.TASK)
-            TimeBlockWidget.ACTION_OPEN_TIME -> viewModel.navigate(AppDestination.TIME)
+            TimeBlockWidget.ACTION_OPEN_TIME -> viewModel.resetTo(NavRoute.Home, NavRoute.Time)
             TimeBlockWidget.ACTION_NEW_TIME_BLOCK -> {
                 val (date, startTime) = defaultNewBlockStart(Instant.now())
-                viewModel.navigate(AppDestination.TIME)
+                viewModel.resetTo(NavRoute.Home, NavRoute.Time)
                 viewModel.openNewBlockSheet(date, startTime)
             }
             ReminderScheduler.ACTION_OPEN_TASK -> {

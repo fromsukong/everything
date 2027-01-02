@@ -34,6 +34,8 @@ fun HeaderBar(
     selectedProject: ParaItemDto? = null,
     onOpenSpaces: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
+    onAdd: (() -> Unit)? = null,
+    addContentDescription: String = "Add",
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
@@ -42,8 +44,8 @@ fun HeaderBar(
             .fillMaxWidth()
             .padding(
                 start = if (onBack != null) 8.dp else 20.dp,
-                end = 20.dp,
-                top = if (onBack != null) 6.dp else 14.dp,
+                end = if (onAdd != null) 8.dp else 20.dp,
+                top = if (onBack != null || onAdd != null) 6.dp else 14.dp,
                 bottom = 4.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -74,13 +76,30 @@ fun HeaderBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (selectedSpace != null && onOpenSpaces != null) {
-            Spacer(modifier = Modifier.width(12.dp))
-            SpacesChip(
-                selectedSpace = selectedSpace,
-                selectedProject = selectedProject,
-                onClick = onOpenSpaces,
-            )
+        if ((selectedSpace != null && onOpenSpaces != null) || onAdd != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selectedSpace != null && onOpenSpaces != null) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    SpacesChip(
+                        selectedSpace = selectedSpace,
+                        selectedProject = selectedProject,
+                        onClick = onOpenSpaces,
+                    )
+                }
+                if (onAdd != null) {
+                    Spacer(modifier = Modifier.width(if (selectedSpace != null && onOpenSpaces != null) 4.dp else 8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .semantics { contentDescription = addContentDescription }
+                            .clickable(role = Role.Button, onClick = onAdd),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PlusGlyph(color = colors.accent)
+                    }
+                }
+            }
         }
     }
 }

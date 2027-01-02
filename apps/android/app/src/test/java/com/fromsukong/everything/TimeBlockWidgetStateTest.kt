@@ -160,18 +160,18 @@ class TimeBlockWidgetStateTest {
     }
 
     @Test
-    fun buildWidgetItemsFiltersAllDayDeclinedKeyCalendarsAndColorsBlocks() {
+    fun buildWidgetItemsShowsAllCalendarsFiltersAllDayDeclinedAndColorsBlocks() {
         val calendars = listOf(
             DeviceCalendarInfo(1L, "Work", "acct-a", 0xFFE0762B.toInt(), true, 700, ownerAccount = "acct-a"),
             DeviceCalendarInfo(2L, "Other", "acct-a", 0xFF8B5CD6.toInt(), true, 500, ownerAccount = "acct-a"),
         )
         val events = listOf(
-            // Key calendar timed event (alpha omitted -> normalized to opaque).
+            // Timed event (alpha omitted -> normalized to opaque).
             DeviceCalendarEvent(10L, 1L, "Work", 0x00E0762B, "Team sync", ms(2, 10, 0), ms(2, 10, 30)),
-            // Duplicate on non-key calendar with same owner/title/time.
+            // Duplicate on second calendar with same owner/title/time.
             DeviceCalendarEvent(11L, 2L, "Other", 0xFF8B5CD6.toInt(), "Team sync", ms(2, 10, 0), ms(2, 10, 30)),
-            // Non-key calendar event -> dropped when keyCalendarIds is set.
-            DeviceCalendarEvent(12L, 2L, "Other", 0xFF8B5CD6.toInt(), "Ignored event", ms(2, 11, 0), ms(2, 12, 0)),
+            // Event on second calendar -> ALWAYS included (no key calendar filtering).
+            DeviceCalendarEvent(12L, 2L, "Other", 0xFF8B5CD6.toInt(), "Second cal event", ms(2, 11, 0), ms(2, 12, 0)),
             // All-day event -> always excluded.
             DeviceCalendarEvent(13L, 1L, "Work", 0xFFE0762B.toInt(), "Holiday", allDayMs(2), allDayMs(3), allDay = true),
             // Declined event -> excluded.
@@ -187,38 +187,22 @@ class TimeBlockWidgetStateTest {
             PlanBlockDto(id = "b3", title = "Tomorrow block", paraItemId = null, startIso = iso(3, 9, 0), endIso = iso(3, 10, 0), date = "2027-01-03"),
         )
 
-        val keyOnly = buildWidgetItems(
-            blocks = blocks,
-            events = events,
-            calendars = calendars,
-            keyCalendarIds = setOf(1L),
-            day = day,
-            zone = BangkokZone,
-            colorForParaId = { 0xFF2F9E6A.toInt() },
-        )
-        assertEquals(
-            setOf("Team sync", "Late deploy", "Deep writing", "General admin"),
-            keyOnly.map { it.title }.toSet(),
-        )
-        assertEquals(0xFFE0762B.toInt(), keyOnly.first { it.title == "Team sync" }.colorArgb)
-        assertEquals(0xFF2F9E6A.toInt(), keyOnly.first { it.title == "Deep writing" }.colorArgb)
-        assertNull(keyOnly.first { it.title == "General admin" }.colorArgb)
-
-        // When no key calendars are marked, non-key timed events are included and deduped.
         val allShown = buildWidgetItems(
             blocks = blocks,
             events = events,
             calendars = calendars,
-            keyCalendarIds = emptySet(),
             day = day,
             zone = BangkokZone,
             colorForParaId = { 0xFF2F9E6A.toInt() },
         )
         assertEquals(
-            setOf("Team sync", "Ignored event", "Late deploy", "Deep writing", "General admin"),
+            setOf("Team sync", "Second cal event", "Late deploy", "Deep writing", "General admin"),
             allShown.map { it.title }.toSet(),
         )
         assertEquals(1, allShown.count { it.title == "Team sync" })
+        assertEquals(0xFFE0762B.toInt(), allShown.first { it.title == "Team sync" }.colorArgb)
+        assertEquals(0xFF2F9E6A.toInt(), allShown.first { it.title == "Deep writing" }.colorArgb)
+        assertNull(allShown.first { it.title == "General admin" }.colorArgb)
     }
 
     @Test

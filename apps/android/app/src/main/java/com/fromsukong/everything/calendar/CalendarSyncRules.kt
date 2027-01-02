@@ -70,7 +70,6 @@ fun buildDeviceCalendarSyncRequest(
     today: LocalDate,
     calendars: List<DeviceCalendarInfo>,
     events: List<DeviceCalendarEvent>,
-    keyCalendarIds: Set<Long>,
     calendarSpaceIds: Map<Long, String>,
     zone: ZoneId = BangkokZone,
 ): DeviceCalendarSyncRequest {
@@ -94,7 +93,8 @@ fun buildDeviceCalendarSyncRequest(
                 ownerAccount = sanitizeText(cal.ownerAccount.ifBlank { cal.accountName }, MAX_OWNER_CHARS),
                 accountType = sanitizeText(cal.accountType, MAX_ACCOUNT_TYPE_CHARS),
                 spaceId = spaceId,
-                isKey = cal.id in keyCalendarIds,
+                // Always mark every synced calendar as key so the server and desktop show all events.
+                isKey = true,
             )
         }
     val knownCalIds = sortedCalendars.mapTo(HashSet()) { it.calendarId }

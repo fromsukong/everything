@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,10 +46,9 @@ import com.fromsukong.everything.ui.components.SpaceDot
 import com.fromsukong.everything.ui.spaceColorFor
 
 @Composable
-internal fun KeyCalendarsSettingsSection(
+internal fun CalendarsSettingsSection(
     permissionGranted: Boolean,
     calendars: List<DeviceCalendarInfo>,
-    selectedIds: Set<Long>,
     calendarSpaceIds: Map<Long, String>,
     activeProjects: List<ParaItemDto>,
     lastSentAtMs: Long? = null,
@@ -60,7 +57,6 @@ internal fun KeyCalendarsSettingsSection(
     serverConfigured: Boolean = false,
     send: CalendarSendState? = null,
     onSyncNow: () -> Unit = {},
-    onToggle: (Long) -> Unit,
     onSetCalendarSpace: (Long, String?) -> Unit,
     onRequestPermission: () -> Unit,
     showHeader: Boolean = true,
@@ -68,7 +64,7 @@ internal fun KeyCalendarsSettingsSection(
     val colors = EverythingThemeTokens.colors
     val activeProjectIds = remember(activeProjects) { activeProjects.mapTo(LinkedHashSet()) { it.id } }
     if (showHeader) {
-        SectionHeader(title = "KEY CALENDARS")
+        SectionHeader(title = "CALENDARS")
     }
     if (!permissionGranted) {
         Row(
@@ -91,7 +87,6 @@ internal fun KeyCalendarsSettingsSection(
         )
     } else {
         calendars.forEach { cal ->
-            val checked = cal.id in selectedIds
             val assignedSpace = resolveCalendarSpace(cal.id, calendarSpaceIds, activeProjectIds)
             val assignedProject = (assignedSpace as? SpaceSelection.Project)?.let { project ->
                 activeProjects.firstOrNull { it.id == project.projectId }
@@ -99,20 +94,10 @@ internal fun KeyCalendarsSettingsSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onToggle(cal.id) }
-                    .padding(start = 12.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+                    .padding(horizontal = 20.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Checkbox(
-                    checked = checked,
-                    onCheckedChange = { onToggle(cal.id) },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = colors.accent,
-                        uncheckedColor = colors.muted,
-                        checkmarkColor = colors.bg,
-                    ),
-                )
                 SpaceDot(color = Color(cal.color), size = 9.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

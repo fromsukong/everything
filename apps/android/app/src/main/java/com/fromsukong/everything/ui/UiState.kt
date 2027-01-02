@@ -39,24 +39,28 @@ enum class AppDestination(val id: String, val label: String) {
     HABITS("habits", "Habits"),
     GOALS("goals", "Goals"),
     BODY("body", "Body"),
-    MONEY("money", "Money"),
+    MONEY("money", "Wealth"),
     PARA("para", "PARA"),
+    CONTACTS("contacts", "Contacts"),
     ACCOUNT("account", "Account"),
     ;
+
+    fun toRoute(): NavRoute = when (this) {
+        TODAY -> NavRoute.Home
+        TASKS -> NavRoute.Tasks
+        TIME -> NavRoute.Time
+        HABITS -> NavRoute.Habits
+        GOALS -> NavRoute.Goals
+        BODY -> NavRoute.Body
+        MONEY -> NavRoute.Money
+        PARA -> NavRoute.Projects
+        CONTACTS -> NavRoute.Contacts
+        ACCOUNT -> NavRoute.Account
+    }
 
     companion object {
         fun fromId(id: String, fallback: AppDestination): AppDestination =
             entries.firstOrNull { it.id == id } ?: fallback
-    }
-}
-
-enum class TimeMode(val id: String) {
-    KEY("key"),
-    ALL("all"),
-    ;
-
-    companion object {
-        fun fromId(id: String): TimeMode = if (id == ALL.id) ALL else KEY
     }
 }
 
@@ -148,17 +152,14 @@ data class MainUiState(
     val requestNotificationPermissionNonce: Long = 0L,
     val deviceCalendars: List<DeviceCalendarInfo> = emptyList(),
     val calendarEvents: List<DeviceCalendarEvent> = emptyList(),
-    val keyCalendarIds: Set<Long> = emptySet(),
     val calendarSpaceIds: Map<Long, String> = emptyMap(),
     val lastEventCalendarBySpace: Map<String, Long> = emptyMap(),
-    val hasPromptedKeyCalendars: Boolean = false,
     val calendarLastSentAtMs: Long? = null,
     val calendarSyncError: String? = null,
     val calendarSend: CalendarSendState? = null,
     val trackingStatus: TrackingStatus = TrackingStatus(),
-    val activeDestination: AppDestination = AppDestination.TODAY,
+    val navStack: NavStack = NavStack.Home,
     val selectedSpace: SpaceSelection = SpaceSelection.Personal,
-    val timeMode: TimeMode = TimeMode.KEY,
     val timeTab: TimeTab = TimeTab.DAY,
     val timeSelectedDate: LocalDate? = null,
     val blockSheet: BlockSheetState? = null,
@@ -171,7 +172,6 @@ data class MainUiState(
     /** Text shared from another app, which can become a task or grocery items. */
     val quickCaptureShared: Boolean = false,
     val quickCaptureError: String? = null,
-    val showKeyCalendarsSheet: Boolean = false,
     val showMoneyBankPicker: Boolean = false,
     val moneyAccessGranted: Boolean = false,
     val moneyApps: List<BankAppEntry> = emptyList(),
@@ -189,7 +189,6 @@ data class MainUiState(
     val holdingSheet: HoldingSheetState? = null,
     val moneyOwes: MoneyOwesUiState = MoneyOwesUiState(),
     val eventPeople: EventPeopleUiState = EventPeopleUiState(),
-    val activeSettingsPage: SettingsPage? = null,
     val accountStats: AccountStatsUiState = AccountStatsUiState(),
     val habits: List<HabitProgressDto> = emptyList(),
     val habitsLoading: Boolean = false,

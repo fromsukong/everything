@@ -36,12 +36,13 @@ import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.tracking.TrackingStatus
 import com.fromsukong.everything.ui.AccountStatsUiState
-import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.MoneyOwesUiState
+import com.fromsukong.everything.ui.NavRoute
+import com.fromsukong.everything.ui.NavStack
 import com.fromsukong.everything.ui.SettingsPage
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
@@ -144,7 +145,6 @@ class AccountAndBottomBarUiTest {
             calendarPermissionGranted = true,
             deviceCalendars = calendars,
             calendarEvents = events,
-            keyCalendarIds = setOf(1L),
             calendarSpaceIds = mapOf(2L to "proj-alpha"),
             healthAvailability = HealthAvailability.AVAILABLE,
             healthPermissionsGranted = true,
@@ -186,8 +186,7 @@ class AccountAndBottomBarUiTest {
     fun systemBackFollowsOverlayThenSettingsPageThenAccountThenHomeThenExit() {
         var state by mutableStateOf(
             demoState().copy(
-                activeDestination = AppDestination.ACCOUNT,
-                activeSettingsPage = SettingsPage.CALENDARS,
+                navStack = NavStack.Account.push(NavRoute.Settings(SettingsPage.CALENDARS)),
                 showSpacesSheet = true,
             ),
         )
@@ -196,9 +195,10 @@ class AccountAndBottomBarUiTest {
                 EverythingApp(
                     state = state,
                     actions = EverythingAppActions(
-                        onNavigate = { dest -> state = state.copy(activeDestination = dest, activeSettingsPage = null) },
+                        onNavigate = { route -> state = state.copy(navStack = state.navStack.push(route)) },
+                        onSwitchTab = { root -> state = state.copy(navStack = state.navStack.switchTab(root)) },
+                        onBack = { state = state.copy(navStack = state.navStack.pop()) },
                         onDismissSpaces = { state = state.copy(showSpacesSheet = false) },
-                        onCloseSettings = { state = state.copy(activeSettingsPage = null) },
                     ),
                 )
             }
@@ -210,18 +210,18 @@ class AccountAndBottomBarUiTest {
         composeRule.runOnIdle { dispatcher.onBackPressed() }
         composeRule.waitForIdle()
         assertFalse(state.showSpacesSheet)
-        assertEquals(SettingsPage.CALENDARS, state.activeSettingsPage)
+        assertEquals(SettingsPage.CALENDARS, state.navStack.currentSettingsPage)
 
         // 2. Settings page closes to Account.
         composeRule.runOnIdle { dispatcher.onBackPressed() }
         composeRule.waitForIdle()
-        assertNull(state.activeSettingsPage)
-        assertEquals(AppDestination.ACCOUNT, state.activeDestination)
+        assertNull(state.navStack.currentSettingsPage)
+        assertEquals(NavRoute.Account, state.navStack.top)
 
         // 3. Account goes to Home.
         composeRule.runOnIdle { dispatcher.onBackPressed() }
         composeRule.waitForIdle()
-        assertEquals(AppDestination.TODAY, state.activeDestination)
+        assertEquals(NavRoute.Home, state.navStack.top)
         assertFalse(composeRule.activity.isFinishing)
 
         // 4. Home exits.
@@ -262,7 +262,7 @@ class AccountAndBottomBarUiTest {
         composeRule.setContent {
             EverythingTheme(darkTheme = false) {
                 EverythingApp(
-                    state = demoState().copy(activeDestination = AppDestination.ACCOUNT),
+                    state = demoState().copy(navStack = NavStack.Account),
                     actions = EverythingAppActions(),
                 )
             }
@@ -277,7 +277,7 @@ class AccountAndBottomBarUiTest {
         composeRule.setContent {
             EverythingTheme(darkTheme = true) {
                 EverythingApp(
-                    state = demoState().copy(activeDestination = AppDestination.ACCOUNT),
+                    state = demoState().copy(navStack = NavStack.Account),
                     actions = EverythingAppActions(),
                 )
             }
@@ -292,8 +292,7 @@ class AccountAndBottomBarUiTest {
             EverythingTheme(darkTheme = false) {
                 EverythingApp(
                     state = demoState().copy(
-                        activeDestination = AppDestination.ACCOUNT,
-                        activeSettingsPage = SettingsPage.CALENDARS,
+                        navStack = NavStack.Account.push(NavRoute.Settings(SettingsPage.CALENDARS)),
                     ),
                     actions = EverythingAppActions(),
                 )
@@ -310,8 +309,7 @@ class AccountAndBottomBarUiTest {
             EverythingTheme(darkTheme = true) {
                 EverythingApp(
                     state = demoState().copy(
-                        activeDestination = AppDestination.ACCOUNT,
-                        activeSettingsPage = SettingsPage.CALENDARS,
+                        navStack = NavStack.Account.push(NavRoute.Settings(SettingsPage.CALENDARS)),
                     ),
                     actions = EverythingAppActions(),
                 )
@@ -322,30 +320,38 @@ class AccountAndBottomBarUiTest {
     }
 
     @Test
-    fun accountBottomBarVisibleOnEveryMainScreen() {
-        val destinations = listOf(
-            AppDestination.TODAY,
-            AppDestination.TIME,
-            AppDestination.TASKS,
-            AppDestination.HABITS,
-            AppDestination.GOALS,
-            AppDestination.BODY,
-            AppDestination.MONEY,
-            AppDestination.PARA,
-            AppDestination.ACCOUNT,
-        )
+    fun bottomBarVisibleOnlyOnRootsAndHiddenOnPushedPages() {
         var state by mutableStateOf(demoState())
         composeRule.setContent {
             EverythingTheme {
                 EverythingApp(state = state, actions = EverythingAppActions())
             }
         }
-        for (dest in destinations) {
-            composeRule.runOnIdle { state = state.copy(activeDestination = dest, activeSettingsPage = null) }
+        for (root in listOf(NavRoute.Home, NavRoute.Account)) {
+            composeRule.runOnIdle { state = state.copy(navStack = NavStack(listOf(root))) }
             composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("Quick capture").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("Account").assertIsDisplayed()
+        }
+        val pushed = listOf(
+            NavRoute.Time,
+            NavRoute.Tasks,
+            NavRoute.Habits,
+            NavRoute.Goals,
+            NavRoute.Body,
+            NavRoute.Money,
+            NavRoute.Projects,
+            NavRoute.Contacts,
+            NavRoute.Settings(SettingsPage.CALENDARS),
+        )
+        for (route in pushed) {
+            composeRule.runOnIdle { state = state.copy(navStack = NavStack.Home.push(route)) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithContentDescription("Home").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Quick capture").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Account").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
         }
     }
 }

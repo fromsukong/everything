@@ -27,7 +27,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.filterCalendarsForSpace
-import com.fromsukong.everything.calendar.keyCalendarIdsInSpace
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.TaskDto
@@ -54,13 +53,13 @@ import com.fromsukong.everything.money.formatTodayMoneySummary
 import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
-import com.fromsukong.everything.ui.TimeMode
+import com.fromsukong.everything.ui.NavRoute
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.HomeQuickActionsGrid
 import com.fromsukong.everything.ui.components.HomeTarget
-import com.fromsukong.everything.ui.components.KeyAllToggle
 import com.fromsukong.everything.ui.components.SectionHeader
+import com.fromsukong.everything.ui.components.SeeMoreLink
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -71,16 +70,14 @@ private val TodayDateFormatter: DateTimeFormatter =
 fun TodayScreen(
     state: MainUiState,
     onOpenSpaces: () -> Unit,
-    onTimeModeChange: (TimeMode) -> Unit,
     onOpenTime: () -> Unit,
     onSelectEvent: (DeviceCalendarEvent) -> Unit = {},
     onSelectBlock: (PlanBlockDto) -> Unit = {},
     onOpenTasks: () -> Unit,
     onOpenBody: () -> Unit,
     onOpenMoney: () -> Unit,
-    onNavigate: (AppDestination) -> Unit = {},
+    onNavigate: (NavRoute) -> Unit = {},
     onRequestCalendarPermission: () -> Unit,
-    onOpenKeyCalendars: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenTrackingSettings: () -> Unit = onOpenSettings,
     onCompleteTask: (TaskDto) -> Unit,
@@ -104,20 +101,11 @@ fun TodayScreen(
         calendarSpaceMap = state.calendarSpaceIds,
         activeProjectIds = activeProjectIds,
     )
-    val spaceKeyCalendarIds = keyCalendarIdsInSpace(
-        calendars = state.deviceCalendars,
-        space = effectiveSpace,
-        keyCalendarIds = state.keyCalendarIds,
-        calendarSpaceMap = state.calendarSpaceIds,
-        activeProjectIds = activeProjectIds,
-    )
     val todaySchedule = buildDaySchedule(
         date = today,
         events = state.calendarEvents,
         blocks = state.blocks,
         space = effectiveSpace,
-        useKeyMode = state.timeMode == TimeMode.KEY,
-        keyCalendarIds = state.keyCalendarIds,
         calendarSpaceMap = state.calendarSpaceIds,
         paraItems = state.paraItems,
         calendarPermissionGranted = state.calendarPermissionGranted,
@@ -272,17 +260,18 @@ fun TodayScreen(
         HomeQuickActionsGrid(
             onAction = { target ->
                 when (target) {
-                    is HomeTarget.Destination -> onNavigate(target.destination)
+                    is HomeTarget.Route -> onNavigate(target.route)
                 }
             },
         )
 
         SectionHeader(
             title = "TIME",
-            trailing = if (!isProjectSpace) {
-                { KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange) }
-            } else {
-                null
+            trailing = {
+                SeeMoreLink(
+                    onClick = onOpenTime,
+                    contentDescriptionText = "See more time",
+                )
             },
         )
         when {
@@ -290,8 +279,6 @@ fun TodayScreen(
                 QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
             isProjectSpace && calendarsInSpace.isEmpty() && remainingRows.isEmpty() ->
                 QuietActionRow("No calendar in this space yet", "Settings", onOpenSettings)
-            !isProjectSpace && state.timeMode == TimeMode.KEY && spaceKeyCalendarIds.isEmpty() && remainingRows.isEmpty() ->
-                QuietActionRow("Choose key calendars", "Choose", onOpenKeyCalendars)
             remainingRows.isEmpty() -> QuietActionRow("Clear for the rest of today", null, onOpenTime)
             else -> {
                 if (!state.calendarPermissionGranted) {
@@ -313,17 +300,11 @@ fun TodayScreen(
         val taskMoreCount = (filteredTasks.size - 3).coerceAtLeast(0)
         SectionHeader(
             title = "TASKS",
-            trailing = if (taskMoreCount > 0) {
-                {
-                    Text(
-                        text = "+$taskMoreCount more",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.muted,
-                        modifier = Modifier.clickable(onClick = onOpenTasks),
-                    )
-                }
-            } else {
-                null
+            trailing = {
+                SeeMoreLink(
+                    onClick = onOpenTasks,
+                    contentDescriptionText = "See more tasks",
+                )
             },
         )
         if (filteredTasks.isEmpty()) {
@@ -350,6 +331,9 @@ fun TodayScreen(
                     onComplete = { onCompleteTask(task) },
                     onOpen = { onSelectTask(task) },
                 )
+            }
+            if (taskMoreCount > 0) {
+                QuietActionRow("+$taskMoreCount more", null, onOpenTasks)
             }
         }
 
@@ -386,7 +370,10 @@ fun TodayScreen(
         SectionHeader(
             title = "BODY",
             trailing = {
-                Text("SLEEP THIS WEEK", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                SeeMoreLink(
+                    onClick = onOpenBody,
+                    contentDescriptionText = "See more body",
+                )
             },
         )
         if (state.healthAvailability != HealthAvailability.UNAVAILABLE && !state.healthPermissionsGranted) {
@@ -406,7 +393,15 @@ fun TodayScreen(
             onClick = onOpenBody,
         )
 
-        SectionHeader(title = "MONEY")
+        SectionHeader(
+            title = "WEALTH",
+            trailing = {
+                SeeMoreLink(
+                    onClick = onOpenMoney,
+                    contentDescriptionText = "See more wealth",
+                )
+            },
+        )
         val todayMoney = formatTodayMoneySummary(state.moneyMonth)
         Row(
             modifier = Modifier

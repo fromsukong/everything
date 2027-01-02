@@ -71,7 +71,6 @@ object CalendarSyncRunner {
             today = today,
             calendars = calendars,
             events = events,
-            keyCalendarIds = prefs.keyCalendarIds,
             calendarSpaceIds = prefs.calendarSpaceIds,
             zone = BangkokZone,
         )

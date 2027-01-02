@@ -30,21 +30,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.EverythingThemeTokens
+import com.fromsukong.everything.ui.NavRoute
 
 sealed interface HomeTarget {
-    data class Destination(val destination: AppDestination) : HomeTarget
+    data class Route(val route: NavRoute) : HomeTarget
 }
 
 enum class HomeActionIcon {
-    TIME,
-    TASKS,
     HABITS,
     GOALS,
-    BODY,
-    MONEY,
     PROJECTS,
+    CONTACTS,
 }
 
 data class HomeQuickAction(
@@ -55,17 +52,13 @@ data class HomeQuickAction(
 )
 
 /**
- * Single source of truth for the quick-action destinations shown on Today.
- * Add a future destination as one line here.
+ * Single source of truth for the four quick-action shortcuts shown on Home.
  */
 val HomeQuickActions: List<HomeQuickAction> = listOf(
-    HomeQuickAction("time", "Time", HomeActionIcon.TIME, HomeTarget.Destination(AppDestination.TIME)),
-    HomeQuickAction("tasks", "Tasks", HomeActionIcon.TASKS, HomeTarget.Destination(AppDestination.TASKS)),
-    HomeQuickAction("habits", "Habits", HomeActionIcon.HABITS, HomeTarget.Destination(AppDestination.HABITS)),
-    HomeQuickAction("goals", "Goals", HomeActionIcon.GOALS, HomeTarget.Destination(AppDestination.GOALS)),
-    HomeQuickAction("body", "Body", HomeActionIcon.BODY, HomeTarget.Destination(AppDestination.BODY)),
-    HomeQuickAction("money", "Money", HomeActionIcon.MONEY, HomeTarget.Destination(AppDestination.MONEY)),
-    HomeQuickAction("projects", "Projects", HomeActionIcon.PROJECTS, HomeTarget.Destination(AppDestination.PARA)),
+    HomeQuickAction("habits", "Habits", HomeActionIcon.HABITS, HomeTarget.Route(NavRoute.Habits)),
+    HomeQuickAction("goals", "Goals", HomeActionIcon.GOALS, HomeTarget.Route(NavRoute.Goals)),
+    HomeQuickAction("projects", "Projects", HomeActionIcon.PROJECTS, HomeTarget.Route(NavRoute.Projects)),
+    HomeQuickAction("contacts", "Contacts", HomeActionIcon.CONTACTS, HomeTarget.Route(NavRoute.Contacts)),
 )
 
 private const val QUICK_ACTION_COLUMNS = 4
@@ -147,23 +140,6 @@ private fun HomeQuickActionGlyph(
         val pad = strokeWidth * 0.6f
 
         when (icon) {
-            HomeActionIcon.TIME -> {
-                val radius = (minOf(w, h) - pad * 2f) / 2f
-                val center = Offset(w / 2f, h / 2f)
-                drawCircle(color = color, radius = radius, center = center, style = stroke)
-                drawLine(color, center, Offset(w / 2f, h * 0.27f), strokeWidth, StrokeCap.Round)
-                drawLine(color, center, Offset(w * 0.68f, h * 0.56f), strokeWidth, StrokeCap.Round)
-            }
-            HomeActionIcon.TASKS -> {
-                val radius = (minOf(w, h) - pad * 2f) / 2f
-                drawCircle(color = color, radius = radius, center = Offset(w / 2f, h / 2f), style = stroke)
-                val path = Path().apply {
-                    moveTo(w * 0.30f, h * 0.52f)
-                    lineTo(w * 0.44f, h * 0.66f)
-                    lineTo(w * 0.72f, h * 0.36f)
-                }
-                drawPath(path = path, color = color, style = stroke)
-            }
             HomeActionIcon.HABITS -> {
                 val cell = (minOf(w, h) - pad * 2f - 3.dp.toPx()) / 2f
                 val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
@@ -180,40 +156,6 @@ private fun HomeQuickActionGlyph(
                 drawCircle(color = color, radius = outer * 0.52f, center = center, style = stroke)
                 drawCircle(color = color, radius = strokeWidth * 0.9f, center = center)
             }
-            HomeActionIcon.BODY -> {
-                val path = Path().apply {
-                    moveTo(w * 0.10f, h * 0.54f)
-                    lineTo(w * 0.29f, h * 0.54f)
-                    lineTo(w * 0.41f, h * 0.22f)
-                    lineTo(w * 0.57f, h * 0.80f)
-                    lineTo(w * 0.70f, h * 0.44f)
-                    lineTo(w * 0.78f, h * 0.54f)
-                    lineTo(w * 0.90f, h * 0.54f)
-                }
-                drawPath(path = path, color = color, style = stroke)
-            }
-            HomeActionIcon.MONEY -> {
-                val top = h * 0.22f
-                val boxH = h * 0.56f
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(pad, top),
-                    size = Size(w - pad * 2f, boxH),
-                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                    style = stroke,
-                )
-                drawLine(
-                    color = color,
-                    start = Offset(pad, h * 0.42f),
-                    end = Offset(w - pad, h * 0.42f),
-                    strokeWidth = strokeWidth,
-                )
-                drawCircle(
-                    color = color,
-                    radius = strokeWidth * 0.85f,
-                    center = Offset(w * 0.70f, h * 0.60f),
-                )
-            }
             HomeActionIcon.PROJECTS -> {
                 val path = Path().apply {
                     moveTo(pad, h * 0.28f)
@@ -225,6 +167,24 @@ private fun HomeQuickActionGlyph(
                     close()
                 }
                 drawPath(path = path, color = color, style = stroke)
+            }
+            HomeActionIcon.CONTACTS -> {
+                val mainHead = Offset(w * 0.40f, h * 0.33f)
+                val mainRadius = w * 0.16f
+                drawCircle(color = color, radius = mainRadius, center = mainHead, style = stroke)
+                val mainBody = Path().apply {
+                    moveTo(w * 0.12f, h * 0.80f)
+                    quadraticTo(w * 0.16f, h * 0.56f, w * 0.40f, h * 0.56f)
+                    quadraticTo(w * 0.64f, h * 0.56f, w * 0.68f, h * 0.80f)
+                }
+                drawPath(path = mainBody, color = color, style = stroke)
+                val sideHead = Offset(w * 0.72f, h * 0.38f)
+                drawCircle(color = color, radius = w * 0.11f, center = sideHead, style = stroke)
+                val sideBody = Path().apply {
+                    moveTo(w * 0.68f, h * 0.57f)
+                    quadraticTo(w * 0.84f, h * 0.58f, w * 0.88f, h * 0.78f)
+                }
+                drawPath(path = sideBody, color = color, style = stroke)
             }
         }
     }

@@ -14,7 +14,6 @@ import com.fromsukong.everything.ui.components.BlockSheetContent
 import com.fromsukong.everything.ui.components.EventSheetContent
 import com.fromsukong.everything.ui.components.GoalSheetContent
 import com.fromsukong.everything.ui.components.HabitSheetContent
-import com.fromsukong.everything.ui.components.KeyCalendarsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBankAppsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBudgetSheetContent
 import com.fromsukong.everything.ui.components.MoneyContactSheetContent
@@ -41,20 +40,6 @@ internal fun EverythingOverlays(
                 projects = state.activeProjects,
                 selectedSpace = state.effectiveSpace,
                 onSelectSpace = actions.onSelectSpace,
-            )
-        }
-    }
-
-    if (state.showKeyCalendarsSheet) {
-        SheetOverlayFrame(
-            onDismiss = actions.onDismissKeyCalendars,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            KeyCalendarsSheetContent(
-                calendars = state.deviceCalendars,
-                selectedIds = state.keyCalendarIds,
-                onToggle = actions.onToggleKeyCalendar,
-                onDone = actions.onDismissKeyCalendars,
             )
         }
     }

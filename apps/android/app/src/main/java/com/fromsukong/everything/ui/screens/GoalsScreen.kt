@@ -69,26 +69,12 @@ fun GoalsScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeaderBar(
-                leadingText = "Goals",
-                onBack = onBack,
-                modifier = Modifier.weight(1f),
-            )
-            if (!serverMissing) {
-                Text(
-                    text = "New",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.accent,
-                    modifier = Modifier
-                        .clickable(role = Role.Button, onClick = onNewGoal)
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
-        }
+        HeaderBar(
+            leadingText = "Goals",
+            onBack = onBack,
+            onAdd = if (!serverMissing) onNewGoal else null,
+            addContentDescription = "New goal",
+        )
         HairlineDivider()
 
         if (!state.goalsError.isNullOrBlank()) {

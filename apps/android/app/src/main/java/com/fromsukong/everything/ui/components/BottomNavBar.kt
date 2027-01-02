@@ -33,20 +33,20 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.EverythingThemeTokens
+import com.fromsukong.everything.ui.NavRoute
 
 @Composable
 fun BottomNavBar(
-    activeDestination: AppDestination,
+    activeRoot: NavRoute,
     onHome: () -> Unit,
     onAdd: () -> Unit,
     onAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
-    val isHome = activeDestination == AppDestination.TODAY
-    val isAccount = activeDestination == AppDestination.ACCOUNT
+    val isHome = activeRoot == NavRoute.Home
+    val isAccount = activeRoot == NavRoute.Account
 
     Column(
         modifier = modifier

@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fromsukong.everything.ui.EverythingThemeTokens
-import com.fromsukong.everything.ui.TimeMode
 
 @Composable
 fun SpaceDot(color: Color, size: Dp = 8.dp) {
@@ -94,47 +93,44 @@ fun SectionHeader(
 }
 
 @Composable
-fun KeyAllToggle(
-    mode: TimeMode,
-    onSelect: (TimeMode) -> Unit,
+fun SeeMoreLink(
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    contentDescriptionText: String? = null,
 ) {
     val colors = EverythingThemeTokens.colors
-    val shape = RoundedCornerShape(999.dp)
-    Row(
+    Text(
+        text = "See more \u203A",
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        ),
+        color = colors.accent,
+        maxLines = 1,
         modifier = modifier
-            .clip(shape)
-            .border(1.dp, colors.line, shape),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ToggleSegment("Key", mode == TimeMode.KEY) { onSelect(TimeMode.KEY) }
-        ToggleSegment("All", mode == TimeMode.ALL) { onSelect(TimeMode.ALL) }
-    }
+            .then(
+                if (contentDescriptionText != null) {
+                    Modifier.semantics { contentDescription = contentDescriptionText }
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+    )
 }
 
 @Composable
-private fun ToggleSegment(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+fun PlusGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
 ) {
-    val colors = EverythingThemeTokens.colors
-    Box(
-        modifier = Modifier
-            .background(if (selected) colors.accentSoft else Color.Transparent)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = if (selected) colors.accent else colors.muted,
-            maxLines = 1,
-        )
+    Canvas(modifier = modifier.size(18.dp)) {
+        val stroke = 2.dp.toPx()
+        val midX = size.width / 2f
+        val midY = size.height / 2f
+        drawLine(color, Offset(midX, size.height * 0.14f), Offset(midX, size.height * 0.86f), stroke, StrokeCap.Round)
+        drawLine(color, Offset(size.width * 0.14f, midY), Offset(size.width * 0.86f, midY), stroke, StrokeCap.Round)
     }
 }
 

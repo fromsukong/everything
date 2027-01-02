@@ -21,7 +21,8 @@ import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.OweKind
 import com.fromsukong.everything.money.TxOweViewDto
-import com.fromsukong.everything.ui.AppDestination
+import com.fromsukong.everything.ui.NavRoute
+import com.fromsukong.everything.ui.NavStack
 import com.fromsukong.everything.ui.EventPeopleUiState
 import com.fromsukong.everything.ui.EventSheetState
 import com.fromsukong.everything.ui.EverythingApp
@@ -125,7 +126,7 @@ class MoneyOwedAndPeopleScreenshotTest {
 
     private fun moneyState(selectedTx: MoneyMonthTxDto? = null): MainUiState = MainUiState(
         config = demoConfig,
-        activeDestination = AppDestination.MONEY,
+        navStack = NavStack.Home.push(NavRoute.Money),
         paraItems = demoProjects,
         moneyAccessGranted = true,
         moneyApps = listOf(BankAppEntry("com.example.bank", "Example Bank", suggested = true, enabled = true)),
@@ -164,7 +165,7 @@ class MoneyOwedAndPeopleScreenshotTest {
         )
         return MainUiState(
             config = demoConfig,
-            activeDestination = AppDestination.TIME,
+            navStack = NavStack.Home.push(NavRoute.Time),
             paraItems = demoProjects,
             deviceCalendars = listOf(cal),
             eventSheet = EventSheetState(event = ev, calendar = cal),

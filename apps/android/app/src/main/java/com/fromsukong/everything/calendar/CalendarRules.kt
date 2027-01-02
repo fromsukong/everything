@@ -57,40 +57,6 @@ private fun eventDayComparator(): Comparator<DeviceCalendarEvent> =
         .thenBy { it.title.lowercase(Locale.US) }
 
 /**
- * Builds the Key agenda for the next 28 days (today inclusive), containing only events from
- * selected key calendars and skipping empty days. Declined events are always omitted.
- */
-fun buildKeyAgendaDays(
-    events: List<DeviceCalendarEvent>,
-    keyCalendarIds: Set<Long>,
-    today: LocalDate,
-    days: Int = 28,
-    zone: ZoneId = BangkokZone,
-    calendars: List<DeviceCalendarInfo> = emptyList(),
-): List<CalendarAgendaDay> {
-    if (keyCalendarIds.isEmpty()) return emptyList()
-    val filtered = dedupeCalendarEvents(
-        events = events.filter { !it.isDeclined && it.calendarId in keyCalendarIds },
-        calendars = calendars,
-    )
-    return (0 until days.coerceAtLeast(1)).mapNotNull { offset ->
-        val day = today.plusDays(offset.toLong())
-        val dayEvents = filtered
-            .filter { eventOverlapsDay(it, day, zone) }
-            .sortedWith(eventDayComparator())
-        if (dayEvents.isEmpty()) {
-            null
-        } else {
-            CalendarAgendaDay(
-                date = day,
-                label = formatDayGroupLabel(day, today),
-                events = dayEvents,
-            )
-        }
-    }
-}
-
-/**
  * Builds the All view covering today and the next 6 days (7 days total).
  * Declined events are omitted.
  */
@@ -167,17 +133,13 @@ fun filterEventsForSpace(
 }
 
 /**
- * Resolves the events visible in the current space under the Key/All rule:
+ * Resolves the events visible in the current space:
  * - If calendar permission is off, returns empty.
- * - Project spaces show all events from their assigned calendars (Key/All toggle does not apply).
- * - Personal shows Personal calendar events, filtered by [keyCalendarIds] when [useKeyMode] is true.
- * - All shows all calendar events, filtered by [keyCalendarIds] when [useKeyMode] is true.
+ * - Shows every event belonging to the calendars in [space] (no key-calendar filtering).
  */
 fun scopeEventsForSpace(
     events: List<DeviceCalendarEvent>,
     space: SpaceSelection,
-    useKeyMode: Boolean,
-    keyCalendarIds: Set<Long>,
     calendarSpaceMap: Map<Long, String>,
     activeProjectIds: Set<String>,
     calendarPermissionGranted: Boolean,
@@ -185,30 +147,5 @@ fun scopeEventsForSpace(
 ): List<DeviceCalendarEvent> {
     if (!calendarPermissionGranted) return emptyList()
     val spaceEvents = filterEventsForSpace(events, space, calendarSpaceMap, activeProjectIds)
-    val filtered = if (space is SpaceSelection.Project || !useKeyMode) {
-        spaceEvents
-    } else if (keyCalendarIds.isEmpty()) {
-        emptyList()
-    } else {
-        spaceEvents.filter { it.calendarId in keyCalendarIds }
-    }
-    return dedupeCalendarEvents(filtered, calendars)
-}
-
-/**
- * Returns the key calendar ids that belong to the given [space].
- * Used to decide whether to show the "choose key calendars" prompt inside Personal/All.
- */
-fun keyCalendarIdsInSpace(
-    calendars: List<DeviceCalendarInfo>,
-    space: SpaceSelection,
-    keyCalendarIds: Set<Long>,
-    calendarSpaceMap: Map<Long, String>,
-    activeProjectIds: Set<String>,
-): Set<Long> {
-    if (keyCalendarIds.isEmpty()) return emptySet()
-    if (calendars.isEmpty()) return keyCalendarIds
-    return filterCalendarsForSpace(calendars, space, calendarSpaceMap, activeProjectIds)
-        .mapTo(LinkedHashSet()) { it.id }
-        .intersect(keyCalendarIds)
+    return dedupeCalendarEvents(spaceEvents, calendars)
 }

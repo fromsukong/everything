@@ -59,6 +59,7 @@ fun BodyScreen(
     onOpenHealthSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
+    onAddWeight: (() -> Unit)? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     val health = state.today?.health
@@ -74,7 +75,12 @@ fun BodyScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        HeaderBar(leadingText = "Body", onBack = onBack)
+        HeaderBar(
+            leadingText = "Body",
+            onBack = onBack,
+            onAdd = onAddWeight,
+            addContentDescription = "Log weight",
+        )
 
         if (!state.lastHealthError.isNullOrBlank()) {
             Text(

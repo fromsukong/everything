@@ -82,8 +82,7 @@ class TimeScheduleRulesTest {
 
         val day = buildDaySchedule(
             date = today, events = events, blocks = blocks,
-            space = SpaceSelection.Personal, useKeyMode = false,
-            keyCalendarIds = emptySet(), calendarSpaceMap = calSpaces,
+            space = SpaceSelection.Personal, calendarSpaceMap = calSpaces,
             paraItems = paraItems, calendarPermissionGranted = true, zone = BangkokZone,
         )
         val rendered = day.toString()
@@ -106,8 +105,7 @@ class TimeScheduleRulesTest {
 
         val agenda = buildAgendaDays(
             events = events, blocks = blocks, today = today, days = 7,
-            space = SpaceSelection.Personal, useKeyMode = false,
-            keyCalendarIds = emptySet(), calendarSpaceMap = calSpaces,
+            space = SpaceSelection.Personal, calendarSpaceMap = calSpaces,
             paraItems = paraItems, calendarPermissionGranted = true, zone = BangkokZone,
         )
         val agendaDump = agenda.toString()
@@ -134,8 +132,7 @@ class TimeScheduleRulesTest {
         )
         val agenda = buildAgendaDays(
             events = emptyList(), blocks = blocks, today = today, days = 7,
-            space = SpaceSelection.All, useKeyMode = true,
-            keyCalendarIds = emptySet(), calendarSpaceMap = emptyMap(),
+            space = SpaceSelection.All, calendarSpaceMap = emptyMap(),
             paraItems = paraItems, calendarPermissionGranted = false, zone = BangkokZone,
         )
         assertEquals(listOf("TODAY", "SAT 2"), agenda.map { it.label })
@@ -158,20 +155,18 @@ class TimeScheduleRulesTest {
 
         val projA = buildDaySchedule(
             date = today, events = events, blocks = blocks,
-            space = SpaceSelection.Project("proj-a"), useKeyMode = true,
-            keyCalendarIds = setOf(1L), calendarSpaceMap = calSpaces,
+            space = SpaceSelection.Project("proj-a"), calendarSpaceMap = calSpaces,
             paraItems = paraItems, calendarPermissionGranted = true, zone = BangkokZone,
         )
         assertEquals(2, projA.timedItems.size)
         assertTrue(projA.projectStrips.isEmpty())
 
-        val allKey = buildDaySchedule(
+        val all = buildDaySchedule(
             date = today, events = events, blocks = blocks,
-            space = SpaceSelection.All, useKeyMode = true,
-            keyCalendarIds = setOf(1L), calendarSpaceMap = calSpaces,
+            space = SpaceSelection.All, calendarSpaceMap = calSpaces,
             paraItems = paraItems, calendarPermissionGranted = true, zone = BangkokZone,
         )
-        assertEquals(3, allKey.timedItems.size) // 1 key event + 2 blocks
-        assertTrue(allKey.projectStrips.isEmpty())
+        assertEquals(5, all.timedItems.size) // all 3 events + 2 blocks
+        assertTrue(all.projectStrips.isEmpty())
     }
 }

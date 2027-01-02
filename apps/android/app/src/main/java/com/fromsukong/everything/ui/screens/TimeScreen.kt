@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.sp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.filterCalendarsForSpace
 import com.fromsukong.everything.calendar.formatMonthHeading
-import com.fromsukong.everything.calendar.keyCalendarIdsInSpace
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.domain.DragTimeRange
@@ -35,10 +34,9 @@ import com.fromsukong.everything.domain.buildAgendaDays
 import com.fromsukong.everything.domain.buildDaySchedule
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
-import com.fromsukong.everything.ui.TimeMode
 import com.fromsukong.everything.ui.TimeTab
 import com.fromsukong.everything.ui.components.HeaderBar
-import com.fromsukong.everything.ui.components.KeyAllToggle
+import com.fromsukong.everything.widget.defaultNewBlockStart
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -46,11 +44,9 @@ import java.time.LocalTime
 fun TimeScreen(
     state: MainUiState,
     onOpenSpaces: () -> Unit,
-    onTimeModeChange: (TimeMode) -> Unit,
     onTimeTabChange: (TimeTab) -> Unit = {},
     onTimeDateChange: (LocalDate) -> Unit = {},
     onRequestCalendarPermission: () -> Unit,
-    onOpenKeyCalendars: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onEventClick: (DeviceCalendarEvent) -> Unit = {},
     onBlockClick: (PlanBlockDto) -> Unit = {},
@@ -65,18 +61,10 @@ fun TimeScreen(
     val effectiveSpace = state.effectiveSpace
     val activeProjectIds = state.activeProjectIds
     val isProjectSpace = effectiveSpace is SpaceSelection.Project
-    val useKeyMode = state.timeMode == TimeMode.KEY
 
     val calendarsInSpace = filterCalendarsForSpace(
         calendars = state.deviceCalendars,
         space = effectiveSpace,
-        calendarSpaceMap = state.calendarSpaceIds,
-        activeProjectIds = activeProjectIds,
-    )
-    val spaceKeyIds = keyCalendarIdsInSpace(
-        calendars = state.deviceCalendars,
-        space = effectiveSpace,
-        keyCalendarIds = state.keyCalendarIds,
         calendarSpaceMap = state.calendarSpaceIds,
         activeProjectIds = activeProjectIds,
     )
@@ -95,6 +83,15 @@ fun TimeScreen(
             selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
             onBack = onBack,
+            onAdd = {
+                val defaultStart = if (selectedDate == today) {
+                    defaultNewBlockStart(state.nowInstant).second
+                } else {
+                    LocalTime.of(9, 0)
+                }
+                onEmptySlotClick(selectedDate, defaultStart)
+            },
+            addContentDescription = "New block",
         )
 
         Row(
@@ -102,12 +99,9 @@ fun TimeScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.Start,
         ) {
             TimeTabToggle(tab = state.timeTab, onSelect = onTimeTabChange)
-            if (!isProjectSpace) {
-                KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange)
-            }
         }
 
         when {
@@ -115,8 +109,6 @@ fun TimeScreen(
                 QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
             isProjectSpace && calendarsInSpace.isEmpty() ->
                 QuietActionRow("No calendar in this space yet", "Settings", onOpenSettings)
-            !isProjectSpace && useKeyMode && spaceKeyIds.isEmpty() ->
-                QuietActionRow("No key calendars chosen", "Choose", onOpenKeyCalendars)
         }
 
         if (state.timeTab == TimeTab.DAY) {
@@ -125,8 +117,6 @@ fun TimeScreen(
                 events = state.calendarEvents,
                 blocks = state.blocks,
                 space = effectiveSpace,
-                useKeyMode = useKeyMode,
-                keyCalendarIds = state.keyCalendarIds,
                 calendarSpaceMap = state.calendarSpaceIds,
                 paraItems = state.paraItems,
                 calendarPermissionGranted = state.calendarPermissionGranted,
@@ -153,22 +143,15 @@ fun TimeScreen(
                 today = today,
                 days = 28,
                 space = effectiveSpace,
-                useKeyMode = useKeyMode,
-                keyCalendarIds = state.keyCalendarIds,
                 calendarSpaceMap = state.calendarSpaceIds,
                 paraItems = state.paraItems,
                 calendarPermissionGranted = state.calendarPermissionGranted,
                 zone = BangkokZone,
                 calendars = state.deviceCalendars,
             )
-            val emptyMessage = if (!isProjectSpace && useKeyMode) {
-                "No key events or blocks in the next 28 days."
-            } else {
-                "No events or blocks in the next 28 days."
-            }
             TimeAgendaView(
                 agendaDays = agendaDays,
-                emptyMessage = emptyMessage,
+                emptyMessage = "No events or blocks in the next 28 days.",
                 onEventClick = onEventClick,
                 onBlockClick = onBlockClick,
                 modifier = Modifier.weight(1f),

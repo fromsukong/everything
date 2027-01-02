@@ -15,7 +15,8 @@ import com.fromsukong.everything.habits.HabitKind
 import com.fromsukong.everything.habits.HabitParams
 import com.fromsukong.everything.habits.HabitProgressDto
 import com.fromsukong.everything.tracking.TrackingStatus
-import com.fromsukong.everything.ui.AppDestination
+import com.fromsukong.everything.ui.NavRoute
+import com.fromsukong.everything.ui.NavStack
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
@@ -220,7 +221,7 @@ class HabitsGoalsScreenshotTest {
         dark = false,
         state = MainUiState(
             config = demoConfig,
-            activeDestination = AppDestination.HABITS,
+            navStack = NavStack.Home.push(NavRoute.Habits),
             habits = demoHabits,
             nowInstant = Instant.parse("2027-01-02T04:00:00Z"),
         ),
@@ -232,7 +233,7 @@ class HabitsGoalsScreenshotTest {
         dark = true,
         state = MainUiState(
             config = demoConfig,
-            activeDestination = AppDestination.HABITS,
+            navStack = NavStack.Home.push(NavRoute.Habits),
             habits = demoHabits,
             nowInstant = Instant.parse("2027-01-02T04:00:00Z"),
         ),
@@ -244,7 +245,7 @@ class HabitsGoalsScreenshotTest {
         dark = false,
         state = MainUiState(
             config = demoConfig,
-            activeDestination = AppDestination.GOALS,
+            navStack = NavStack.Home.push(NavRoute.Goals),
             goals = demoGoals,
             nowInstant = Instant.parse("2027-01-02T04:00:00Z"),
         ),
@@ -256,7 +257,7 @@ class HabitsGoalsScreenshotTest {
         dark = true,
         state = MainUiState(
             config = demoConfig,
-            activeDestination = AppDestination.GOALS,
+            navStack = NavStack.Home.push(NavRoute.Goals),
             goals = demoGoals,
             nowInstant = Instant.parse("2027-01-02T04:00:00Z"),
         ),
@@ -268,7 +269,7 @@ class HabitsGoalsScreenshotTest {
         dark = false,
         state = MainUiState(
             config = demoConfig,
-            activeDestination = AppDestination.GOALS,
+            navStack = NavStack.Home.push(NavRoute.Goals),
             goalsError = GOALS_SERVER_MISSING_MESSAGE,
             nowInstant = Instant.parse("2027-01-02T04:00:00Z"),
         ),
@@ -280,7 +281,7 @@ class HabitsGoalsScreenshotTest {
         dark = false,
         state = MainUiState(
             config = demoConfig,
-            activeDestination = AppDestination.TODAY,
+            navStack = NavStack.Home,
             trackingStatus = TrackingStatus(enabled = false),
             nowInstant = Instant.parse("2027-01-02T04:00:00Z"),
         ),
@@ -292,7 +293,7 @@ class HabitsGoalsScreenshotTest {
         dark = true,
         state = MainUiState(
             config = demoConfig,
-            activeDestination = AppDestination.TODAY,
+            navStack = NavStack.Home,
             trackingStatus = TrackingStatus(enabled = false),
             nowInstant = Instant.parse("2027-01-02T04:00:00Z"),
         ),

@@ -201,7 +201,6 @@ class CalendarVisibilityAndSyncTest {
     fun aSwitchedOffCalendarIsNotUploadedAndKeepsItsChoices() = runTest {
         allowCalendar()
         val prefs = UiPreferencesStore(app)
-        prefs.setKeyCalendarIds(setOf(1L, 2L))
         prefs.setCalendarSpaceIds(mapOf(2L to "proj-a"))
 
         answer()

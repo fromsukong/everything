@@ -3,9 +3,7 @@ package com.fromsukong.everything
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.calendar.buildAllWeekDays
-import com.fromsukong.everything.calendar.buildKeyAgendaDays
 import com.fromsukong.everything.calendar.filterCalendarsForSpace
-import com.fromsukong.everything.calendar.keyCalendarIdsInSpace
 import com.fromsukong.everything.calendar.resolveCalendarSpace
 import com.fromsukong.everything.calendar.scopeEventsForSpace
 import com.fromsukong.everything.data.BangkokZone
@@ -30,19 +28,6 @@ class CalendarRulesTest {
             allDay = allDay,
             isDeclined = declined,
         )
-
-    @Test
-    fun keyAgendaFiltersCalendarsSkipsEmptyDaysAndCovers28Days() {
-        val events = listOf(
-            ev(1, 1, "Key today", "2027-01-01T07:00:00Z", "2027-01-01T08:00:00Z"),
-            ev(2, 2, "Non-key", "2027-01-02T03:00:00Z", "2027-01-02T04:00:00Z"),
-            ev(3, 1, "Key all day", "2027-01-05T00:00:00Z", "2027-01-06T00:00:00Z", allDay = true),
-            ev(4, 1, "Declined", "2027-01-06T03:00:00Z", "2027-01-06T04:00:00Z", declined = true),
-            ev(5, 1, "Day 29 out", "2027-01-29T03:00:00Z", "2027-01-29T04:00:00Z"),
-        )
-        val agenda = buildKeyAgendaDays(events, setOf(1L), today, 28, BangkokZone)
-        assertEquals(listOf("TODAY", "TUE 5"), agenda.map { it.label })
-    }
 
     @Test
     fun allWeekCoversSevenDaysIncludingEmptyDays() {
@@ -72,67 +57,49 @@ class CalendarRulesTest {
     }
 
     @Test
-    fun scopesEventsPerSpaceWithKeyAllAndProjectRules() {
+    fun scopesEventsPerSpaceWithoutKeyFiltering() {
         val activeProjectIds = setOf("proj-a")
         val calendarSpaces = mapOf(
             2L to "proj-a",
             3L to "proj-stale",
         )
         val calendars = listOf(
-            DeviceCalendarInfo(1L, "Personal Key", "acct", 0xFF3B6FE0.toInt(), true),
+            DeviceCalendarInfo(1L, "Personal One", "acct", 0xFF3B6FE0.toInt(), true),
             DeviceCalendarInfo(2L, "Project A Cal", "acct", 0xFFE0762B.toInt(), true),
             DeviceCalendarInfo(3L, "Stale Cal", "acct", 0xFF2F9E6A.toInt(), true),
-            DeviceCalendarInfo(4L, "Personal Other", "acct", 0xFF8B5CD6.toInt(), true),
+            DeviceCalendarInfo(4L, "Personal Two", "acct", 0xFF8B5CD6.toInt(), true),
         )
         val events = listOf(
-            ev(1, 1, "Personal key event", "2027-01-01T02:00:00Z", "2027-01-01T03:00:00Z"),
-            ev(2, 2, "Project event (not key)", "2027-01-01T04:00:00Z", "2027-01-01T05:00:00Z"),
+            ev(1, 1, "Personal event one", "2027-01-01T02:00:00Z", "2027-01-01T03:00:00Z"),
+            ev(2, 2, "Project event", "2027-01-01T04:00:00Z", "2027-01-01T05:00:00Z"),
             ev(3, 3, "Stale fallback event", "2027-01-01T06:00:00Z", "2027-01-01T07:00:00Z"),
-            ev(4, 4, "Personal non-key event", "2027-01-01T08:00:00Z", "2027-01-01T09:00:00Z"),
+            ev(4, 4, "Personal event two", "2027-01-01T08:00:00Z", "2027-01-01T09:00:00Z"),
         )
-        val keyIds = setOf(1L)
 
-        // Personal + Key shows only key calendars belonging to Personal
+        // Personal shows every Personal calendar plus stale assignment falling back to Personal
         assertEquals(
-            listOf("Personal key event"),
-            scopeEventsForSpace(events, SpaceSelection.Personal, true, keyIds, calendarSpaces, activeProjectIds, true)
+            listOf("Personal event one", "Stale fallback event", "Personal event two"),
+            scopeEventsForSpace(events, SpaceSelection.Personal, calendarSpaces, activeProjectIds, true)
                 .map { it.title },
         )
-        // Personal + All shows Personal calendars + stale assignment falling back to Personal
+        // Project shows all events from its assigned calendars
         assertEquals(
-            listOf("Personal key event", "Stale fallback event", "Personal non-key event"),
-            scopeEventsForSpace(events, SpaceSelection.Personal, false, keyIds, calendarSpaces, activeProjectIds, true)
+            listOf("Project event"),
+            scopeEventsForSpace(events, SpaceSelection.Project("proj-a"), calendarSpaces, activeProjectIds, true)
                 .map { it.title },
         )
-        // Project shows ALL events from its calendars even when useKeyMode = true and calendar is not key
+        // All shows every event from every calendar
         assertEquals(
-            listOf("Project event (not key)"),
-            scopeEventsForSpace(events, SpaceSelection.Project("proj-a"), true, keyIds, calendarSpaces, activeProjectIds, true)
-                .map { it.title },
-        )
-        // All + Key obeys key toggle across every calendar
-        assertEquals(
-            listOf("Personal key event"),
-            scopeEventsForSpace(events, SpaceSelection.All, true, keyIds, calendarSpaces, activeProjectIds, true)
-                .map { it.title },
-        )
-        // All + All shows every event from every calendar
-        assertEquals(
-            listOf("Personal key event", "Project event (not key)", "Stale fallback event", "Personal non-key event"),
-            scopeEventsForSpace(events, SpaceSelection.All, false, keyIds, calendarSpaces, activeProjectIds, true)
+            listOf("Personal event one", "Project event", "Stale fallback event", "Personal event two"),
+            scopeEventsForSpace(events, SpaceSelection.All, calendarSpaces, activeProjectIds, true)
                 .map { it.title },
         )
         // Permission off returns empty
         assertEquals(
             emptyList<DeviceCalendarEvent>(),
-            scopeEventsForSpace(events, SpaceSelection.All, false, keyIds, calendarSpaces, activeProjectIds, false),
+            scopeEventsForSpace(events, SpaceSelection.All, calendarSpaces, activeProjectIds, false),
         )
-        // Calendar filtering & key calendar ids per space
         assertEquals(listOf(1L, 3L, 4L), filterCalendarsForSpace(calendars, SpaceSelection.Personal, calendarSpaces, activeProjectIds).map { it.id })
         assertEquals(listOf(2L), filterCalendarsForSpace(calendars, SpaceSelection.Project("proj-a"), calendarSpaces, activeProjectIds).map { it.id })
-        assertEquals(emptySet<Long>(), keyCalendarIdsInSpace(calendars, SpaceSelection.Project("proj-a"), keyIds, calendarSpaces, activeProjectIds))
-        assertEquals(setOf(1L), keyCalendarIdsInSpace(calendars, SpaceSelection.Personal, keyIds, calendarSpaces, activeProjectIds))
-        // If only a project calendar is marked key, Personal has no key calendars
-        assertEquals(emptySet<Long>(), keyCalendarIdsInSpace(calendars, SpaceSelection.Personal, setOf(2L), calendarSpaces, activeProjectIds))
     }
 }

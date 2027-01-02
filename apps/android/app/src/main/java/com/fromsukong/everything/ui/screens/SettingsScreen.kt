@@ -40,6 +40,7 @@ import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.SettingsPage
 import com.fromsukong.everything.ui.components.HairlineDivider
+import com.fromsukong.everything.ui.components.HeaderBar
 
 @Composable
 fun SettingsScreen(
@@ -49,7 +50,6 @@ fun SettingsScreen(
     onTestConnection: (String) -> Unit,
     onSaveServer: (baseUrl: String, token: String, deviceId: String) -> String?,
     onClearCredentials: () -> Unit,
-    onToggleKeyCalendar: (Long) -> Unit,
     onSetCalendarSpace: (Long, String?) -> Unit = { _, _ -> },
     onSyncCalendarsNow: () -> Unit = {},
     onRequestCalendarPermission: () -> Unit,
@@ -76,32 +76,13 @@ fun SettingsScreen(
             .imePadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "← Back",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.accent,
-                modifier = Modifier
-                    .semantics { contentDescription = "Back" }
-                    .clickable(role = Role.Button, onClick = onClose)
-                    .padding(horizontal = 4.dp, vertical = 10.dp),
-            )
-            Text(page.title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-            Spacer(modifier = Modifier.size(48.dp))
-        }
+        HeaderBar(leadingText = page.title, onBack = onClose)
         HairlineDivider()
 
         when (page) {
-            SettingsPage.CALENDARS -> KeyCalendarsSettingsSection(
+            SettingsPage.CALENDARS -> CalendarsSettingsSection(
                 permissionGranted = state.calendarPermissionGranted,
                 calendars = state.deviceCalendars,
-                selectedIds = state.keyCalendarIds,
                 calendarSpaceIds = state.calendarSpaceIds,
                 activeProjects = state.activeProjects,
                 lastSentAtMs = state.calendarLastSentAtMs,
@@ -110,7 +91,6 @@ fun SettingsScreen(
                 send = state.calendarSend,
                 onSyncNow = onSyncCalendarsNow,
                 nowInstant = state.nowInstant,
-                onToggle = onToggleKeyCalendar,
                 onSetCalendarSpace = onSetCalendarSpace,
                 onRequestPermission = onRequestCalendarPermission,
                 showHeader = false,

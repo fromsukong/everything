@@ -25,7 +25,6 @@ import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.money.MoneyMonthDto
-import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.BlockSheetMode
 import com.fromsukong.everything.ui.BlockSheetState
 import com.fromsukong.everything.ui.CaptureKind
@@ -34,8 +33,9 @@ import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.NavRoute
+import com.fromsukong.everything.ui.NavStack
 import com.fromsukong.everything.ui.SettingsPage
-import com.fromsukong.everything.ui.TimeMode
 import com.fromsukong.everything.ui.TimeTab
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
@@ -180,9 +180,7 @@ class ScreenshotTest {
         calendarPermissionGranted = true,
         deviceCalendars = demoCalendars,
         calendarEvents = demoEvents,
-        keyCalendarIds = setOf(1L, 3L, 4L),
         calendarSpaceIds = demoCalendarSpaces,
-        hasPromptedKeyCalendars = true,
         moneyMonthKey = "2027-01",
         moneyMonth = MoneyMonthDto(
             month = "2027-01",
@@ -236,17 +234,10 @@ class ScreenshotTest {
     )
 
     @Test
-    fun timeKey() = capture(
-        "time_key",
+    fun timeDayAll() = capture(
+        "time_day_all",
         dark = false,
-        state = baseState().copy(activeDestination = AppDestination.TIME, timeMode = TimeMode.KEY),
-    )
-
-    @Test
-    fun timeAll() = capture(
-        "time_all",
-        dark = false,
-        state = baseState().copy(activeDestination = AppDestination.TIME, timeMode = TimeMode.ALL),
+        state = baseState().copy(navStack = NavStack.Home.push(NavRoute.Time)),
     )
 
     @Test
@@ -261,7 +252,7 @@ class ScreenshotTest {
         "tasks_personal",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TASKS,
+            navStack = NavStack.Home.push(NavRoute.Tasks),
             selectedSpace = SpaceSelection.Personal,
         ),
     )
@@ -271,7 +262,7 @@ class ScreenshotTest {
         "tasks_project_github",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TASKS,
+            navStack = NavStack.Home.push(NavRoute.Tasks),
             selectedSpace = SpaceSelection.Project("proj-a"),
         ),
     )
@@ -312,7 +303,7 @@ class ScreenshotTest {
         "task_detail_checklist",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TASKS,
+            navStack = NavStack.Home.push(NavRoute.Tasks),
             selectedSpace = SpaceSelection.All,
             selectedTask = demoTasks.first { it.id == "t-2" },
         ),
@@ -323,7 +314,7 @@ class ScreenshotTest {
         "tasks_all_grouped",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TASKS,
+            navStack = NavStack.Home.push(NavRoute.Tasks),
             selectedSpace = SpaceSelection.All,
         ),
     )
@@ -333,9 +324,8 @@ class ScreenshotTest {
         "time_day_personal_strip",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TIME,
+            navStack = NavStack.Home.push(NavRoute.Time),
             timeTab = TimeTab.DAY,
-            timeMode = TimeMode.ALL,
             selectedSpace = SpaceSelection.Personal,
         ),
     )
@@ -345,7 +335,7 @@ class ScreenshotTest {
         "time_day_project",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TIME,
+            navStack = NavStack.Home.push(NavRoute.Time),
             timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.Project("proj-a"),
         ),
@@ -356,7 +346,7 @@ class ScreenshotTest {
         "block_sheet_repeating",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TIME,
+            navStack = NavStack.Home.push(NavRoute.Time),
             timeTab = TimeTab.DAY,
             blockSheet = BlockSheetState(
                 existing = demoBlocks.first(),
@@ -377,9 +367,8 @@ class ScreenshotTest {
         "time_agenda_personal",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TIME,
+            navStack = NavStack.Home.push(NavRoute.Time),
             timeTab = TimeTab.AGENDA,
-            timeMode = TimeMode.KEY,
             selectedSpace = SpaceSelection.Personal,
         ),
     )
@@ -389,7 +378,7 @@ class ScreenshotTest {
         "block_sheet_custom_length",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TIME,
+            navStack = NavStack.Home.push(NavRoute.Time),
             timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.Personal,
             writeCalendarPermissionGranted = true,
@@ -413,7 +402,7 @@ class ScreenshotTest {
         "block_sheet_event_mode",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TIME,
+            navStack = NavStack.Home.push(NavRoute.Time),
             timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.Personal,
             writeCalendarPermissionGranted = true,
@@ -437,7 +426,7 @@ class ScreenshotTest {
         "event_sheet",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TIME,
+            navStack = NavStack.Home.push(NavRoute.Time),
             timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.All,
             eventSheet = EventSheetState(
@@ -452,7 +441,7 @@ class ScreenshotTest {
         "event_sheet_repeating_confirm",
         dark = false,
         state = baseState().copy(
-            activeDestination = AppDestination.TIME,
+            navStack = NavStack.Home.push(NavRoute.Time),
             timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.All,
             eventSheet = EventSheetState(
@@ -476,8 +465,7 @@ class ScreenshotTest {
     fun settingsCalendarsSent() = capture(
         "settings_calendars_sent",
         state = baseState().copy(
-            activeDestination = AppDestination.ACCOUNT,
-            activeSettingsPage = SettingsPage.CALENDARS,
+            navStack = NavStack.Account.push(NavRoute.Settings(SettingsPage.CALENDARS)),
             calendarLastSentAtMs = now.toEpochMilli(),
             calendarSend = CalendarSendState.Sent(now.toEpochMilli()),
         ),
@@ -488,8 +476,7 @@ class ScreenshotTest {
         "settings_calendars_sending",
         dark = true,
         state = baseState().copy(
-            activeDestination = AppDestination.ACCOUNT,
-            activeSettingsPage = SettingsPage.CALENDARS,
+            navStack = NavStack.Account.push(NavRoute.Settings(SettingsPage.CALENDARS)),
             calendarSend = CalendarSendState.Sending,
         ),
     )
@@ -498,8 +485,7 @@ class ScreenshotTest {
     fun settingsCalendarsRefused() = capture(
         "settings_calendars_refused",
         state = baseState().copy(
-            activeDestination = AppDestination.ACCOUNT,
-            activeSettingsPage = SettingsPage.CALENDARS,
+            navStack = NavStack.Account.push(NavRoute.Settings(SettingsPage.CALENDARS)),
             calendarSyncError = CalendarSyncStore.MISSING_WRITE_CALENDAR_MESSAGE,
             calendarSend = CalendarSendState.Failed(CalendarSyncStore.MISSING_WRITE_CALENDAR_MESSAGE),
         ),

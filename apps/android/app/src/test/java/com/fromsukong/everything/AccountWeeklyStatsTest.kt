@@ -349,7 +349,7 @@ class AccountWeeklyStatsTest {
         assertTrue(shouldShowSyncSettings(0, true, null, isConfigured = true))
         assertEquals("Connected", serverStatusLine(true, false, null))
         assertEquals("Token issue", serverStatusLine(true, true, null))
-        assertEquals("2 key calendars", calendarsStatusLine(true, 2, null))
+        assertEquals("2 calendars", calendarsStatusLine(true, 2, null))
         assertEquals("Off", trackingStatusLine(TrackingStatus(enabled = false)))
         assertEquals("Allow access", healthConnectStatusLine(HealthAvailability.AVAILABLE, HealthPermissionState(), null))
         assertEquals("Off", notificationsStatusLine(false))

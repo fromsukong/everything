@@ -117,7 +117,6 @@ class CalendarSyncTest {
             today = today,
             calendars = listOf(calA, calB),
             events = listOf(keptTimed, keptAllDay, declined, outOfWindow, unknownCal, keptTimed),
-            keyCalendarIds = setOf(2L),
             calendarSpaceIds = mapOf(2L to "proj-a"),
         )
         val req2 = buildDeviceCalendarSyncRequest(
@@ -125,14 +124,13 @@ class CalendarSyncTest {
             today = today,
             calendars = listOf(calB, calA),
             events = listOf(keptAllDay, keptTimed),
-            keyCalendarIds = setOf(2L),
             calendarSpaceIds = mapOf(2L to "proj-a"),
         )
 
         assertEquals(listOf(1L, 2L), req1.calendars.map { it.calendarId })
         assertEquals("#2F9E6A", req1.calendars[0].color)
         assertNull(req1.calendars[0].spaceId)
-        assertFalse(req1.calendars[0].isKey)
+        assertTrue(req1.calendars[0].isKey)
         assertEquals("#3B82E0", req1.calendars[1].color)
         assertEquals("proj-a", req1.calendars[1].spaceId)
         assertTrue(req1.calendars[1].isKey)
@@ -141,15 +139,14 @@ class CalendarSyncTest {
         assertEquals(listOf(20L, 10L), req1.events.map { it.eventId })
         assertEquals(computeCalendarSyncHash(req1), computeCalendarSyncHash(req2))
 
-        val flippedKey = buildDeviceCalendarSyncRequest(
+        val movedSpace = buildDeviceCalendarSyncRequest(
             deviceId = "android-test",
             today = today,
             calendars = listOf(calA, calB),
             events = listOf(keptTimed, keptAllDay),
-            keyCalendarIds = emptySet(),
-            calendarSpaceIds = mapOf(2L to "proj-a"),
+            calendarSpaceIds = emptyMap(),
         )
-        assertNotEquals(computeCalendarSyncHash(req1), computeCalendarSyncHash(flippedKey))
+        assertNotEquals(computeCalendarSyncHash(req1), computeCalendarSyncHash(movedSpace))
         assertEquals("#00FF0A", formatCalendarColorHex(0xAA00FF0A.toInt()))
     }
 
@@ -201,7 +198,7 @@ class CalendarSyncTest {
             hasPermission = true,
             readCalendars = { listOf(cal) },
             readEvents = { _, _ -> listOf(ev) },
-            prefs = UiPreferences(keyCalendarIds = setOf(1L), calendarSpaceIds = mapOf(1L to "proj-a")),
+            prefs = UiPreferences(calendarSpaceIds = mapOf(1L to "proj-a")),
             store = store,
             api = api,
             nowMs = now,
@@ -215,7 +212,7 @@ class CalendarSyncTest {
             hasPermission = true,
             readCalendars = { listOf(cal) },
             readEvents = { _, _ -> listOf(ev) },
-            prefs = UiPreferences(keyCalendarIds = setOf(1L), calendarSpaceIds = mapOf(1L to "proj-a")),
+            prefs = UiPreferences(calendarSpaceIds = mapOf(1L to "proj-a")),
             store = store,
             api = api,
             nowMs = now + 60_000L,
@@ -230,7 +227,7 @@ class CalendarSyncTest {
             hasPermission = true,
             readCalendars = { listOf(cal) },
             readEvents = { _, _ -> listOf(ev) },
-            prefs = UiPreferences(keyCalendarIds = emptySet()),
+            prefs = UiPreferences(),
             store = store,
             api = api,
             nowMs = now + 120_000L,
@@ -246,7 +243,7 @@ class CalendarSyncTest {
             hasPermission = true,
             readCalendars = { listOf(cal) },
             readEvents = { _, _ -> listOf(ev) },
-            prefs = UiPreferences(keyCalendarIds = emptySet()),
+            prefs = UiPreferences(),
             store = store,
             api = api,
             nowMs = now + 180_000L,

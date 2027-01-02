@@ -556,14 +556,14 @@ fun serverStatusLine(
 
 fun calendarsStatusLine(
     permissionGranted: Boolean,
-    keyCalendarCount: Int,
+    calendarCount: Int,
     syncError: String?,
 ): String = when {
     !permissionGranted -> "Allow access"
     !syncError.isNullOrBlank() -> "Sync error"
-    keyCalendarCount == 0 -> "No key calendars"
-    keyCalendarCount == 1 -> "1 key calendar"
-    else -> "$keyCalendarCount key calendars"
+    calendarCount == 0 -> "No calendars"
+    calendarCount == 1 -> "1 calendar"
+    else -> "$calendarCount calendars"
 }
 
 fun trackingStatusLine(status: TrackingStatus): String = when {

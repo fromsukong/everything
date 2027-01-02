@@ -24,7 +24,6 @@ internal object TimeBlockWidgetDataLoader {
         val appContext = context.applicationContext
         val today = Instant.ofEpochMilli(nowMs).atZone(BangkokZone).toLocalDate()
         val dao = EverythingDatabase.getInstance(appContext).outboxDao()
-        val prefs = UiPreferencesStore(appContext).load()
 
         val blocks = runCatching {
             ReminderScheduler.loadCurrentBlocks(appContext, nowMs, dao)
@@ -49,7 +48,6 @@ internal object TimeBlockWidgetDataLoader {
             blocks = blocks,
             events = events,
             calendars = calendars,
-            keyCalendarIds = prefs.keyCalendarIds,
             day = today,
             zone = BangkokZone,
             colorForParaId = { paraId -> spaceColorFor(paraId).toArgb() },

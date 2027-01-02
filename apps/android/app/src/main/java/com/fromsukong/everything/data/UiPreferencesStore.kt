@@ -7,16 +7,9 @@ import kotlinx.serialization.encodeToString
 
 data class UiPreferences(
     val selectedSpace: SpaceSelection = SpaceSelection.Personal,
-    val keyCalendarIds: Set<Long> = emptySet(),
     val calendarSpaceIds: Map<Long, String> = emptyMap(),
     val lastEventCalendarBySpace: Map<String, Long> = emptyMap(),
-    val hasPromptedKeyCalendars: Boolean = false,
-    val timeMode: String = DEFAULT_TIME_MODE,
-) {
-    companion object {
-        const val DEFAULT_TIME_MODE = "key"
-    }
-}
+)
 
 class UiPreferencesStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -27,8 +20,6 @@ class UiPreferencesStore(context: Context) {
         if (rawSpace == null) {
             prefs.edit().putString(KEY_SELECTED_SPACE_ID, SpaceSelection.STORAGE_PERSONAL).apply()
         }
-        val rawCalendarIds = prefs.getStringSet(KEY_CALENDAR_IDS, emptySet()).orEmpty()
-        val parsedCalendarIds = rawCalendarIds.mapNotNull { it.toLongOrNull() }.toSet()
         val rawCalendarSpaces = prefs.getString(KEY_CALENDAR_SPACES, null)
         val parsedCalendarSpaces = rawCalendarSpaces
             ?.takeIf { it.isNotBlank() }
@@ -53,12 +44,8 @@ class UiPreferencesStore(context: Context) {
             .orEmpty()
         return UiPreferences(
             selectedSpace = resolvedSpace,
-            keyCalendarIds = parsedCalendarIds,
             calendarSpaceIds = parsedCalendarSpaces,
             lastEventCalendarBySpace = parsedLastEventCals,
-            hasPromptedKeyCalendars = prefs.getBoolean(KEY_HAS_PROMPTED_CALENDARS, false),
-            timeMode = prefs.getString(KEY_TIME_MODE, UiPreferences.DEFAULT_TIME_MODE)
-                ?.takeIf { it == "key" || it == "all" } ?: UiPreferences.DEFAULT_TIME_MODE,
         )
     }
 
@@ -76,17 +63,6 @@ class UiPreferencesStore(context: Context) {
         prefs.edit()
             .putString(KEY_CALENDAR_SPACES, EverythingJson.encodeToString(cleaned))
             .apply()
-    }
-
-    fun setKeyCalendarIds(ids: Set<Long>) {
-        prefs.edit()
-            .putStringSet(KEY_CALENDAR_IDS, ids.map { it.toString() }.toSet())
-            .putBoolean(KEY_HAS_PROMPTED_CALENDARS, true)
-            .apply()
-    }
-
-    fun markKeyCalendarsPrompted() {
-        prefs.edit().putBoolean(KEY_HAS_PROMPTED_CALENDARS, true).apply()
     }
 
     fun setLastEventCalendar(space: SpaceSelection, calendarId: Long) {
@@ -112,18 +88,11 @@ class UiPreferencesStore(context: Context) {
         prefs.edit().putStringSet(KEY_REMOVED_EVENTS, (kept + "$endEpochMs|$key").toSet()).apply()
     }
 
-    fun setTimeMode(mode: String) {
-        prefs.edit().putString(KEY_TIME_MODE, mode).apply()
-    }
-
     companion object {
         private const val PREFS_NAME = "everything_ui_prefs"
         private const val KEY_SELECTED_SPACE_ID = "selected_space_id"
-        private const val KEY_CALENDAR_IDS = "key_calendar_ids"
         private const val KEY_CALENDAR_SPACES = "calendar_space_map"
         private const val KEY_LAST_EVENT_CALENDARS = "last_event_calendar_by_space"
-        private const val KEY_HAS_PROMPTED_CALENDARS = "has_prompted_key_calendars"
-        private const val KEY_TIME_MODE = "time_mode"
         private const val KEY_REMOVED_EVENTS = "removed_event_copies"
         private const val REMOVED_KEEP_MS = 24 * 60 * 60 * 1000L
     }

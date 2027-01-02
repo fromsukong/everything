@@ -78,14 +78,12 @@ fun formatWidgetTime(epochMs: Long, zone: ZoneId = BangkokZone): String =
 
 /**
  * Combines cached time blocks and phone calendar events for [day] (all-day and declined events
- * excluded). If [keyCalendarIds] is non-empty, only events from those calendars are kept.
- * Duplicate calendar copies are collapsed after key-calendar filtering.
+ * excluded). Every visible calendar's events are included and duplicate copies are collapsed.
  */
 fun buildWidgetItems(
     blocks: List<PlanBlockDto>,
     events: List<DeviceCalendarEvent>,
     calendars: List<DeviceCalendarInfo>,
-    keyCalendarIds: Set<Long>,
     day: LocalDate,
     zone: ZoneId = BangkokZone,
     colorForParaId: (String) -> Int = { 0xFF2554C7.toInt() },
@@ -96,7 +94,6 @@ fun buildWidgetItems(
     val filteredEvents = events.filter { ev ->
         !ev.allDay &&
             !ev.isDeclined &&
-            (keyCalendarIds.isEmpty() || ev.calendarId in keyCalendarIds) &&
             eventOverlapsDay(ev, day, zone)
     }
     val dedupedEvents = dedupeCalendarEvents(filteredEvents, calendars)

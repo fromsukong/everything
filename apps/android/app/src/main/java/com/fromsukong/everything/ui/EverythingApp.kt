@@ -1,11 +1,20 @@
 package com.fromsukong.everything.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -14,7 +23,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -28,21 +39,21 @@ import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.SpaceSelection
-import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.goals.GoalDto
 import com.fromsukong.everything.goals.PutGoalRequest
 import com.fromsukong.everything.habits.HabitProgressDto
 import com.fromsukong.everything.habits.PutHabitRequest
+import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.money.HoldingInput
 import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
+import com.fromsukong.everything.money.OweKind
 import com.fromsukong.everything.money.PutOweRequest
 import com.fromsukong.everything.tracking.PhoneSource
-import java.time.LocalDate
-import java.time.LocalTime
 import com.fromsukong.everything.ui.components.BottomNavBar
 import com.fromsukong.everything.ui.screens.AccountScreen
 import com.fromsukong.everything.ui.screens.BodyScreen
+import com.fromsukong.everything.ui.screens.ContactsScreen
 import com.fromsukong.everything.ui.screens.FirstRunScreen
 import com.fromsukong.everything.ui.screens.GoalsScreen
 import com.fromsukong.everything.ui.screens.HabitsScreen
@@ -52,13 +63,19 @@ import com.fromsukong.everything.ui.screens.SettingsScreen
 import com.fromsukong.everything.ui.screens.TasksScreen
 import com.fromsukong.everything.ui.screens.TimeScreen
 import com.fromsukong.everything.ui.screens.TodayScreen
+import java.time.LocalDate
+import java.time.LocalTime
+
+private const val NAV_ANIM_DURATION_MS = 220
 
 data class EverythingAppActions(
-    val onNavigate: (AppDestination) -> Unit = {},
+    val onNavigate: (NavRoute) -> Unit = {},
+    val onSwitchTab: (NavRoute) -> Unit = onNavigate,
+    val onResetTo: (NavRoute, NavRoute) -> Unit = { _, target -> onNavigate(target) },
+    val onBack: () -> Unit = {},
     val onOpenSpaces: () -> Unit = {},
     val onDismissSpaces: () -> Unit = {},
     val onSelectSpace: (SpaceSelection) -> Unit = {},
-    val onTimeModeChange: (TimeMode) -> Unit = {},
     val onTimeTabChange: (TimeTab) -> Unit = {},
     val onTimeDateChange: (LocalDate) -> Unit = {},
     val onEventClick: (DeviceCalendarEvent) -> Unit = {},
@@ -78,7 +95,7 @@ data class EverythingAppActions(
     val onDismissBlockSheet: () -> Unit = {},
     val onSaveBlock: (PlanBlockDto?, BlockEditScope, BlockDraft) -> Unit = { _, _, _ -> },
     val onRemoveBlock: (PlanBlockDto, BlockEditScope) -> Unit = { _, _ -> },
-    val onOpenCapture: () -> Unit = {},
+    val onOpenCapture: (CaptureKind) -> Unit = {},
     val onDismissCapture: () -> Unit = {},
     val onCaptureKindChange: (CaptureKind) -> Unit = {},
     val onCaptureSpaceChange: (String?) -> Unit = {},
@@ -96,15 +113,11 @@ data class EverythingAppActions(
     val onSelectTask: (TaskDto?) -> Unit = {},
     val onRequestCalendarPermission: () -> Unit = {},
     val onRequestNotificationPermission: () -> Unit = {},
-    val onOpenKeyCalendars: () -> Unit = {},
-    val onDismissKeyCalendars: () -> Unit = {},
-    val onToggleKeyCalendar: (Long) -> Unit = {},
     val onSetCalendarSpace: (Long, String?) -> Unit = { _, _ -> },
     val onSyncCalendarsNow: () -> Unit = {},
-    val onOpenSettings: () -> Unit = {},
-    val onOpenSettingsPage: (SettingsPage) -> Unit = { onOpenSettings() },
-    val onOpenTrackingSettings: () -> Unit = { onOpenSettingsPage(SettingsPage.TRACKING) },
-    val onCloseSettings: () -> Unit = {},
+    val onOpenSettingsPage: (SettingsPage) -> Unit = { onNavigate(NavRoute.Settings(it)) },
+    val onOpenTrackingSettings: () -> Unit = { onResetTo(NavRoute.Home, NavRoute.Settings(SettingsPage.TRACKING)) },
+    val onOpenCalendarSettingsNotice: () -> Unit = { onResetTo(NavRoute.Home, NavRoute.Settings(SettingsPage.CALENDARS)) },
     val onRefreshHabits: () -> Unit = {},
     val onNewHabit: () -> Unit = {},
     val onEditHabit: (HabitProgressDto) -> Unit = {},
@@ -125,6 +138,7 @@ data class EverythingAppActions(
     val onCompleteGoal: (GoalDto) -> Unit = {},
     val onDropGoal: (GoalDto) -> Unit = {},
     val onReopenGoal: (GoalDto) -> Unit = {},
+    val onRefreshContacts: () -> Unit = {},
     val onTestConnection: (String) -> Unit = {},
     val onSaveServer: (String, String, String) -> String? = { _, _, _ -> null },
     val onClearCredentials: () -> Unit = {},
@@ -181,6 +195,16 @@ fun EverythingApp(
 ) {
     val colors = EverythingThemeTokens.colors
     val snackbarHostState = remember { SnackbarHostState() }
+    val stateHolder = rememberSaveableStateHolder()
+    val previousIds = remember { mutableStateOf(state.navStack.entries.map { it.id }.toSet()) }
+
+    LaunchedEffect(state.navStack) {
+        val currentIds = state.navStack.entries.map { it.id }.toSet()
+        (previousIds.value - currentIds).forEach { removedId ->
+            stateHolder.removeState(removedId)
+        }
+        previousIds.value = currentIds
+    }
 
     LaunchedEffect(state.pendingUndo?.token) {
         val pending = state.pendingUndo ?: return@LaunchedEffect
@@ -204,7 +228,6 @@ fun EverythingApp(
 
     val anyOverlayOpen = state.showSpacesSheet ||
         state.showQuickCaptureSheet ||
-        state.showKeyCalendarsSheet ||
         state.showMoneyBankPicker ||
         state.showMoneyBudgetSheet ||
         state.selectedMoneyTx != null ||
@@ -216,16 +239,14 @@ fun EverythingApp(
         state.goalSheet != null ||
         state.blockSheet != null ||
         state.eventSheet != null ||
-        state.selectedTask != null ||
-        state.activeSettingsPage != null
+        state.selectedTask != null
 
-    val isFirstRun = !state.config.isConfigured && state.activeSettingsPage == null
-    val shouldHandleBack = anyOverlayOpen || (!isFirstRun && state.activeDestination != AppDestination.TODAY)
+    val isFirstRun = !state.config.isConfigured && state.navStack.currentSettingsPage == null
+    val shouldHandleBack = anyOverlayOpen || (!isFirstRun && state.navStack.shouldInterceptBack())
 
     BackHandler(enabled = shouldHandleBack) {
         when {
             state.showQuickCaptureSheet -> actions.onDismissCapture()
-            state.showKeyCalendarsSheet -> actions.onDismissKeyCalendars()
             state.showMoneyBankPicker -> actions.onDismissMoneyBankPicker()
             state.showMoneyBudgetSheet -> actions.onDismissMoneyBudget()
             state.selectedMoneyTx != null -> actions.onSelectMoneyTx(null)
@@ -239,8 +260,7 @@ fun EverythingApp(
             state.eventSheet != null -> actions.onDismissEventSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
             state.showSpacesSheet -> actions.onDismissSpaces()
-            state.activeSettingsPage != null -> actions.onCloseSettings()
-            !isFirstRun && state.activeDestination != AppDestination.TODAY -> actions.onNavigate(AppDestination.TODAY)
+            !isFirstRun && state.navStack.shouldInterceptBack() -> actions.onBack()
         }
     }
 
@@ -255,63 +275,70 @@ fun EverythingApp(
         return
     }
 
+    val showBottomBar = state.navStack.isRootOnTop
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg),
     ) {
-        val settingsPage = state.activeSettingsPage
-        if (settingsPage != null) {
-            SettingsScreen(
-                page = settingsPage,
-                state = state,
-                onClose = actions.onCloseSettings,
-                onTestConnection = actions.onTestConnection,
-                onSaveServer = actions.onSaveServer,
-                onClearCredentials = actions.onClearCredentials,
-                onToggleKeyCalendar = actions.onToggleKeyCalendar,
-                onSetCalendarSpace = actions.onSetCalendarSpace,
-                onSyncCalendarsNow = actions.onSyncCalendarsNow,
-                onRequestCalendarPermission = actions.onRequestCalendarPermission,
-                onRequestNotificationPermission = actions.onRequestNotificationPermission,
-                onRequestHealthPermissions = actions.onRequestHealthPermissions,
-                onOpenHealthSettings = actions.onOpenHealthSettings,
-                onOpenNotificationAccess = actions.onOpenNotificationAccessSettings,
-                onSetTrackingEnabled = actions.onSetTrackingEnabled,
-                onRequestTrackingLocation = actions.onRequestTrackingLocation,
-                onRequestBatteryUnrestricted = actions.onRequestBatteryUnrestricted,
-                onOpenUsageAccess = actions.onOpenUsageAccessSettings,
-                onRequestPhoneSource = actions.onRequestPhoneSource,
-                onRetryFailedSync = actions.onRetryFailedSync,
-                onDiscardFailedSync = actions.onDiscardFailedSync,
-            )
-        } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    ActiveDestinationContent(state = state, actions = actions)
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) { data ->
-                        Snackbar(
-                            snackbarData = data,
-                            containerColor = colors.ink,
-                            contentColor = colors.bg,
-                            actionColor = colors.accent,
-                        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                AnimatedContent(
+                    targetState = state.navStack,
+                    contentKey = { it.top },
+                    transitionSpec = {
+                        when {
+                            targetState.size > initialState.size -> (
+                                slideInHorizontally(tween(NAV_ANIM_DURATION_MS)) { it } +
+                                    fadeIn(tween(NAV_ANIM_DURATION_MS))
+                                ).togetherWith(
+                                slideOutHorizontally(tween(NAV_ANIM_DURATION_MS)) { -it / 4 } +
+                                    fadeOut(tween(NAV_ANIM_DURATION_MS)),
+                            ).using(SizeTransform(clip = false))
+                            targetState.size < initialState.size -> (
+                                slideInHorizontally(tween(NAV_ANIM_DURATION_MS)) { -it / 4 } +
+                                    fadeIn(tween(NAV_ANIM_DURATION_MS))
+                                ).togetherWith(
+                                slideOutHorizontally(tween(NAV_ANIM_DURATION_MS)) { it } +
+                                    fadeOut(tween(NAV_ANIM_DURATION_MS)),
+                            ).using(SizeTransform(clip = false))
+                            else -> fadeIn(tween(150)).togetherWith(fadeOut(tween(150)))
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "navStack",
+                ) { stack ->
+                    val route = stack.top
+                    stateHolder.SaveableStateProvider(route.id) {
+                        NavRouteContent(route = route, state = state, actions = actions)
                     }
                 }
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .then(if (!showBottomBar) Modifier.navigationBarsPadding() else Modifier)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = colors.ink,
+                        contentColor = colors.bg,
+                        actionColor = colors.accent,
+                    )
+                }
+            }
+            if (showBottomBar) {
                 BottomNavBar(
-                    activeDestination = state.activeDestination,
-                    onHome = { actions.onNavigate(AppDestination.TODAY) },
-                    onAdd = actions.onOpenCapture,
-                    onAccount = { actions.onNavigate(AppDestination.ACCOUNT) },
+                    activeRoot = state.navStack.top,
+                    onHome = { actions.onSwitchTab(NavRoute.Home) },
+                    onAdd = { actions.onOpenCapture(CaptureKind.TASK) },
+                    onAccount = { actions.onSwitchTab(NavRoute.Account) },
                 )
             }
         }
@@ -320,26 +347,24 @@ fun EverythingApp(
 }
 
 @Composable
-private fun ActiveDestinationContent(
+private fun NavRouteContent(
+    route: NavRoute,
     state: MainUiState,
     actions: EverythingAppActions,
 ) {
-    val goHome: () -> Unit = { actions.onNavigate(AppDestination.TODAY) }
-    when (state.activeDestination) {
-        AppDestination.TODAY -> TodayScreen(
+    when (route) {
+        NavRoute.Home -> TodayScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
-            onTimeModeChange = actions.onTimeModeChange,
-            onOpenTime = { actions.onNavigate(AppDestination.TIME) },
+            onOpenTime = { actions.onNavigate(NavRoute.Time) },
             onSelectEvent = actions.onEventClick,
             onSelectBlock = actions.onOpenExistingBlock,
-            onOpenTasks = { actions.onNavigate(AppDestination.TASKS) },
-            onOpenBody = { actions.onNavigate(AppDestination.BODY) },
-            onOpenMoney = { actions.onNavigate(AppDestination.MONEY) },
+            onOpenTasks = { actions.onNavigate(NavRoute.Tasks) },
+            onOpenBody = { actions.onNavigate(NavRoute.Body) },
+            onOpenMoney = { actions.onNavigate(NavRoute.Money) },
             onNavigate = actions.onNavigate,
             onRequestCalendarPermission = actions.onRequestCalendarPermission,
-            onOpenKeyCalendars = actions.onOpenKeyCalendars,
-            onOpenSettings = { actions.onOpenSettingsPage(SettingsPage.CALENDARS) },
+            onOpenSettings = actions.onOpenCalendarSettingsNotice,
             onOpenTrackingSettings = actions.onOpenTrackingSettings,
             onCompleteTask = actions.onCompleteTask,
             onSelectTask = { actions.onSelectTask(it) },
@@ -348,39 +373,38 @@ private fun ActiveDestinationContent(
             onRetryFailedSync = actions.onRetryFailedSync,
             onDiscardFailedSync = actions.onDiscardFailedSync,
         )
-        AppDestination.TASKS -> TasksScreen(
+        NavRoute.Tasks -> TasksScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
-            onBack = goHome,
+            onBack = actions.onBack,
+            onAddTask = { actions.onOpenCapture(CaptureKind.TASK) },
             onCompleteTask = actions.onCompleteTask,
             onSelectTask = { actions.onSelectTask(it) },
         )
-        AppDestination.TIME -> TimeScreen(
+        NavRoute.Time -> TimeScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
-            onBack = goHome,
-            onTimeModeChange = actions.onTimeModeChange,
+            onBack = actions.onBack,
             onTimeTabChange = actions.onTimeTabChange,
             onTimeDateChange = actions.onTimeDateChange,
             onRequestCalendarPermission = actions.onRequestCalendarPermission,
-            onOpenKeyCalendars = actions.onOpenKeyCalendars,
-            onOpenSettings = { actions.onOpenSettingsPage(SettingsPage.CALENDARS) },
+            onOpenSettings = actions.onOpenCalendarSettingsNotice,
             onEventClick = actions.onEventClick,
             onBlockClick = actions.onOpenExistingBlock,
             onBlockMoveOrResize = actions.onBlockMoveOrResize,
             onEmptySlotClick = actions.onOpenNewBlock,
         )
-        AppDestination.HABITS -> HabitsScreen(
+        NavRoute.Habits -> HabitsScreen(
             state = state,
-            onBack = goHome,
+            onBack = actions.onBack,
             onNewHabit = actions.onNewHabit,
             onEditHabit = actions.onEditHabit,
             onLinkTag = actions.onLinkHabitTag,
             onRefresh = actions.onRefreshHabits,
         )
-        AppDestination.GOALS -> GoalsScreen(
+        NavRoute.Goals -> GoalsScreen(
             state = state,
-            onBack = goHome,
+            onBack = actions.onBack,
             onNewGoal = actions.onNewGoal,
             onEditGoal = actions.onEditGoal,
             onToggleStep = actions.onToggleGoalStep,
@@ -389,17 +413,18 @@ private fun ActiveDestinationContent(
             onReopenGoal = actions.onReopenGoal,
             onRefresh = actions.onRefreshGoals,
         )
-        AppDestination.BODY -> BodyScreen(
+        NavRoute.Body -> BodyScreen(
             state = state,
-            onBack = goHome,
+            onBack = actions.onBack,
+            onAddWeight = { actions.onOpenCapture(CaptureKind.WEIGHT) },
             onLogWeight = actions.onSubmitWeight,
             onRequestHealthPermissions = actions.onRequestHealthPermissions,
             onOpenHealthSettings = actions.onOpenHealthSettings,
         )
-        AppDestination.MONEY -> MoneyScreen(
+        NavRoute.Money -> MoneyScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
-            onBack = goHome,
+            onBack = actions.onBack,
             onPrevMonth = actions.onMoneyPrevMonth,
             onNextMonth = actions.onMoneyNextMonth,
             onSelectMonth = actions.onMoneySelectMonth,
@@ -409,21 +434,51 @@ private fun ActiveDestinationContent(
             onSelectHolding = actions.onSelectHolding,
             onAddPerson = actions.onAddPerson,
             onSelectPerson = actions.onSelectPerson,
-            onRecordCashPayment = { actions.onOpenQuickOwe(com.fromsukong.everything.money.OweKind.THEY_PAID) },
-            onTheyPaidForMe = { actions.onOpenQuickOwe(com.fromsukong.everything.money.OweKind.I_OWE) },
+            onRecordCashPayment = { actions.onOpenQuickOwe(OweKind.THEY_PAID) },
+            onTheyPaidForMe = { actions.onOpenQuickOwe(OweKind.I_OWE) },
             onOpenNotificationAccessSettings = actions.onOpenNotificationAccessSettings,
             onChooseApps = actions.onOpenMoneyBankPicker,
             onImportStatement = actions.onImportStatement,
         )
-        AppDestination.PARA -> ParaScreen(
+        NavRoute.Projects -> ParaScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
-            onBack = goHome,
+            onBack = actions.onBack,
+            onAddTask = { actions.onOpenCapture(CaptureKind.TASK) },
         )
-        AppDestination.ACCOUNT -> AccountScreen(
+        NavRoute.Contacts -> ContactsScreen(
+            state = state,
+            onBack = actions.onBack,
+            onAddContact = actions.onAddPerson,
+            onSelectContact = actions.onSelectPerson,
+            onRefresh = actions.onRefreshContacts,
+        )
+        NavRoute.Account -> AccountScreen(
             state = state,
             onNavigate = actions.onNavigate,
             onOpenSettingsPage = actions.onOpenSettingsPage,
+        )
+        is NavRoute.Settings -> SettingsScreen(
+            page = route.page,
+            state = state,
+            onClose = actions.onBack,
+            onTestConnection = actions.onTestConnection,
+            onSaveServer = actions.onSaveServer,
+            onClearCredentials = actions.onClearCredentials,
+            onSetCalendarSpace = actions.onSetCalendarSpace,
+            onSyncCalendarsNow = actions.onSyncCalendarsNow,
+            onRequestCalendarPermission = actions.onRequestCalendarPermission,
+            onRequestNotificationPermission = actions.onRequestNotificationPermission,
+            onRequestHealthPermissions = actions.onRequestHealthPermissions,
+            onOpenHealthSettings = actions.onOpenHealthSettings,
+            onOpenNotificationAccess = actions.onOpenNotificationAccessSettings,
+            onSetTrackingEnabled = actions.onSetTrackingEnabled,
+            onRequestTrackingLocation = actions.onRequestTrackingLocation,
+            onRequestBatteryUnrestricted = actions.onRequestBatteryUnrestricted,
+            onOpenUsageAccess = actions.onOpenUsageAccessSettings,
+            onRequestPhoneSource = actions.onRequestPhoneSource,
+            onRetryFailedSync = actions.onRetryFailedSync,
+            onDiscardFailedSync = actions.onDiscardFailedSync,
         )
     }
 }

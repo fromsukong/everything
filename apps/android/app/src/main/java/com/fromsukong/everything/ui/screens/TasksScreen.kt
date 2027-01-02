@@ -50,6 +50,7 @@ fun TasksScreen(
     onSelectTask: (TaskDto) -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
+    onAddTask: (() -> Unit)? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
@@ -81,6 +82,8 @@ fun TasksScreen(
             selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
             onBack = onBack,
+            onAdd = onAddTask,
+            addContentDescription = "New task",
         )
 
         if (groups.isEmpty() && githubIssues.isEmpty()) {

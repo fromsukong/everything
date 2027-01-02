@@ -11,7 +11,6 @@ import com.fromsukong.everything.calendar.EventRemoveScope
 import com.fromsukong.everything.calendar.buildAllWeekDays
 import com.fromsukong.everything.calendar.buildEventRemovalDetails
 import com.fromsukong.everything.calendar.buildEventRemoveConfirmationCopy
-import com.fromsukong.everything.calendar.buildKeyAgendaDays
 import com.fromsukong.everything.calendar.canRemoveCalendarEvent
 import com.fromsukong.everything.calendar.countOtherAttendees
 import com.fromsukong.everything.calendar.dedupeCalendarEvents
@@ -209,36 +208,33 @@ class CalendarEventRemovalAndDedupeTest {
         )
         val calSpaces = mapOf(3L to "proj-a", 4L to "proj-a")
         val events = listOf(
-            ev(101L, 1L, "Shared meeting", ms(1, 10, 0), ms(1, 11, 0)), // OWNER, NOT key
-            ev(102L, 2L, "Shared meeting", ms(1, 10, 0), ms(1, 11, 0)), // READ, IS key
+            ev(101L, 1L, "Shared meeting", ms(1, 10, 0), ms(1, 11, 0)), // OWNER
+            ev(102L, 2L, "Shared meeting", ms(1, 10, 0), ms(1, 11, 0)), // READ
             ev(201L, 3L, "Project A sync", ms(1, 14, 0), ms(1, 15, 0)), // proj-a READ
             ev(202L, 4L, "Project A sync", ms(1, 14, 0), ms(1, 15, 0)), // proj-a OWNER
-            ev(301L, 1L, "Shared holiday", allDayMs(1), allDayMs(2), allDay = true), // OWNER, NOT key
-            ev(302L, 2L, "Shared holiday", allDayMs(1), allDayMs(2), allDay = true), // READ, IS key
+            ev(301L, 1L, "Shared holiday", allDayMs(1), allDayMs(2), allDay = true), // OWNER
+            ev(302L, 2L, "Shared holiday", allDayMs(1), allDayMs(2), allDay = true), // READ
         )
-        val keyIds = setOf(2L)
 
-        // Personal + Key: filtered copy (1L, OWNER) must NOT suppress key copy (2L, READ)
-        val scoped = scopeEventsForSpace(events, SpaceSelection.Personal, true, keyIds, calSpaces, setOf("proj-a"), true, calendars)
-        assertEquals(listOf(102L, 302L), scoped.map { it.id })
+        // Personal includes every personal calendar, so OWNER copy (101L, 301L) wins dedupe
+        val scoped = scopeEventsForSpace(events, SpaceSelection.Personal, calSpaces, setOf("proj-a"), true, calendars)
+        assertEquals(listOf(101L, 301L), scoped.map { it.id })
 
-        val dayPersonalKey = buildDaySchedule(
+        val dayPersonal = buildDaySchedule(
             date = today, events = events, blocks = emptyList(),
-            space = SpaceSelection.Personal, useKeyMode = true,
-            keyCalendarIds = keyIds, calendarSpaceMap = calSpaces,
+            space = SpaceSelection.Personal, calendarSpaceMap = calSpaces,
             paraItems = paraItems, calendarPermissionGranted = true,
             zone = BangkokZone, calendars = calendars,
         )
-        assertEquals(listOf(302L), dayPersonalKey.allDayEvents.map { it.id })
-        assertEquals(listOf(102L), dayPersonalKey.timedItems.map { (it as DayTimelineItem.EventItem).event.id })
-        assertEquals(1, dayPersonalKey.projectStrips.size)
-        assertEquals("Project A time", dayPersonalKey.projectStrips.single().rowLabel())
+        assertEquals(listOf(301L), dayPersonal.allDayEvents.map { it.id })
+        assertEquals(listOf(101L), dayPersonal.timedItems.map { (it as DayTimelineItem.EventItem).event.id })
+        assertEquals(1, dayPersonal.projectStrips.size)
+        assertEquals("Project A time", dayPersonal.projectStrips.single().rowLabel())
 
-        // All + All: both copies pass filtering, so OWNER copy (101L, 202L, 301L) wins
+        // All: both copies pass filtering, so OWNER copy (101L, 202L, 301L) wins
         val dayAll = buildDaySchedule(
             date = today, events = events, blocks = emptyList(),
-            space = SpaceSelection.All, useKeyMode = false,
-            keyCalendarIds = keyIds, calendarSpaceMap = calSpaces,
+            space = SpaceSelection.All, calendarSpaceMap = calSpaces,
             paraItems = paraItems, calendarPermissionGranted = true,
             zone = BangkokZone, calendars = calendars,
         )
@@ -247,16 +243,12 @@ class CalendarEventRemovalAndDedupeTest {
 
         val agenda = buildAgendaDays(
             events = events, blocks = emptyList(), today = today, days = 3,
-            space = SpaceSelection.Personal, useKeyMode = true,
-            keyCalendarIds = keyIds, calendarSpaceMap = calSpaces,
+            space = SpaceSelection.Personal, calendarSpaceMap = calSpaces,
             paraItems = paraItems, calendarPermissionGranted = true,
             zone = BangkokZone, calendars = calendars,
         )
         val agendaEventIds = agenda.single().rows.filterIsInstance<AgendaRow.EventRow>().map { it.event.id }
-        assertEquals(listOf(302L, 102L), agendaEventIds)
-
-        val keyAgenda = buildKeyAgendaDays(events, setOf(1L, 2L), today, 3, BangkokZone, calendars)
-        assertEquals(listOf(301L, 101L), keyAgenda.single().events.map { it.id })
+        assertEquals(listOf(301L, 101L), agendaEventIds)
 
         val allWeek = buildAllWeekDays(events, today, 3, BangkokZone, calendars)
         assertEquals(listOf(301L, 101L, 202L), allWeek.first().events.map { it.id })

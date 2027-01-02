@@ -137,8 +137,6 @@ fun buildDaySchedule(
     events: List<DeviceCalendarEvent>,
     blocks: List<PlanBlockDto>,
     space: SpaceSelection,
-    useKeyMode: Boolean,
-    keyCalendarIds: Set<Long>,
     calendarSpaceMap: Map<Long, String>,
     paraItems: List<ParaItemDto>,
     calendarPermissionGranted: Boolean,
@@ -171,7 +169,7 @@ fun buildDaySchedule(
                     if (!ev.allDay && evSpace.projectId in projectNames) {
                         projectEventsById.getOrPut(evSpace.projectId) { mutableListOf() }.add(ev)
                     }
-                } else if (!useKeyMode || ev.calendarId in keyCalendarIds) {
+                } else {
                     if (ev.allDay) rawAllDayEvents.add(ev) else rawTimedEvents.add(ev)
                 }
             }
@@ -181,9 +179,7 @@ fun buildDaySchedule(
                 }
             }
             SpaceSelection.All -> {
-                if (!useKeyMode || ev.calendarId in keyCalendarIds) {
-                    if (ev.allDay) rawAllDayEvents.add(ev) else rawTimedEvents.add(ev)
-                }
+                if (ev.allDay) rawAllDayEvents.add(ev) else rawTimedEvents.add(ev)
             }
         }
     }

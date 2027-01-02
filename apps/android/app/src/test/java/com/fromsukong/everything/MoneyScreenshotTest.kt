@@ -17,7 +17,8 @@ import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.MoneySummaryDto
 import com.fromsukong.everything.money.StatementImportScreen
 import com.fromsukong.everything.money.StatementImportUiState
-import com.fromsukong.everything.ui.AppDestination
+import com.fromsukong.everything.ui.NavRoute
+import com.fromsukong.everything.ui.NavStack
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
@@ -110,7 +111,7 @@ class MoneyScreenshotTest {
 
     private fun moneyState(withBudget: Boolean, selectedTx: MoneyMonthTxDto? = null): MainUiState = MainUiState(
         config = ServerConfig(baseUrl = "https://example.invalid", bearerToken = "demo", deviceId = "demo"),
-        activeDestination = AppDestination.MONEY,
+        navStack = NavStack.Home.push(NavRoute.Money),
         paraItems = demoProjects,
         moneyAccessGranted = true,
         moneyApps = demoApps,

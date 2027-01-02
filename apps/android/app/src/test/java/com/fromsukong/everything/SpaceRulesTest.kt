@@ -23,7 +23,8 @@ import com.fromsukong.everything.domain.taskSpaceLabel
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.money.BankAppEntry
 import com.fromsukong.everything.money.MoneySummaryDto
-import com.fromsukong.everything.ui.AppDestination
+import com.fromsukong.everything.ui.NavRoute
+import com.fromsukong.everything.ui.NavStack
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
@@ -176,13 +177,13 @@ class SpaceRulesTest {
         composeRule.setContent {
             EverythingTheme {
                 EverythingApp(
-                    state = baseState.copy(activeDestination = AppDestination.MONEY),
+                    state = baseState.copy(navStack = NavStack.Home.push(NavRoute.Money)),
                     actions = EverythingAppActions(),
                 )
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Money").assertIsDisplayed()
+        composeRule.onNodeWithText("Wealth").assertIsDisplayed()
         composeRule.onNodeWithText("Project A").assertIsDisplayed()
     }
 
@@ -190,7 +191,7 @@ class SpaceRulesTest {
     fun bodyIgnoresAndHidesSpaceSwitcher() {
         val state = MainUiState(
             config = ServerConfig(baseUrl = "https://example.invalid", bearerToken = "demo", deviceId = "demo"),
-            activeDestination = AppDestination.BODY,
+            navStack = NavStack.Home.push(NavRoute.Body),
             paraItems = paraItems,
             selectedSpace = SpaceSelection.Project("proj-a"),
             today = TodayResponse(

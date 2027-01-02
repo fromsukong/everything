@@ -76,7 +76,7 @@ fun MoneyScreen(
             .verticalScroll(rememberScrollState()),
     ) {
         HeaderBar(
-            leadingText = "Money",
+            leadingText = "Wealth",
             selectedSpace = state.effectiveSpace,
             selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
