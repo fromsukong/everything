@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ParaItem } from '@everything/api-contract';
+  import BrandNav from '$lib/components/BrandNav.svelte';
   import { ALL_SPACE_KEY, PERSONAL_SPACE_KEY, spaceStorageKey } from '$lib/spaces';
   import type { SpaceSelection } from '$lib/types';
 
@@ -28,11 +29,7 @@
 
 <header class="topbar">
   <div class="side">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">e</div>
-      <span class="brand-name">everything</span>
-    </div>
-    <a class="back" href="/">Calendar</a>
+    <BrandNav />
     <h1>Tasks</h1>
   </div>
 
@@ -98,33 +95,6 @@
     min-width: 0;
   }
 
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin-right: 12px;
-    user-select: none;
-  }
-
-  .brand-mark {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    background: var(--accent);
-    color: var(--surface);
-    font-weight: 700;
-    font-size: 16px;
-    display: grid;
-    place-items: center;
-  }
-
-  .brand-name {
-    font-size: 18px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-  }
-
-  .back,
   .settings,
   .space-select {
     height: 34px;
@@ -137,18 +107,10 @@
     cursor: pointer;
   }
 
-  .back {
-    display: inline-flex;
-    align-items: center;
-    padding: 0 16px;
-    text-decoration: none;
-  }
-
   .settings {
     padding: 0 14px;
   }
 
-  .back:hover,
   .settings:hover,
   .space-select:hover {
     background: var(--surface-hover);
