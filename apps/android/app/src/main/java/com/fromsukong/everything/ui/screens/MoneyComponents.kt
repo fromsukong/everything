@@ -165,9 +165,11 @@ internal fun MoneyTxRow(
         tx.treatment == "debt" || tx.treatment == "not_spending" -> colors.muted
         else -> colors.ink
     }
+    val hasOwes = tx.owes.isNotEmpty()
+    val displayAmount = if (hasOwes) tx.effectiveMyAmountSatang else tx.amountSatang
     val amountText = when {
-        tx.amountSatang > 0L -> formatBaht(tx.amountSatang, showPlus = true)
-        else -> formatBaht(tx.amountSatang)
+        displayAmount > 0L -> formatBaht(displayAmount, showPlus = true)
+        else -> formatBaht(displayAmount)
     }
 
     Row(
@@ -201,12 +203,22 @@ internal fun MoneyTxRow(
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = amountText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = amountColor,
-            maxLines = 1,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = amountText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = amountColor,
+                maxLines = 1,
+            )
+            if (hasOwes) {
+                Text(
+                    text = "of ${formatBaht(kotlin.math.abs(tx.amountSatang))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                    maxLines = 1,
+                )
+            }
+        }
     }
     HairlineDivider()
 }

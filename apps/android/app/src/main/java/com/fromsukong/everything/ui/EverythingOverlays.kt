@@ -3,6 +3,7 @@ package com.fromsukong.everything.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.fromsukong.everything.calendar.matchPeopleForEvent
 import com.fromsukong.everything.calendar.writableCalendarsForSpace
 import com.fromsukong.everything.domain.GROCERY_TASK_TITLE
 import com.fromsukong.everything.domain.findGroceryTask
@@ -14,7 +15,9 @@ import com.fromsukong.everything.ui.components.EventSheetContent
 import com.fromsukong.everything.ui.components.KeyCalendarsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBankAppsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBudgetSheetContent
+import com.fromsukong.everything.ui.components.MoneyContactSheetContent
 import com.fromsukong.everything.ui.components.MoneyHoldingSheetContent
+import com.fromsukong.everything.ui.components.MoneyQuickOweSheetContent
 import com.fromsukong.everything.ui.components.MoneyTransactionSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
 import com.fromsukong.everything.ui.components.SheetOverlayFrame
@@ -132,6 +135,13 @@ internal fun EverythingOverlays(
                 onScopeChange = actions.onEventRemoveScopeChange,
                 onCancelRemove = actions.onCancelEventRemoval,
                 onConfirmRemove = actions.onConfirmRemoveEvent,
+                showPeopleRow = state.eventPeople.supported,
+                people = matchPeopleForEvent(state.config.deviceId, sheet.event, state.eventPeople.byEvent),
+                contacts = state.moneyOwes.contacts,
+                peopleSaving = state.eventPeople.saving,
+                onCreateContact = actions.onCreateContact,
+                onAddPerson = { contact -> actions.onAddEventPerson(sheet.event, contact) },
+                onRemovePerson = { contactId -> actions.onRemoveEventPerson(sheet.event, contactId) },
             )
         }
     }
@@ -178,6 +188,12 @@ internal fun EverythingOverlays(
                 onSave = { spaceParam, treatment, always ->
                     actions.onSaveMoneyTx(tx, spaceParam, treatment, always)
                 },
+                contacts = state.moneyOwes.contacts,
+                txOweBusy = state.moneyOwes.txOweBusy,
+                txOweError = state.moneyOwes.txOweError,
+                onCreateContact = actions.onCreateContact,
+                onSaveTxOwes = { entries, onDone -> actions.onSaveTxOwes(tx, entries, onDone) },
+                onDeleteOwe = { oweId -> actions.onDeleteOwe(oweId, null) },
             )
         }
     }
@@ -192,6 +208,43 @@ internal fun EverythingOverlays(
                 today = state.todayBkk,
                 onSave = actions.onSaveHolding,
                 onRemove = actions.onRemoveHolding,
+            )
+        }
+    }
+
+    state.moneyOwes.contactSheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissContactSheet,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            MoneyContactSheetContent(
+                sheet = sheet,
+                today = state.todayBkk,
+                onSaveContact = actions.onSaveContact,
+                onDeleteContact = actions.onDeleteContact,
+                onSaveOwe = { cid, personId, kind, amt, date, note ->
+                    actions.onSaveStandaloneOwe(cid, personId, kind, amt, date, note, false)
+                },
+                onDeleteOwe = actions.onDeleteOwe,
+            )
+        }
+    }
+
+    if (state.moneyOwes.showQuickOweSheet) {
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissQuickOwe,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            MoneyQuickOweSheetContent(
+                initialKind = state.moneyOwes.quickOweMode,
+                contacts = state.moneyOwes.contacts,
+                today = state.todayBkk,
+                saving = state.moneyOwes.quickOweSaving,
+                errorMessage = state.moneyOwes.quickOweError,
+                onCreateContact = actions.onCreateContact,
+                onSave = { cid, personId, kind, amt, date, note ->
+                    actions.onSaveStandaloneOwe(cid, personId, kind, amt, date, note, true)
+                },
             )
         }
     }

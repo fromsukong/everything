@@ -221,5 +221,6 @@ class SpaceRulesTest {
         composeRule.onNodeWithText("70.4 kg").assertIsDisplayed()
         composeRule.onNodeWithText("Project A").assertDoesNotExist()
         composeRule.onNodeWithText("Personal").assertDoesNotExist()
+        composeRule.onNodeWithText("Life").assertDoesNotExist()
     }
 }

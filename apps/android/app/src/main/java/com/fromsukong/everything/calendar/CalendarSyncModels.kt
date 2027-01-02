@@ -46,6 +46,14 @@ data class DeviceCalendarDto(
 )
 
 @Serializable
+data class EventPersonDto(
+    val contactId: String,
+    val name: String,
+) {
+    override fun toString(): String = "EventPersonDto(contactId=$contactId, name=<redacted>)"
+}
+
+@Serializable
 data class DeviceCalendarEventDto(
     val calendarKey: String,
     val eventId: Long,
@@ -55,6 +63,7 @@ data class DeviceCalendarEventDto(
     val allDay: Boolean = false,
     val startDate: String? = null,
     val endDate: String? = null,
+    val people: List<EventPersonDto> = emptyList(),
 )
 
 @Serializable

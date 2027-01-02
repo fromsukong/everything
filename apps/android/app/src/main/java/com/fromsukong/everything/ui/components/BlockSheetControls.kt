@@ -111,7 +111,7 @@ internal fun BlockParaChipPicker(
     val selectedPara = paraChoices.firstOrNull { it.id == selectedParaId }
     Box {
         TaskMetaChip(
-            label = selectedPara?.title ?: "Personal",
+            label = selectedPara?.title ?: "Life",
             active = selectedPara != null,
             showChevron = true,
             leading = selectedPara?.let { p -> { SpaceDot(color = spaceColorFor(p.id), size = 7.dp) } },
@@ -123,7 +123,7 @@ internal fun BlockParaChipPicker(
             containerColor = colors.sheet,
         ) {
             DropdownMenuItem(
-                text = { Text("None (Personal)", color = if (selectedParaId == null) colors.accent else colors.ink) },
+                text = { Text("None (Life)", color = if (selectedParaId == null) colors.accent else colors.ink) },
                 onClick = { onSelect(null); expanded = false },
             )
             paraChoices.forEach { item ->

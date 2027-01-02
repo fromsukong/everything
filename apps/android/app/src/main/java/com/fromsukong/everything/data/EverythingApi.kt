@@ -4,14 +4,21 @@ import com.fromsukong.everything.calendar.CalendarEventRequestResultBody
 import com.fromsukong.everything.calendar.CalendarEventRequestsResponse
 import com.fromsukong.everything.calendar.DeviceCalendarEventsResponse
 import com.fromsukong.everything.calendar.DeviceCalendarSyncRequest
+import com.fromsukong.everything.calendar.PutEventPeopleRequest
+import com.fromsukong.everything.money.ContactResponse
+import com.fromsukong.everything.money.ContactsListResponse
 import com.fromsukong.everything.money.MoneyHoldingsDto
 import com.fromsukong.everything.money.MoneyJson
 import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyStatementJson
 import com.fromsukong.everything.money.MoneyStatementRequest
 import com.fromsukong.everything.money.MoneySummaryDto
+import com.fromsukong.everything.money.OweResponse
+import com.fromsukong.everything.money.OwesListResponse
 import com.fromsukong.everything.money.PostMoneyNotificationsRequest
+import com.fromsukong.everything.money.PutContactRequest
 import com.fromsukong.everything.money.PutMoneyHoldingRequest
+import com.fromsukong.everything.money.PutOweRequest
 import com.fromsukong.everything.money.SetMoneyBudgetRequest
 import com.fromsukong.everything.money.SetMoneyRuleRequest
 import com.fromsukong.everything.money.SetMoneyTxOverrideRequest
@@ -418,6 +425,7 @@ class EverythingApi(
             pathSegments = listOf("v1", "calendar", "device-events"),
             bearerToken = config.bearerToken,
             queryParams = mapOf("from" to from, "to" to to),
+            includeErrorBody = false,
         ) { body ->
             EverythingJson.decodeFromString<DeviceCalendarEventsResponse>(body)
         }
@@ -449,6 +457,90 @@ class EverythingApi(
             idempotencyKey = null,
             includeErrorBody = false,
         ) { Unit }
+
+    suspend fun putCalendarEventPeople(
+        config: ServerConfig,
+        payload: PutEventPeopleRequest,
+    ): Result<Unit> =
+        executePut(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "calendar", "event-people"),
+            bearerToken = config.bearerToken,
+            jsonBody = EverythingJson.encodeToString(payload),
+            includeErrorBody = false,
+        ) { Unit }
+
+    suspend fun fetchContacts(config: ServerConfig): Result<ContactsListResponse> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "contacts"),
+            bearerToken = config.bearerToken,
+            includeErrorBody = false,
+        ) { body ->
+            MoneyJson.decodeFromString<ContactsListResponse>(body)
+        }
+
+    suspend fun putContact(
+        config: ServerConfig,
+        id: String,
+        payload: PutContactRequest,
+    ): Result<ContactResponse> =
+        executePut(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "contacts", id),
+            bearerToken = config.bearerToken,
+            jsonBody = MoneyJson.encodeToString(payload),
+            includeErrorBody = false,
+        ) { body ->
+            MoneyJson.decodeFromString<ContactResponse>(body)
+        }
+
+    suspend fun deleteContact(config: ServerConfig, id: String): Result<Unit> =
+        executeDelete(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "contacts", id),
+            bearerToken = config.bearerToken,
+            queryParams = emptyMap(),
+            includeErrorBody = false,
+        )
+
+    suspend fun fetchMoneyOwes(
+        config: ServerConfig,
+        contactId: String? = null,
+    ): Result<OwesListResponse> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "owes"),
+            bearerToken = config.bearerToken,
+            queryParams = if (!contactId.isNullOrBlank()) mapOf("contactId" to contactId) else emptyMap(),
+            includeErrorBody = false,
+        ) { body ->
+            MoneyJson.decodeFromString<OwesListResponse>(body)
+        }
+
+    suspend fun putMoneyOwe(
+        config: ServerConfig,
+        clientId: String,
+        payload: PutOweRequest,
+    ): Result<OweResponse> =
+        executePut(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "owes", clientId),
+            bearerToken = config.bearerToken,
+            jsonBody = MoneyJson.encodeToString(payload),
+            includeErrorBody = false,
+        ) { body ->
+            MoneyJson.decodeFromString<OweResponse>(body)
+        }
+
+    suspend fun deleteMoneyOwe(config: ServerConfig, clientId: String): Result<Unit> =
+        executeDelete(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "owes", clientId),
+            bearerToken = config.bearerToken,
+            queryParams = emptyMap(),
+            includeErrorBody = false,
+        )
 
     suspend fun fetchMoneyMonth(
         config: ServerConfig,
@@ -657,6 +749,7 @@ class EverythingApi(
         pathSegments: List<String>,
         bearerToken: String,
         queryParams: Map<String, String>,
+        includeErrorBody: Boolean = true,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingNonCancellation {
             val url = buildUrl(baseUrl, pathSegments, queryParams)
@@ -665,7 +758,7 @@ class EverythingApi(
                 .delete()
                 .header("Authorization", "Bearer $bearerToken")
                 .build()
-            executeRequest(request) { Unit }
+            executeRequest(request, includeErrorBody = includeErrorBody) { Unit }
         }
     }
 

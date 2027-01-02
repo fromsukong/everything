@@ -106,6 +106,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     internal val holdings by lazy { HoldingsController(_uiState, viewModelScope, api, dao) }
+    internal val owes by lazy { MoneyOwesController(_uiState, viewModelScope, api, dao, ::refreshMoneyMonth) }
+    internal val eventPeople by lazy { EventPeopleController(_uiState, viewModelScope, api) }
     private val captureSelection = CaptureSelection(appContext)
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
@@ -142,6 +144,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         calendarSyncObserver.register()
         holdings.loadCached()
+        owes.loadCached()
         viewModelScope.launch {
             val cached = loadCachedMoneyMonth(dao, _uiState.value.effectiveSpace)
             if (cached != null && _uiState.value.moneyMonth == null) {
@@ -292,7 +295,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.activeDestination == AppDestination.MONEY || _uiState.value.activeDestination == AppDestination.TODAY) {
             refreshMoneySummary()
         }
-        if (_uiState.value.activeDestination == AppDestination.MONEY) holdings.refresh()
+        if (_uiState.value.activeDestination == AppDestination.MONEY) {
+            holdings.refresh()
+            owes.refreshContacts()
+        }
+        if (_uiState.value.activeDestination == AppDestination.TIME) {
+            eventPeople.refresh()
+        }
     }
 
     fun refreshNotificationStatus() {
@@ -459,6 +468,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshMoneyStatus()
             refreshMoneySummary()
             holdings.refresh()
+            owes.refreshContacts()
+        }
+        if (destination == AppDestination.TIME) {
+            eventPeople.refresh()
         }
     }
 
@@ -506,7 +519,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    fun openEventSheet(event: DeviceCalendarEvent) = eventSheetController.open(event)
+    fun openEventSheet(event: DeviceCalendarEvent) {
+        eventSheetController.open(event)
+        eventPeople.refresh()
+        owes.refreshContacts()
+    }
     fun dismissEventSheet() = eventSheetController.dismiss()
     fun requestRemoveEvent(launchWritePermission: () -> Unit) = eventSheetController.requestRemove(launchWritePermission)
     fun setEventRemoveScope(scope: EventRemoveScope) = eventSheetController.setRemoveScope(scope)
@@ -619,7 +636,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!s.config.isConfigured) return
         viewModelScope.launch {
             fetchAndCacheMoneyMonth(api, dao, s.config, space, monthKey)
-                .onSuccess { dto -> if (moneyMonthSeq.get() == seq) _uiState.update { it.copy(moneyMonth = dto, moneyMonthKey = monthKey, moneyLoading = false, moneyError = null) } }
+                .onSuccess { dto ->
+                    if (moneyMonthSeq.get() == seq) {
+                        _uiState.update { cur ->
+                            val updatedTx = cur.selectedMoneyTx?.let { open ->
+                                dto.transactions.firstOrNull { it.id == open.id } ?: open
+                            }
+                            cur.copy(moneyMonth = dto, moneyMonthKey = monthKey, selectedMoneyTx = updatedTx, moneyLoading = false, moneyError = null)
+                        }
+                    }
+                }
                 .onFailure { err -> if (moneyMonthSeq.get() == seq) _uiState.update { it.copy(moneyLoading = false, moneyError = moneyErrorMessage(err)) } }
         }
     }
@@ -629,7 +655,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun openMoneyBudgetSheet() { _uiState.update { it.copy(showMoneyBudgetSheet = true, moneySheetError = null) } }
     fun closeMoneyBudgetSheet() { _uiState.update { it.copy(showMoneyBudgetSheet = false, moneySheetError = null) } }
-    fun selectMoneyTx(tx: MoneyMonthTxDto?) { _uiState.update { it.copy(selectedMoneyTx = tx, moneySheetError = null) } }
+    fun selectMoneyTx(tx: MoneyMonthTxDto?) {
+        owes.clearTxOweError()
+        _uiState.update { it.copy(selectedMoneyTx = tx, moneySheetError = null) }
+        if (tx != null) owes.refreshContacts()
+    }
     fun saveMoneyBudget(rawAmount: String) {
         val s = _uiState.value
         if (!s.config.isConfigured || s.moneySheetSaving) return

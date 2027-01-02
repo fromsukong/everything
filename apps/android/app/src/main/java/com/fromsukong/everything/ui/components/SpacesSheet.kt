@@ -46,7 +46,7 @@ fun SpacesSheetContent(
                 .verticalScroll(rememberScrollState()),
         ) {
             StaticSpaceRow(
-                label = "Personal",
+                label = "Life",
                 selected = selectedSpace == SpaceSelection.Personal,
                 onClick = { onSelectSpace(SpaceSelection.Personal) },
             )

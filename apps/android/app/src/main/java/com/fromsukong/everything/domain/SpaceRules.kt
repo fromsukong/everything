@@ -129,8 +129,8 @@ fun spaceDisplayLabel(
     space: SpaceSelection,
     paraItems: List<ParaItemDto>,
 ): String = when (space) {
-    SpaceSelection.Personal -> "Personal"
+    SpaceSelection.Personal -> "Life"
     SpaceSelection.All -> "All"
     is SpaceSelection.Project -> activeProjectsOf(paraItems)
-        .firstOrNull { it.id == space.projectId }?.title ?: "Personal"
+        .firstOrNull { it.id == space.projectId }?.title ?: "Life"
 }

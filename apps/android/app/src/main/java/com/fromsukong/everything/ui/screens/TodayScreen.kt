@@ -319,7 +319,7 @@ fun TodayScreen(
         )
         if (filteredTasks.isEmpty()) {
             val emptyLabel = when (effectiveSpace) {
-                SpaceSelection.Personal -> "No open tasks in Personal"
+                SpaceSelection.Personal -> "No open tasks in Life"
                 SpaceSelection.All -> "No open tasks"
                 is SpaceSelection.Project -> state.selectedProject?.let { "No open tasks in ${it.title}" }
                     ?: "No open tasks"

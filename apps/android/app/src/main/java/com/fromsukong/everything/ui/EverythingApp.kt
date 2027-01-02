@@ -30,9 +30,11 @@ import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.money.HoldingInput
 import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
+import com.fromsukong.everything.money.PutOweRequest
 import com.fromsukong.everything.tracking.PhoneSource
 import java.time.LocalDate
 import java.time.LocalTime
@@ -128,6 +130,21 @@ data class EverythingAppActions(
     val onSaveHolding: (HoldingInput) -> Unit = {},
     val onRemoveHolding: () -> Unit = {},
     val onSaveMoneyTx: (MoneyMonthTxDto, String, String, Boolean) -> Unit = { _, _, _, _ -> },
+    val onCreateContact: suspend (String, String) -> Result<ContactDto> = { _, _ ->
+        Result.failure(IllegalStateException("Not available"))
+    },
+    val onAddPerson: () -> Unit = {},
+    val onSelectPerson: (ContactDto) -> Unit = {},
+    val onDismissContactSheet: () -> Unit = {},
+    val onSaveContact: (String, String, String?) -> Unit = { _, _, _ -> },
+    val onDeleteContact: (String) -> Unit = {},
+    val onOpenQuickOwe: (String) -> Unit = {},
+    val onDismissQuickOwe: () -> Unit = {},
+    val onSaveStandaloneOwe: (String, String, String, String, String, String?, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    val onSaveTxOwes: (MoneyMonthTxDto, List<Pair<String, PutOweRequest>>, () -> Unit) -> Unit = { _, _, _ -> },
+    val onDeleteOwe: (String, String?) -> Unit = { _, _ -> },
+    val onAddEventPerson: (DeviceCalendarEvent, ContactDto) -> Unit = { _, _ -> },
+    val onRemoveEventPerson: (DeviceCalendarEvent, String) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -165,6 +182,8 @@ fun EverythingApp(
         state.showMoneyBudgetSheet ||
         state.selectedMoneyTx != null ||
         state.holdingSheet != null ||
+        state.moneyOwes.contactSheet != null ||
+        state.moneyOwes.showQuickOweSheet ||
         state.blockSheet != null ||
         state.eventSheet != null ||
         state.selectedTask != null ||
@@ -181,6 +200,8 @@ fun EverythingApp(
             state.showMoneyBudgetSheet -> actions.onDismissMoneyBudget()
             state.selectedMoneyTx != null -> actions.onSelectMoneyTx(null)
             state.holdingSheet != null -> actions.onDismissHolding()
+            state.moneyOwes.showQuickOweSheet -> actions.onDismissQuickOwe()
+            state.moneyOwes.contactSheet != null -> actions.onDismissContactSheet()
             state.blockSheet != null -> actions.onDismissBlockSheet()
             state.eventSheet != null -> actions.onDismissEventSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
@@ -329,6 +350,10 @@ private fun ActiveDestinationContent(
             onSelectTransaction = { actions.onSelectMoneyTx(it) },
             onAddHolding = actions.onAddHolding,
             onSelectHolding = actions.onSelectHolding,
+            onAddPerson = actions.onAddPerson,
+            onSelectPerson = actions.onSelectPerson,
+            onRecordCashPayment = { actions.onOpenQuickOwe(com.fromsukong.everything.money.OweKind.THEY_PAID) },
+            onTheyPaidForMe = { actions.onOpenQuickOwe(com.fromsukong.everything.money.OweKind.I_OWE) },
             onOpenNotificationAccessSettings = actions.onOpenNotificationAccessSettings,
             onChooseApps = actions.onOpenMoneyBankPicker,
             onImportStatement = actions.onImportStatement,

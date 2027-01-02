@@ -294,7 +294,7 @@ fun QuickCaptureSheetContent(
             ) {
                 Box {
                     TaskMetaChip(
-                        label = selectedSpace?.title ?: "Personal",
+                        label = selectedSpace?.title ?: "Life",
                         active = selectedSpace != null,
                         showChevron = true,
                         leading = {
@@ -311,7 +311,7 @@ fun QuickCaptureSheetContent(
                         containerColor = colors.sheet,
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Personal", color = colors.ink) },
+                            text = { Text("Life", color = colors.ink) },
                             onClick = {
                                 onSpaceChange(null)
                                 showSpaceMenu = false

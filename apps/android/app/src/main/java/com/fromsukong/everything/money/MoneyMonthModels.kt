@@ -21,12 +21,17 @@ data class MoneyMonthTxDto(
     val id: String,
     val occurredAt: String,
     val amountSatang: Long,
+    val myAmountSatang: Long? = null,
     val name: String,
     val note: String? = null,
     val treatment: String,
     val space: String,
     val provisional: Boolean = false,
-)
+    val owes: List<TxOweViewDto> = emptyList(),
+) {
+    val effectiveMyAmountSatang: Long
+        get() = myAmountSatang ?: amountSatang
+}
 
 @Serializable
 data class MoneyMonthDto(
@@ -39,6 +44,8 @@ data class MoneyMonthDto(
     val debtPaidSatang: Long = 0,
     val ownTransferSatang: Long = 0,
     val provisionalSatang: Long = 0,
+    val owedToMeSatang: Long = 0,
+    val iOweSatang: Long = 0,
     val statementThrough: String? = null,
     val history: List<MoneyHistoryPointDto> = emptyList(),
     val payees: List<MoneyMonthPayeeDto> = emptyList(),

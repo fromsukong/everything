@@ -85,7 +85,7 @@ fun TasksScreen(
 
         if (groups.isEmpty() && githubIssues.isEmpty()) {
             val emptyText = when (effectiveSpace) {
-                SpaceSelection.Personal -> "No open tasks in Personal."
+                SpaceSelection.Personal -> "No open tasks in Life."
                 SpaceSelection.All -> "No open tasks."
                 is SpaceSelection.Project -> state.selectedProject?.let { "No open tasks in ${it.title}." }
                     ?: "No open tasks."

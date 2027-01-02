@@ -34,7 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
+import com.fromsukong.everything.money.PutOweRequest
 import com.fromsukong.everything.money.formatBaht
 import com.fromsukong.everything.money.formatTxDateShort
 import com.fromsukong.everything.money.isGenericPayee
@@ -47,6 +49,14 @@ fun MoneyTransactionSheetContent(
     isSaving: Boolean,
     errorMessage: String?,
     onSave: (spaceParam: String, treatment: String, alwaysForPayee: Boolean) -> Unit,
+    contacts: List<ContactDto> = emptyList(),
+    txOweBusy: Boolean = false,
+    txOweError: String? = null,
+    onCreateContact: suspend (name: String, clientId: String) -> Result<ContactDto> = { _, _ ->
+        Result.failure(IllegalStateException("Not available"))
+    },
+    onSaveTxOwes: (entries: List<Pair<String, PutOweRequest>>, onDone: () -> Unit) -> Unit = { _, _ -> },
+    onDeleteOwe: (oweId: String) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     var selectedSpace by remember(tx.id) { mutableStateOf(tx.space) }
@@ -97,7 +107,7 @@ fun MoneyTransactionSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SelectChip(
-                label = "Personal",
+                label = "Life",
                 selected = selectedSpace == "personal",
                 onClick = { selectedSpace = "personal" },
             )
@@ -187,6 +197,17 @@ fun MoneyTransactionSheetContent(
                 color = colors.warn,
             )
         }
+
+        MoneyTxOweSection(
+            tx = tx,
+            selectedSpace = selectedSpace,
+            contacts = contacts,
+            isBusy = txOweBusy,
+            errorMessage = txOweError,
+            onCreateContact = onCreateContact,
+            onSaveOwes = onSaveTxOwes,
+            onDeleteOwe = onDeleteOwe,
+        )
 
         Spacer(modifier = Modifier.height(18.dp))
         Button(

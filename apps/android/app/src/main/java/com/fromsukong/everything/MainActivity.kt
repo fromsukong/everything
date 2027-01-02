@@ -298,6 +298,23 @@ class MainActivity : ComponentActivity() {
                         onDismissHolding = { viewModel.holdings.close() },
                         onSaveHolding = { viewModel.holdings.save(it) },
                         onRemoveHolding = { viewModel.holdings.remove() },
+                        onCreateContact = { name, id -> viewModel.owes.createContactInline(name, id) },
+                        onAddPerson = { viewModel.owes.openContact(null) },
+                        onSelectPerson = { viewModel.owes.openContact(it) },
+                        onDismissContactSheet = { viewModel.owes.closeContact() },
+                        onSaveContact = { id, name, note -> viewModel.owes.saveContact(id, name, note) },
+                        onDeleteContact = { id -> viewModel.owes.deleteContact(id) },
+                        onOpenQuickOwe = { kind -> viewModel.owes.openQuickOwe(kind) },
+                        onDismissQuickOwe = { viewModel.owes.closeQuickOwe() },
+                        onSaveStandaloneOwe = { cid, pid, kind, amt, date, note, close ->
+                            viewModel.owes.saveStandaloneOwe(cid, pid, kind, amt, date, note, close)
+                        },
+                        onSaveTxOwes = { tx, entries, onDone ->
+                            viewModel.owes.saveTxOwes(tx.id, tx.occurredAt, tx.space, entries, onDone)
+                        },
+                        onDeleteOwe = { oweId, contactId -> viewModel.owes.deleteOwe(oweId, contactId) },
+                        onAddEventPerson = { ev, contact -> viewModel.eventPeople.addPerson(ev, contact) },
+                        onRemoveEventPerson = { ev, cid -> viewModel.eventPeople.removePerson(ev, cid) },
                         onClearTransientMessage = viewModel::clearTransientMessage,
                     )
                 }

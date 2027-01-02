@@ -24,12 +24,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.calendar.EventPersonDto
 import com.fromsukong.everything.calendar.EventRemoveKind
 import com.fromsukong.everything.calendar.EventRemoveScope
 import com.fromsukong.everything.calendar.buildEventRemoveConfirmationCopy
 import com.fromsukong.everything.calendar.canRemoveCalendarEvent
 import com.fromsukong.everything.calendar.formatEventDateTimeRange
 import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.ui.EventSheetState
 import com.fromsukong.everything.ui.EverythingThemeTokens
 
@@ -41,6 +43,15 @@ fun EventSheetContent(
     onScopeChange: (EventRemoveScope) -> Unit,
     onCancelRemove: () -> Unit,
     onConfirmRemove: () -> Unit,
+    showPeopleRow: Boolean = false,
+    people: List<EventPersonDto> = emptyList(),
+    contacts: List<ContactDto> = emptyList(),
+    peopleSaving: Boolean = false,
+    onCreateContact: suspend (name: String, clientId: String) -> Result<ContactDto> = { _, _ ->
+        Result.failure(IllegalStateException("Not available"))
+    },
+    onAddPerson: (ContactDto) -> Unit = {},
+    onRemovePerson: (contactId: String) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val event = sheet.event
@@ -131,6 +142,17 @@ fun EventSheetContent(
                     text = "Read-only calendar",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
+                )
+            }
+            if (showPeopleRow) {
+                Spacer(modifier = Modifier.height(2.dp))
+                EventPeopleRow(
+                    people = people,
+                    contacts = contacts,
+                    saving = peopleSaving,
+                    onCreateContact = onCreateContact,
+                    onAddPerson = onAddPerson,
+                    onRemovePerson = onRemovePerson,
                 )
             }
         }

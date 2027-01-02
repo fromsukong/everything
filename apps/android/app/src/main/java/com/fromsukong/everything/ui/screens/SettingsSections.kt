@@ -209,7 +209,7 @@ private fun CalendarSpacePicker(
     val colors = EverythingThemeTokens.colors
     var expanded by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
-    val label = "Space: ${selectedProject?.title ?: "Personal"}"
+    val label = "Space: ${selectedProject?.title ?: "Life"}"
 
     Box {
         Row(
@@ -238,7 +238,7 @@ private fun CalendarSpacePicker(
             containerColor = colors.sheet,
         ) {
             DropdownMenuItem(
-                text = { Text("Personal", color = colors.ink) },
+                text = { Text("Life", color = colors.ink) },
                 onClick = {
                     expanded = false
                     onSelectProject(null)

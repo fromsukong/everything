@@ -154,6 +154,8 @@ data class MainUiState(
     val moneyHoldings: MoneyHoldingsDto? = null,
     val moneyHoldingsError: String? = null,
     val holdingSheet: HoldingSheetState? = null,
+    val moneyOwes: MoneyOwesUiState = MoneyOwesUiState(),
+    val eventPeople: EventPeopleUiState = EventPeopleUiState(),
     val showSettingsScreen: Boolean = false,
     val selectedTask: TaskDto? = null,
     val isTestingConnection: Boolean = false,

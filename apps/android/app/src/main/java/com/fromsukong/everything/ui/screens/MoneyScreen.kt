@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.MoneySummaryDto
@@ -51,6 +52,10 @@ fun MoneyScreen(
     onSelectTransaction: (MoneyMonthTxDto) -> Unit = {},
     onAddHolding: () -> Unit = {},
     onSelectHolding: (MoneyHoldingDto) -> Unit = {},
+    onAddPerson: () -> Unit = {},
+    onSelectPerson: (ContactDto) -> Unit = {},
+    onRecordCashPayment: () -> Unit = {},
+    onTheyPaidForMe: () -> Unit = {},
     onOpenNotificationAccessSettings: () -> Unit,
     onChooseApps: () -> Unit,
     onImportStatement: () -> Unit,
@@ -205,6 +210,18 @@ fun MoneyScreen(
                 MoneySimpleAmountRow(label = "Moved between own accounts", amountSatang = ownTransfer)
             }
         }
+
+        // People who owe you / whom you owe.
+        MoneyOwedSection(
+            contacts = state.moneyOwes.contacts,
+            owedToMeOverrideSatang = month?.owedToMeSatang?.takeIf { state.moneyOwes.contacts.isEmpty() },
+            iOweOverrideSatang = month?.iOweSatang?.takeIf { state.moneyOwes.contacts.isEmpty() },
+            errorMessage = state.moneyOwes.error,
+            onAddPerson = onAddPerson,
+            onSelectPerson = onSelectPerson,
+            onRecordCashPayment = onRecordCashPayment,
+            onTheyPaidForMe = onTheyPaidForMe,
+        )
 
         // What is owned; above the transactions, which can run long.
         MoneyHoldingsSection(

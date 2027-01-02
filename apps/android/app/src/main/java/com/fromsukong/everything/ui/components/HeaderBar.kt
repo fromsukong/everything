@@ -95,9 +95,9 @@ fun SpacesChip(
     val colors = EverythingThemeTokens.colors
     val shape = RoundedCornerShape(999.dp)
     val label = when (selectedSpace) {
-        SpaceSelection.Personal -> "Personal"
+        SpaceSelection.Personal -> "Life"
         SpaceSelection.All -> "All"
-        is SpaceSelection.Project -> selectedProject?.title ?: "Personal"
+        is SpaceSelection.Project -> selectedProject?.title ?: "Life"
     }
     Row(
         modifier = modifier
