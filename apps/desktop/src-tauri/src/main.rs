@@ -19,6 +19,7 @@ fn load_client_config() -> Option<DesktopClientConfig> {
 
 fn main() -> Result<(), tauri::Error> {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![load_client_config])
         .run(tauri::generate_context!())?;
     Ok(())
