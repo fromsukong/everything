@@ -91,7 +91,7 @@
       <div class="refresh-group">
         {#if phoneSentAt}
           <span class="phone-sent tabular" title="When the phone last sent its calendars to the server">
-            Phone sent {phoneSentAt}
+            <span class="sent-who">Phone </span>sent {phoneSentAt}
           </span>
         {/if}
         <button
@@ -113,7 +113,7 @@
           >
             <path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" />
           </svg>
-          <span>Refresh</span>
+          <span class="refresh-label">Refresh</span>
         </button>
       </div>
     {/if}
@@ -553,6 +553,28 @@
     .has-refresh .period-title {
       margin-left: 0;
       font-size: 17px;
+    }
+  }
+
+  /* One row at the default window size: the button keeps its icon and name for screen readers,
+     and the labels give their width back to the date title. */
+  @media (min-width: 1140px) and (max-width: 1279px) {
+    .has-refresh .refresh-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .has-refresh .refresh-btn {
+      position: relative;
+      padding: 0 10px;
+    }
+
+    .has-refresh .sent-who {
+      display: none;
     }
   }
 
