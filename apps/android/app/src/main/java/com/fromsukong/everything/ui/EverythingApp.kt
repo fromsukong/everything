@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.TaskDto
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.ui.components.BottomNavBar
 import com.fromsukong.everything.ui.screens.BodyScreen
 import com.fromsukong.everything.ui.screens.FirstRunScreen
@@ -36,7 +37,7 @@ data class EverythingAppActions(
     val onPinToSlot: (Int, AppDestination) -> Unit = { _, _ -> },
     val onOpenSpaces: () -> Unit = {},
     val onDismissSpaces: () -> Unit = {},
-    val onSelectSpace: (String?) -> Unit = {},
+    val onSelectSpace: (SpaceSelection) -> Unit = {},
     val onTimeModeChange: (TimeMode) -> Unit = {},
     val onOpenCapture: () -> Unit = {},
     val onDismissCapture: () -> Unit = {},
@@ -52,6 +53,7 @@ data class EverythingAppActions(
     val onOpenKeyCalendars: () -> Unit = {},
     val onDismissKeyCalendars: () -> Unit = {},
     val onToggleKeyCalendar: (Long) -> Unit = {},
+    val onSetCalendarSpace: (Long, String?) -> Unit = { _, _ -> },
     val onOpenSettings: () -> Unit = {},
     val onCloseSettings: () -> Unit = {},
     val onTestConnection: (String) -> Unit = {},
@@ -145,6 +147,7 @@ fun EverythingApp(
                 onSaveServer = actions.onSaveServer,
                 onClearCredentials = actions.onClearCredentials,
                 onToggleKeyCalendar = actions.onToggleKeyCalendar,
+                onSetCalendarSpace = actions.onSetCalendarSpace,
                 onRequestCalendarPermission = actions.onRequestCalendarPermission,
                 onRequestHealthPermissions = actions.onRequestHealthPermissions,
                 onOpenHealthSettings = actions.onOpenHealthSettings,
@@ -200,6 +203,7 @@ private fun ActiveDestinationContent(
             onOpenMoney = { actions.onNavigate(AppDestination.MONEY) },
             onRequestCalendarPermission = actions.onRequestCalendarPermission,
             onOpenKeyCalendars = actions.onOpenKeyCalendars,
+            onOpenSettings = actions.onOpenSettings,
             onCompleteTask = actions.onCompleteTask,
             onSelectTask = { actions.onSelectTask(it) },
             onRequestHealthPermissions = actions.onRequestHealthPermissions,
@@ -219,17 +223,16 @@ private fun ActiveDestinationContent(
             onTimeModeChange = actions.onTimeModeChange,
             onRequestCalendarPermission = actions.onRequestCalendarPermission,
             onOpenKeyCalendars = actions.onOpenKeyCalendars,
+            onOpenSettings = actions.onOpenSettings,
         )
         AppDestination.BODY -> BodyScreen(
             state = state,
-            onOpenSpaces = actions.onOpenSpaces,
             onLogWeight = actions.onSubmitWeight,
             onRequestHealthPermissions = actions.onRequestHealthPermissions,
             onOpenHealthSettings = actions.onOpenHealthSettings,
         )
         AppDestination.MONEY -> MoneyScreen(
             state = state,
-            onOpenSpaces = actions.onOpenSpaces,
             onOpenNotificationAccessSettings = actions.onOpenNotificationAccessSettings,
             onChooseApps = actions.onOpenMoneyBankPicker,
             onImportStatement = actions.onImportStatement,

@@ -1,12 +1,16 @@
 package com.fromsukong.everything.data
 
 import android.content.Context
+import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.domain.decodeStoredSpace
+import kotlinx.serialization.encodeToString
 
 data class UiPreferences(
-    val selectedSpaceId: String? = null,
+    val selectedSpace: SpaceSelection = SpaceSelection.Personal,
     val pinnedSlot1: String = DEFAULT_PINNED_SLOT_1,
     val pinnedSlot2: String = DEFAULT_PINNED_SLOT_2,
     val keyCalendarIds: Set<Long> = emptySet(),
+    val calendarSpaceIds: Map<Long, String> = emptyMap(),
     val hasPromptedKeyCalendars: Boolean = false,
     val timeMode: String = DEFAULT_TIME_MODE,
 ) {
@@ -21,29 +25,56 @@ class UiPreferencesStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun load(): UiPreferences {
+        val rawSpace = prefs.getString(KEY_SELECTED_SPACE_ID, null)?.takeIf { it.isNotBlank() }
+        val resolvedSpace = decodeStoredSpace(rawSpace)
+        if (rawSpace == null) {
+            prefs.edit().putString(KEY_SELECTED_SPACE_ID, SpaceSelection.STORAGE_PERSONAL).apply()
+        }
         val rawCalendarIds = prefs.getStringSet(KEY_CALENDAR_IDS, emptySet()).orEmpty()
         val parsedCalendarIds = rawCalendarIds.mapNotNull { it.toLongOrNull() }.toSet()
+        val rawCalendarSpaces = prefs.getString(KEY_CALENDAR_SPACES, null)
+        val parsedCalendarSpaces = rawCalendarSpaces
+            ?.takeIf { it.isNotBlank() }
+            ?.let { raw ->
+                runCatching { EverythingJson.decodeFromString<Map<String, String>>(raw) }
+                    .getOrNull()
+                    ?.entries
+                    ?.mapNotNull { (k, v) ->
+                        val calId = k.toLongOrNull() ?: return@mapNotNull null
+                        val projId = v.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                        calId to projId
+                    }
+                    ?.toMap()
+            }
+            .orEmpty()
         return UiPreferences(
-            selectedSpaceId = prefs.getString(KEY_SELECTED_SPACE_ID, null)?.takeIf { it.isNotBlank() },
+            selectedSpace = resolvedSpace,
             pinnedSlot1 = prefs.getString(KEY_PINNED_SLOT_1, UiPreferences.DEFAULT_PINNED_SLOT_1)
                 ?.takeIf { it.isNotBlank() } ?: UiPreferences.DEFAULT_PINNED_SLOT_1,
             pinnedSlot2 = prefs.getString(KEY_PINNED_SLOT_2, UiPreferences.DEFAULT_PINNED_SLOT_2)
                 ?.takeIf { it.isNotBlank() } ?: UiPreferences.DEFAULT_PINNED_SLOT_2,
             keyCalendarIds = parsedCalendarIds,
+            calendarSpaceIds = parsedCalendarSpaces,
             hasPromptedKeyCalendars = prefs.getBoolean(KEY_HAS_PROMPTED_CALENDARS, false),
             timeMode = prefs.getString(KEY_TIME_MODE, UiPreferences.DEFAULT_TIME_MODE)
                 ?.takeIf { it == "key" || it == "all" } ?: UiPreferences.DEFAULT_TIME_MODE,
         )
     }
 
-    fun setSelectedSpaceId(spaceId: String?) {
-        val editor = prefs.edit()
-        if (spaceId.isNullOrBlank()) {
-            editor.remove(KEY_SELECTED_SPACE_ID)
-        } else {
-            editor.putString(KEY_SELECTED_SPACE_ID, spaceId)
-        }
-        editor.apply()
+    fun setSelectedSpace(space: SpaceSelection) {
+        prefs.edit().putString(KEY_SELECTED_SPACE_ID, space.storageKey).apply()
+    }
+
+    fun setCalendarSpaceIds(assignments: Map<Long, String>) {
+        val cleaned = assignments
+            .mapNotNull { (calId, projId) ->
+                val trimmed = projId.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                calId.toString() to trimmed
+            }
+            .toMap()
+        prefs.edit()
+            .putString(KEY_CALENDAR_SPACES, EverythingJson.encodeToString(cleaned))
+            .apply()
     }
 
     fun setPinnedSlots(slot1: String, slot2: String) {
@@ -74,6 +105,7 @@ class UiPreferencesStore(context: Context) {
         private const val KEY_PINNED_SLOT_1 = "pinned_slot_1"
         private const val KEY_PINNED_SLOT_2 = "pinned_slot_2"
         private const val KEY_CALENDAR_IDS = "key_calendar_ids"
+        private const val KEY_CALENDAR_SPACES = "calendar_space_map"
         private const val KEY_HAS_PROMPTED_CALENDARS = "has_prompted_key_calendars"
         private const val KEY_TIME_MODE = "time_mode"
     }

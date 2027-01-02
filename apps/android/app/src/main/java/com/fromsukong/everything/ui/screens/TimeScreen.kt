@@ -17,10 +17,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.buildAllWeekDays
 import com.fromsukong.everything.calendar.buildKeyAgendaDays
+import com.fromsukong.everything.calendar.filterCalendarsForSpace
+import com.fromsukong.everything.calendar.filterEventsForSpace
 import com.fromsukong.everything.calendar.formatMonthHeading
+import com.fromsukong.everything.calendar.keyCalendarIdsInSpace
 import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.TimeMode
@@ -36,10 +41,33 @@ fun TimeScreen(
     onTimeModeChange: (TimeMode) -> Unit,
     onRequestCalendarPermission: () -> Unit,
     onOpenKeyCalendars: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
+    val effectiveSpace = state.effectiveSpace
+    val activeProjectIds = state.activeProjectIds
+    val isProjectSpace = effectiveSpace is SpaceSelection.Project
+    val calendarsInSpace = filterCalendarsForSpace(
+        calendars = state.deviceCalendars,
+        space = effectiveSpace,
+        calendarSpaceMap = state.calendarSpaceIds,
+        activeProjectIds = activeProjectIds,
+    )
+    val spaceEvents = filterEventsForSpace(
+        events = state.calendarEvents,
+        space = effectiveSpace,
+        calendarSpaceMap = state.calendarSpaceIds,
+        activeProjectIds = activeProjectIds,
+    )
+    val spaceKeyIds = keyCalendarIdsInSpace(
+        calendars = state.deviceCalendars,
+        space = effectiveSpace,
+        keyCalendarIds = state.keyCalendarIds,
+        calendarSpaceMap = state.calendarSpaceIds,
+        activeProjectIds = activeProjectIds,
+    )
 
     Column(
         modifier = modifier
@@ -50,14 +78,19 @@ fun TimeScreen(
     ) {
         HeaderBar(
             leadingText = formatMonthHeading(today),
-            selectedSpace = state.selectedSpace,
+            selectedSpace = effectiveSpace,
+            selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
         )
 
         if (!state.calendarPermissionGranted) {
             SectionHeader(
                 title = "CALENDAR",
-                trailing = { KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange) },
+                trailing = if (!isProjectSpace) {
+                    { KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange) }
+                } else {
+                    null
+                },
             )
             Column(
                 modifier = Modifier
@@ -81,10 +114,42 @@ fun TimeScreen(
                 )
             }
             HairlineDivider()
+        } else if (isProjectSpace) {
+            if (calendarsInSpace.isEmpty()) {
+                SectionHeader(title = "CALENDAR")
+                QuietActionRow(
+                    label = "No calendar in this space yet",
+                    action = "Settings",
+                    onClick = onOpenSettings,
+                )
+            } else {
+                TimeAllContent(
+                    events = spaceEvents,
+                    keyCalendarIds = state.keyCalendarIds,
+                    today = today,
+                    timeMode = state.timeMode,
+                    showToggle = false,
+                    onTimeModeChange = onTimeModeChange,
+                )
+            }
         } else if (state.timeMode == TimeMode.KEY) {
-            TimeKeyContent(state = state, onTimeModeChange = onTimeModeChange, onOpenKeyCalendars = onOpenKeyCalendars)
+            TimeKeyContent(
+                events = spaceEvents,
+                keyCalendarIds = spaceKeyIds,
+                today = today,
+                timeMode = state.timeMode,
+                onTimeModeChange = onTimeModeChange,
+                onOpenKeyCalendars = onOpenKeyCalendars,
+            )
         } else {
-            TimeAllContent(state = state, onTimeModeChange = onTimeModeChange)
+            TimeAllContent(
+                events = spaceEvents,
+                keyCalendarIds = state.keyCalendarIds,
+                today = today,
+                timeMode = state.timeMode,
+                showToggle = true,
+                onTimeModeChange = onTimeModeChange,
+            )
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -93,15 +158,18 @@ fun TimeScreen(
 
 @Composable
 private fun TimeKeyContent(
-    state: MainUiState,
+    events: List<DeviceCalendarEvent>,
+    keyCalendarIds: Set<Long>,
+    today: java.time.LocalDate,
+    timeMode: TimeMode,
     onTimeModeChange: (TimeMode) -> Unit,
     onOpenKeyCalendars: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
-    if (state.keyCalendarIds.isEmpty()) {
+    if (keyCalendarIds.isEmpty()) {
         SectionHeader(
             title = "TODAY",
-            trailing = { KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange) },
+            trailing = { KeyAllToggle(mode = timeMode, onSelect = onTimeModeChange) },
         )
         Column(
             modifier = Modifier
@@ -129,9 +197,9 @@ private fun TimeKeyContent(
     }
 
     val agendaDays = buildKeyAgendaDays(
-        events = state.calendarEvents,
-        keyCalendarIds = state.keyCalendarIds,
-        today = state.todayBkk,
+        events = events,
+        keyCalendarIds = keyCalendarIds,
+        today = today,
         days = 28,
         zone = BangkokZone,
     )
@@ -139,7 +207,7 @@ private fun TimeKeyContent(
     if (agendaDays.isEmpty()) {
         SectionHeader(
             title = "TODAY",
-            trailing = { KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange) },
+            trailing = { KeyAllToggle(mode = timeMode, onSelect = onTimeModeChange) },
         )
         Text(
             text = "No key events in the next 28 days.",
@@ -154,7 +222,7 @@ private fun TimeKeyContent(
         SectionHeader(
             title = day.label,
             trailing = if (idx == 0) {
-                { KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange) }
+                { KeyAllToggle(mode = timeMode, onSelect = onTimeModeChange) }
             } else {
                 null
             },
@@ -174,13 +242,17 @@ private fun TimeKeyContent(
 
 @Composable
 private fun TimeAllContent(
-    state: MainUiState,
+    events: List<DeviceCalendarEvent>,
+    keyCalendarIds: Set<Long>,
+    today: java.time.LocalDate,
+    timeMode: TimeMode,
+    showToggle: Boolean,
     onTimeModeChange: (TimeMode) -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
     val weekDays = buildAllWeekDays(
-        events = state.calendarEvents,
-        today = state.todayBkk,
+        events = events,
+        today = today,
         days = 7,
         zone = BangkokZone,
     )
@@ -188,8 +260,8 @@ private fun TimeAllContent(
     weekDays.forEachIndexed { idx, day ->
         SectionHeader(
             title = day.label,
-            trailing = if (idx == 0) {
-                { KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange) }
+            trailing = if (showToggle && idx == 0) {
+                { KeyAllToggle(mode = timeMode, onSelect = onTimeModeChange) }
             } else {
                 null
             },
@@ -212,7 +284,7 @@ private fun TimeAllContent(
                 day.events.forEach { event ->
                     AllEventBlock(
                         event = event,
-                        isKey = event.calendarId in state.keyCalendarIds,
+                        isKey = event.calendarId in keyCalendarIds,
                     )
                 }
             }

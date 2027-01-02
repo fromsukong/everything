@@ -34,7 +34,6 @@ private val CaptureTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPatter
 @Composable
 fun MoneyScreen(
     state: MainUiState,
-    onOpenSpaces: () -> Unit,
     onOpenNotificationAccessSettings: () -> Unit,
     onChooseApps: () -> Unit,
     onImportStatement: () -> Unit,
@@ -57,11 +56,7 @@ fun MoneyScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        HeaderBar(
-            leadingText = "Money",
-            selectedSpace = state.selectedSpace,
-            onOpenSpaces = onOpenSpaces,
-        )
+        HeaderBar(leadingText = "Money")
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = headline,

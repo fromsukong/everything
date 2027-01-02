@@ -20,14 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.spaceColorFor
 
 @Composable
 fun SpacesSheetContent(
     projects: List<ParaItemDto>,
-    selectedSpaceId: String?,
-    onSelectSpace: (String?) -> Unit,
+    selectedSpace: SpaceSelection,
+    onSelectSpace: (SpaceSelection) -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -44,44 +45,18 @@ fun SpacesSheetContent(
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelectSpace(null) }
-                    .padding(horizontal = 20.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(colors.line),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.ink,
-                    )
-                }
-                Text(
-                    text = "All spaces",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.ink,
-                    modifier = Modifier.weight(1f),
-                )
-                if (selectedSpaceId == null) {
-                    CheckGlyph(color = colors.accent)
-                }
-            }
+            StaticSpaceRow(
+                label = "Personal",
+                selected = selectedSpace == SpaceSelection.Personal,
+                onClick = { onSelectSpace(SpaceSelection.Personal) },
+            )
 
             projects.forEach { project ->
                 HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSelectSpace(project.id) }
+                        .clickable { onSelectSpace(SpaceSelection.Project(project.id)) }
                         .padding(horizontal = 20.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -96,7 +71,7 @@ fun SpacesSheetContent(
                         color = colors.ink,
                         modifier = Modifier.weight(1f),
                     )
-                    if (selectedSpaceId == project.id) {
+                    if (selectedSpace == SpaceSelection.Project(project.id)) {
                         CheckGlyph(color = colors.accent)
                     }
                 }
@@ -107,9 +82,56 @@ fun SpacesSheetContent(
                     text = "No active projects synced yet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                 )
             }
+
+            HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
+            StaticSpaceRow(
+                label = "All",
+                selected = selectedSpace == SpaceSelection.All,
+                onClick = { onSelectSpace(SpaceSelection.All) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StaticSpaceRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = EverythingThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(colors.line),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "·",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.ink,
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.ink,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            CheckGlyph(color = colors.accent)
         }
     }
 }

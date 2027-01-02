@@ -1,38 +1,60 @@
 package com.fromsukong.everything.ui.screens
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.calendar.resolveCalendarSpace
+import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthPermissionState
 import com.fromsukong.everything.ui.EverythingThemeTokens
+import com.fromsukong.everything.ui.components.ChevronDownGlyph
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.SectionHeader
 import com.fromsukong.everything.ui.components.SpaceDot
+import com.fromsukong.everything.ui.spaceColorFor
 
 @Composable
 internal fun KeyCalendarsSettingsSection(
     permissionGranted: Boolean,
     calendars: List<DeviceCalendarInfo>,
     selectedIds: Set<Long>,
+    calendarSpaceIds: Map<Long, String>,
+    activeProjects: List<ParaItemDto>,
     onToggle: (Long) -> Unit,
+    onSetCalendarSpace: (Long, String?) -> Unit,
     onRequestPermission: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
+    val activeProjectIds = remember(activeProjects) { activeProjects.mapTo(LinkedHashSet()) { it.id } }
     SectionHeader(title = "KEY CALENDARS")
     if (!permissionGranted) {
         Row(
@@ -61,11 +83,15 @@ internal fun KeyCalendarsSettingsSection(
     }
     calendars.forEach { cal ->
         val checked = cal.id in selectedIds
+        val assignedSpace = resolveCalendarSpace(cal.id, calendarSpaceIds, activeProjectIds)
+        val assignedProject = (assignedSpace as? SpaceSelection.Project)?.let { project ->
+            activeProjects.firstOrNull { it.id == project.projectId }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onToggle(cal.id) }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(start = 12.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -80,13 +106,95 @@ internal fun KeyCalendarsSettingsSection(
             )
             SpaceDot(color = Color(cal.color), size = 9.dp)
             Column(modifier = Modifier.weight(1f)) {
-                Text(cal.displayName, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    cal.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (cal.accountName.isNotBlank()) {
-                    Text(cal.accountName, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        cal.accountName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
+            CalendarSpacePicker(
+                selectedProject = assignedProject,
+                activeProjects = activeProjects,
+                onSelectProject = { projectId -> onSetCalendarSpace(cal.id, projectId) },
+            )
         }
         HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
+    }
+}
+
+@Composable
+private fun CalendarSpacePicker(
+    selectedProject: ParaItemDto?,
+    activeProjects: List<ParaItemDto>,
+    onSelectProject: (String?) -> Unit,
+) {
+    val colors = EverythingThemeTokens.colors
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(8.dp)
+    val label = "Space: ${selectedProject?.title ?: "Personal"}"
+
+    Box {
+        Row(
+            modifier = Modifier
+                .widthIn(max = 152.dp)
+                .clip(shape)
+                .border(1.dp, colors.line, shape)
+                .clickable { expanded = true }
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            ChevronDownGlyph(color = colors.muted)
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = colors.sheet,
+        ) {
+            DropdownMenuItem(
+                text = { Text("Personal", color = colors.ink) },
+                onClick = {
+                    expanded = false
+                    onSelectProject(null)
+                },
+            )
+            activeProjects.forEach { project ->
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SpaceDot(color = spaceColorFor(project.id), size = 8.dp)
+                            Text(project.title, color = colors.ink)
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectProject(project.id)
+                    },
+                )
+            }
+        }
     }
 }
 

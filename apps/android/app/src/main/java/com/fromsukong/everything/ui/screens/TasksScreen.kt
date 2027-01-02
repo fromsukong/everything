@@ -3,6 +3,7 @@ package com.fromsukong.everything.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -27,9 +29,12 @@ import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.issueBadgeLabel
-import com.fromsukong.everything.domain.filterTasksBySpace
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.groupTasksForTab
+import com.fromsukong.everything.domain.orderTasks
 import com.fromsukong.everything.domain.parseTaskDueDate
+import com.fromsukong.everything.domain.partitionTasksForSpace
+import com.fromsukong.everything.domain.taskSpaceLabel
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.components.HairlineDivider
@@ -50,10 +55,17 @@ fun TasksScreen(
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
+    val effectiveSpace = state.effectiveSpace
     val visibleTasks = state.allTasks.ifEmpty { state.today?.topTasks.orEmpty() }
         .filterNot { it.id in state.optimisticallyCompletedIds }
+    val partitioned = partitionTasksForSpace(visibleTasks, effectiveSpace, state.paraItems)
     val groups = groupTasksForTab(
-        tasks = filterTasksBySpace(visibleTasks, state.selectedSpaceId),
+        tasks = partitioned.ownTasks,
+        today = today,
+        zone = BangkokZone,
+    )
+    val githubIssues = orderTasks(
+        tasks = partitioned.githubIssues,
         today = today,
         zone = BangkokZone,
     )
@@ -67,17 +79,20 @@ fun TasksScreen(
     ) {
         HeaderBar(
             leadingText = "Tasks",
-            selectedSpace = state.selectedSpace,
+            selectedSpace = effectiveSpace,
+            selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
         )
 
-        if (groups.isEmpty()) {
+        if (groups.isEmpty() && githubIssues.isEmpty()) {
+            val emptyText = when (effectiveSpace) {
+                SpaceSelection.Personal -> "No open tasks in Personal."
+                SpaceSelection.All -> "No open tasks."
+                is SpaceSelection.Project -> state.selectedProject?.let { "No open tasks in ${it.title}." }
+                    ?: "No open tasks."
+            }
             Text(
-                text = if (state.selectedSpace != null) {
-                    "No open tasks in ${state.selectedSpace?.title}."
-                } else {
-                    "No open tasks."
-                },
+                text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.muted,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 28.dp),
@@ -100,51 +115,118 @@ fun TasksScreen(
                         due != null && due.isBefore(today) -> due.format(DueShortFormatter)
                         due != null && due == today -> "today"
                         due != null -> due.format(DueShortFormatter)
-                        else -> task.issueBadgeLabel()
+                        else -> null
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectTask(task) }
-                            .padding(start = 10.dp, end = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clickable { onCompleteTask(task) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .border(1.4.dp, colors.muted, CircleShape),
-                            )
-                        }
+                    TaskListRow(
+                        task = task,
+                        spaceLabel = taskSpaceLabel(task, state.paraItems, effectiveSpace),
+                        metaLabel = metaLabel,
+                        isWarn = group.isOverdue,
+                        onComplete = { onCompleteTask(task) },
+                        onSelect = { onSelectTask(task) },
+                    )
+                }
+            }
+
+            if (githubIssues.isNotEmpty()) {
+                SectionHeader(
+                    title = "GITHUB ISSUES",
+                    trailing = {
                         Text(
-                            text = task.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.ink,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(vertical = 12.dp),
+                            text = "${githubIssues.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.muted,
                         )
-                        if (!metaLabel.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = metaLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (group.isOverdue) colors.warn else colors.muted,
-                                maxLines = 1,
-                            )
-                        }
+                    },
+                )
+                githubIssues.forEach { issue ->
+                    val due = parseTaskDueDate(issue.dueDate, BangkokZone)
+                    val dueLabel = when {
+                        due != null && due.isBefore(today) -> due.format(DueShortFormatter)
+                        due != null && due == today -> "today"
+                        due != null -> due.format(DueShortFormatter)
+                        else -> null
                     }
-                    HairlineDivider()
+                    TaskListRow(
+                        task = issue,
+                        spaceLabel = taskSpaceLabel(issue, state.paraItems, effectiveSpace),
+                        metaLabel = dueLabel ?: issue.issueBadgeLabel(),
+                        isWarn = due != null && due.isBefore(today),
+                        onComplete = { onCompleteTask(issue) },
+                        onSelect = { onSelectTask(issue) },
+                    )
                 }
             }
         }
         Spacer(modifier = Modifier.height(24.dp))
     }
+}
+
+@Composable
+private fun TaskListRow(
+    task: TaskDto,
+    spaceLabel: String?,
+    metaLabel: String?,
+    isWarn: Boolean,
+    onComplete: () -> Unit,
+    onSelect: () -> Unit,
+) {
+    val colors = EverythingThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(start = 10.dp, end = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clickable(onClick = onComplete),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .border(1.4.dp, colors.muted, CircleShape),
+            )
+        }
+        Text(
+            text = task.title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 12.dp),
+        )
+        if (!spaceLabel.isNullOrBlank() || !metaLabel.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (!spaceLabel.isNullOrBlank()) {
+                    Text(
+                        text = spaceLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 100.dp),
+                    )
+                }
+                if (!metaLabel.isNullOrBlank()) {
+                    Text(
+                        text = metaLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isWarn) colors.warn else colors.muted,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+    HairlineDivider()
 }

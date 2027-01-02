@@ -8,6 +8,10 @@ import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TodayResponse
+import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.domain.activeProjectIdsOf
+import com.fromsukong.everything.domain.activeProjectsOf
+import com.fromsukong.everything.domain.resolveStoredSpace
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.health.HealthPermissionState
@@ -75,11 +79,12 @@ data class MainUiState(
     val deviceCalendars: List<DeviceCalendarInfo> = emptyList(),
     val calendarEvents: List<DeviceCalendarEvent> = emptyList(),
     val keyCalendarIds: Set<Long> = emptySet(),
+    val calendarSpaceIds: Map<Long, String> = emptyMap(),
     val hasPromptedKeyCalendars: Boolean = false,
     val activeDestination: AppDestination = AppDestination.TODAY,
     val pinnedSlot1: AppDestination = AppDestination.TASKS,
     val pinnedSlot2: AppDestination = AppDestination.TIME,
-    val selectedSpaceId: String? = null,
+    val selectedSpace: SpaceSelection = SpaceSelection.Personal,
     val timeMode: TimeMode = TimeMode.KEY,
     val showAppsSheet: Boolean = false,
     val showSpacesSheet: Boolean = false,
@@ -100,13 +105,18 @@ data class MainUiState(
     val transientMessage: String? = null,
 ) {
     val activeProjects: List<ParaItemDto>
-        get() = paraItems.filter {
-            it.type.equals("project", ignoreCase = true) &&
-                it.status.equals("active", ignoreCase = true)
-        }
+        get() = activeProjectsOf(paraItems)
 
-    val selectedSpace: ParaItemDto?
-        get() = selectedSpaceId?.let { id -> activeProjects.firstOrNull { it.id == id } }
+    val activeProjectIds: Set<String>
+        get() = activeProjectIdsOf(paraItems)
+
+    val effectiveSpace: SpaceSelection
+        get() = resolveStoredSpace(selectedSpace, paraItems)
+
+    val selectedProject: ParaItemDto?
+        get() = (effectiveSpace as? SpaceSelection.Project)?.let { project ->
+            activeProjects.firstOrNull { it.id == project.projectId }
+        }
 
     val todayBkk: LocalDate
         get() = today?.todayDateBkk

@@ -54,7 +54,6 @@ private val ShortDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("
 @Composable
 fun BodyScreen(
     state: MainUiState,
-    onOpenSpaces: () -> Unit,
     onLogWeight: (String) -> Boolean,
     onRequestHealthPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
@@ -74,11 +73,7 @@ fun BodyScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        HeaderBar(
-            leadingText = "Body",
-            selectedSpace = state.selectedSpace,
-            onOpenSpaces = onOpenSpaces,
-        )
+        HeaderBar(leadingText = "Body")
 
         if (!state.lastHealthError.isNullOrBlank()) {
             Text(

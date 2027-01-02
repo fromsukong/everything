@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +88,7 @@ internal fun TodayTaskRow(
     isWarn: Boolean,
     onComplete: () -> Unit,
     onOpen: () -> Unit,
+    spaceLabel: String? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     Row(
@@ -118,14 +120,31 @@ internal fun TodayTaskRow(
                 .weight(1f)
                 .padding(vertical = 12.dp),
         )
-        if (!rightLabel.isNullOrBlank()) {
+        if (!spaceLabel.isNullOrBlank() || !rightLabel.isNullOrBlank()) {
             Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = rightLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isWarn) colors.warn else colors.muted,
-                maxLines = 1,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (!spaceLabel.isNullOrBlank()) {
+                    Text(
+                        text = spaceLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 100.dp),
+                    )
+                }
+                if (!rightLabel.isNullOrBlank()) {
+                    Text(
+                        text = rightLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isWarn) colors.warn else colors.muted,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
     HairlineDivider()

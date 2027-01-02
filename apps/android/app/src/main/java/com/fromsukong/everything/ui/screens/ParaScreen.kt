@@ -55,7 +55,8 @@ fun ParaScreen(
     ) {
         HeaderBar(
             leadingText = "PARA",
-            selectedSpace = state.selectedSpace,
+            selectedSpace = state.effectiveSpace,
+            selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
         )
 

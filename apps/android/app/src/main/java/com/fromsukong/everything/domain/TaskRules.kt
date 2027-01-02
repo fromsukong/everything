@@ -49,11 +49,6 @@ fun isTaskDueToday(task: TaskDto, today: LocalDate, zone: ZoneId = BangkokZone):
     return due == today
 }
 
-fun filterTasksBySpace(tasks: List<TaskDto>, selectedSpaceId: String?): List<TaskDto> {
-    val space = selectedSpaceId?.trim()?.takeIf { it.isNotEmpty() } ?: return tasks
-    return tasks.filter { it.paraItemId == space }
-}
-
 private fun taskBucket(task: TaskDto, today: LocalDate, zone: ZoneId): Int {
     val due = parseTaskDueDate(task.dueDate, zone)
     val status = task.status.trim().lowercase(Locale.US)

@@ -13,6 +13,7 @@ import com.fromsukong.everything.data.SleepNightDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.data.WeightEntryDto
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.CaptureKind
@@ -50,9 +51,10 @@ class ScreenshotTest {
         TaskDto(id = "t-2", title = "Fix build runner", status = "todo", priority = 2, paraItemId = "proj-b", createdAt = "2026-12-31T08:00:00Z", updatedAt = "2026-12-31T08:00:00Z"),
         TaskDto(id = "t-3", title = "Order spare filament", status = "todo", priority = 3, paraItemId = "proj-a", createdAt = "2026-12-30T08:00:00Z", updatedAt = "2026-12-30T08:00:00Z"),
         TaskDto(id = "t-4", title = "Review checklist", status = "inbox", priority = 3, createdAt = "2026-12-29T08:00:00Z", updatedAt = "2026-12-29T08:00:00Z"),
-        TaskDto(id = "t-5", title = "Clean desk", status = "inbox", priority = 4, createdAt = "2026-12-28T08:00:00Z", updatedAt = "2026-12-28T08:00:00Z"),
-        TaskDto(id = "t-6", title = "Archive old docs", status = "todo", priority = 4, externalSource = "github", externalId = "org/repo#12", createdAt = "2026-12-27T08:00:00Z", updatedAt = "2026-12-27T08:00:00Z"),
-        TaskDto(id = "t-7", title = "Update README", status = "todo", priority = 3, externalSource = "github", externalId = "org/repo#15", createdAt = "2026-12-26T08:00:00Z", updatedAt = "2026-12-26T08:00:00Z"),
+        TaskDto(id = "t-5", title = "Book dental checkup", status = "todo", priority = 2, dueDate = "2027-01-01", paraItemId = "area-1", createdAt = "2026-12-28T08:00:00Z", updatedAt = "2026-12-28T08:00:00Z"),
+        TaskDto(id = "t-6", title = "Clean desk", status = "inbox", priority = 4, createdAt = "2026-12-28T07:00:00Z", updatedAt = "2026-12-28T07:00:00Z"),
+        TaskDto(id = "t-7", title = "Archive old docs", status = "todo", priority = 4, paraItemId = "proj-a", externalSource = "github", externalId = "org/repo#12", createdAt = "2026-12-27T08:00:00Z", updatedAt = "2026-12-27T08:00:00Z"),
+        TaskDto(id = "t-8", title = "Update README", status = "todo", priority = 3, paraItemId = "proj-a", externalSource = "github", externalId = "org/repo#15", createdAt = "2026-12-26T08:00:00Z", updatedAt = "2026-12-26T08:00:00Z"),
     )
 
     private fun ms(day: Int, hour: Int, min: Int): Long =
@@ -156,6 +158,26 @@ class ScreenshotTest {
         "spaces_sheet",
         dark = false,
         state = baseState().copy(showSpacesSheet = true),
+    )
+
+    @Test
+    fun tasksPersonal() = capture(
+        "tasks_personal",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TASKS,
+            selectedSpace = SpaceSelection.Personal,
+        ),
+    )
+
+    @Test
+    fun tasksProjectGithub() = capture(
+        "tasks_project_github",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TASKS,
+            selectedSpace = SpaceSelection.Project("proj-a"),
+        ),
     )
 
     @Test

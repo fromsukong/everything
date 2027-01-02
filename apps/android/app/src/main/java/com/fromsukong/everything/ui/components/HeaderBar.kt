@@ -19,14 +19,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.spaceColorFor
 
 @Composable
 fun HeaderBar(
     leadingText: String,
-    selectedSpace: ParaItemDto?,
-    onOpenSpaces: () -> Unit,
+    selectedSpace: SpaceSelection? = null,
+    selectedProject: ParaItemDto? = null,
+    onOpenSpaces: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
@@ -44,22 +46,31 @@ fun HeaderBar(
             color = colors.muted,
             maxLines = 1,
         )
-        Spacer(modifier = Modifier.width(12.dp))
-        SpacesChip(
-            selectedSpace = selectedSpace,
-            onClick = onOpenSpaces,
-        )
+        if (selectedSpace != null && onOpenSpaces != null) {
+            Spacer(modifier = Modifier.width(12.dp))
+            SpacesChip(
+                selectedSpace = selectedSpace,
+                selectedProject = selectedProject,
+                onClick = onOpenSpaces,
+            )
+        }
     }
 }
 
 @Composable
 fun SpacesChip(
-    selectedSpace: ParaItemDto?,
+    selectedSpace: SpaceSelection,
+    selectedProject: ParaItemDto?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
     val shape = RoundedCornerShape(999.dp)
+    val label = when (selectedSpace) {
+        SpaceSelection.Personal -> "Personal"
+        SpaceSelection.All -> "All"
+        is SpaceSelection.Project -> selectedProject?.title ?: "Personal"
+    }
     Row(
         modifier = modifier
             .clip(shape)
@@ -68,12 +79,12 @@ fun SpacesChip(
             .padding(horizontal = 13.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selectedSpace != null) {
-            SpaceDot(color = spaceColorFor(selectedSpace.id), size = 7.dp)
+        if (selectedSpace is SpaceSelection.Project && selectedProject != null) {
+            SpaceDot(color = spaceColorFor(selectedProject.id), size = 7.dp)
             Spacer(modifier = Modifier.width(6.dp))
         }
         Text(
-            text = selectedSpace?.title ?: "All spaces",
+            text = label,
             style = MaterialTheme.typography.labelLarge,
             color = colors.ink,
             maxLines = 1,

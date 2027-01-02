@@ -1,10 +1,12 @@
 package com.fromsukong.everything
 
 import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.TaskDto
-import com.fromsukong.everything.domain.filterTasksBySpace
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.groupTasksForTab
 import com.fromsukong.everything.domain.orderTasks
+import com.fromsukong.everything.domain.partitionTasksForSpace
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -87,7 +89,11 @@ class TaskRulesTest {
             task("t-next", status = "todo", dueDate = "2027-01-05", paraItemId = "p-a"),
             task("t-inbox", status = "inbox", paraItemId = "p-a"),
         )
-        val filtered = filterTasksBySpace(tasks, "p-a")
+        val para = listOf(
+            ParaItemDto(id = "p-a", title = "Project A", type = "project", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
+            ParaItemDto(id = "p-b", title = "Project B", type = "project", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
+        )
+        val filtered = partitionTasksForSpace(tasks, SpaceSelection.Project("p-a"), para).ownTasks
         val groups = groupTasksForTab(filtered, today, BangkokZone)
         assertEquals(listOf("Overdue", "Today", "Next", "Inbox"), groups.map { it.title })
         assertEquals(listOf("t-inbox"), groups.last().tasks.map { it.id })

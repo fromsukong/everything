@@ -39,7 +39,7 @@ internal fun EverythingOverlays(
         ) {
             SpacesSheetContent(
                 projects = state.activeProjects,
-                selectedSpaceId = state.selectedSpaceId,
+                selectedSpace = state.effectiveSpace,
                 onSelectSpace = actions.onSelectSpace,
             )
         }

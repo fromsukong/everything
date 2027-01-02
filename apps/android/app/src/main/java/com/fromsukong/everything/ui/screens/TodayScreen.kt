@@ -18,16 +18,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.calendar.filterCalendarsForSpace
+import com.fromsukong.everything.calendar.keyCalendarIdsInSpace
+import com.fromsukong.everything.calendar.scopeEventsForSpace
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.formatAsOfTimeBkk
+import com.fromsukong.everything.data.issueBadgeLabel
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildSevenNightPills
 import com.fromsukong.everything.domain.computeTodayHeadline
-import com.fromsukong.everything.domain.filterTasksBySpace
 import com.fromsukong.everything.domain.isTaskDueToday
 import com.fromsukong.everything.domain.isTaskOverdue
 import com.fromsukong.everything.domain.orderTasks
+import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.domain.remainingTodayEvents
+import com.fromsukong.everything.domain.taskSpaceLabel
 import com.fromsukong.everything.domain.weightSevenDayDelta
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.ui.EverythingThemeTokens
@@ -54,6 +60,7 @@ fun TodayScreen(
     onOpenMoney: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
     onOpenKeyCalendars: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onCompleteTask: (TaskDto) -> Unit,
     onSelectTask: (TaskDto) -> Unit,
     onRequestHealthPermissions: () -> Unit,
@@ -65,21 +72,45 @@ fun TodayScreen(
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
     val dateLabel = today.format(TodayDateFormatter)
+    val effectiveSpace = state.effectiveSpace
+    val activeProjectIds = state.activeProjectIds
+    val isProjectSpace = effectiveSpace is SpaceSelection.Project
 
-    val scopedEvents = when {
-        !state.calendarPermissionGranted -> emptyList()
-        state.timeMode == TimeMode.KEY && state.keyCalendarIds.isNotEmpty() ->
-            state.calendarEvents.filter { it.calendarId in state.keyCalendarIds }
-        state.timeMode == TimeMode.KEY -> emptyList()
-        else -> state.calendarEvents
-    }
+    val calendarsInSpace = filterCalendarsForSpace(
+        calendars = state.deviceCalendars,
+        space = effectiveSpace,
+        calendarSpaceMap = state.calendarSpaceIds,
+        activeProjectIds = activeProjectIds,
+    )
+    val spaceKeyCalendarIds = keyCalendarIdsInSpace(
+        calendars = state.deviceCalendars,
+        space = effectiveSpace,
+        keyCalendarIds = state.keyCalendarIds,
+        calendarSpaceMap = state.calendarSpaceIds,
+        activeProjectIds = activeProjectIds,
+    )
+    val scopedEvents = scopeEventsForSpace(
+        events = state.calendarEvents,
+        space = effectiveSpace,
+        useKeyMode = state.timeMode == TimeMode.KEY,
+        keyCalendarIds = state.keyCalendarIds,
+        calendarSpaceMap = state.calendarSpaceIds,
+        activeProjectIds = activeProjectIds,
+        calendarPermissionGranted = state.calendarPermissionGranted,
+    )
     val headline = computeTodayHeadline(scopedEvents, state.nowInstant, BangkokZone)
     val remainingEvents = remainingTodayEvents(scopedEvents, state.nowInstant, BangkokZone)
 
     val sourceTasks = state.allTasks.ifEmpty { state.today?.topTasks.orEmpty() }
         .filterNot { it.id in state.optimisticallyCompletedIds }
+    val partitionedTasks = partitionTasksForSpace(sourceTasks, effectiveSpace, state.paraItems)
     val filteredTasks = orderTasks(
-        tasks = filterTasksBySpace(sourceTasks, state.selectedSpaceId),
+        tasks = partitionedTasks.ownTasks,
+        today = today,
+        zone = BangkokZone,
+    )
+    val githubIssues = orderTasks(
+        tasks = partitionedTasks.githubIssues,
         today = today,
         zone = BangkokZone,
     )
@@ -99,7 +130,8 @@ fun TodayScreen(
     ) {
         HeaderBar(
             leadingText = dateLabel,
-            selectedSpace = state.selectedSpace,
+            selectedSpace = effectiveSpace,
+            selectedProject = state.selectedProject,
             onOpenSpaces = onOpenSpaces,
         )
 
@@ -153,11 +185,17 @@ fun TodayScreen(
 
         SectionHeader(
             title = "TIME",
-            trailing = { KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange) },
+            trailing = if (!isProjectSpace) {
+                { KeyAllToggle(mode = state.timeMode, onSelect = onTimeModeChange) }
+            } else {
+                null
+            },
         )
         when {
             !state.calendarPermissionGranted -> QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
-            state.timeMode == TimeMode.KEY && state.keyCalendarIds.isEmpty() ->
+            isProjectSpace && calendarsInSpace.isEmpty() ->
+                QuietActionRow("No calendar in this space yet", "Settings", onOpenSettings)
+            !isProjectSpace && state.timeMode == TimeMode.KEY && spaceKeyCalendarIds.isEmpty() ->
                 QuietActionRow("Choose key calendars", "Choose", onOpenKeyCalendars)
             remainingEvents.isEmpty() -> QuietActionRow("Clear for the rest of today", null, onOpenTime)
             else -> {
@@ -187,7 +225,12 @@ fun TodayScreen(
             },
         )
         if (filteredTasks.isEmpty()) {
-            val emptyLabel = state.selectedSpace?.let { "No open tasks in ${it.title}" } ?: "No open tasks"
+            val emptyLabel = when (effectiveSpace) {
+                SpaceSelection.Personal -> "No open tasks in Personal"
+                SpaceSelection.All -> "No open tasks"
+                is SpaceSelection.Project -> state.selectedProject?.let { "No open tasks in ${it.title}" }
+                    ?: "No open tasks"
+            }
             QuietActionRow(emptyLabel, null, onOpenTasks)
         } else {
             filteredTasks.take(3).forEach { task ->
@@ -200,8 +243,38 @@ fun TodayScreen(
                     task = task,
                     rightLabel = badge?.first,
                     isWarn = badge?.second == true,
+                    spaceLabel = taskSpaceLabel(task, state.paraItems, effectiveSpace),
                     onComplete = { onCompleteTask(task) },
                     onOpen = { onSelectTask(task) },
+                )
+            }
+        }
+
+        if (githubIssues.isNotEmpty()) {
+            val issueMoreCount = (githubIssues.size - 3).coerceAtLeast(0)
+            SectionHeader(
+                title = "GITHUB ISSUES",
+                trailing = if (issueMoreCount > 0) {
+                    {
+                        Text(
+                            text = "+$issueMoreCount more",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.muted,
+                            modifier = Modifier.clickable(onClick = onOpenTasks),
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
+            githubIssues.take(3).forEach { issue ->
+                TodayTaskRow(
+                    task = issue,
+                    rightLabel = issue.issueBadgeLabel(),
+                    isWarn = false,
+                    spaceLabel = taskSpaceLabel(issue, state.paraItems, effectiveSpace),
+                    onComplete = { onCompleteTask(issue) },
+                    onOpen = { onSelectTask(issue) },
                 )
             }
         }

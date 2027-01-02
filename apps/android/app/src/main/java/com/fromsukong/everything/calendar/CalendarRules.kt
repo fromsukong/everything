@@ -1,6 +1,7 @@
 package com.fromsukong.everything.calendar
 
 import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.domain.SpaceSelection
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -107,4 +108,94 @@ fun buildAllWeekDays(
             events = dayEvents,
         )
     }
+}
+
+/**
+ * Resolves the space that owns a device calendar.
+ * Unassigned calendars and assignments to projects that are no longer active fall back to [SpaceSelection.Personal].
+ */
+fun resolveCalendarSpace(
+    calendarId: Long,
+    calendarSpaceMap: Map<Long, String>,
+    activeProjectIds: Set<String>,
+): SpaceSelection {
+    val assignedProjectId = calendarSpaceMap[calendarId]?.trim()?.takeIf { it.isNotEmpty() }
+        ?: return SpaceSelection.Personal
+    return if (assignedProjectId in activeProjectIds) {
+        SpaceSelection.Project(assignedProjectId)
+    } else {
+        SpaceSelection.Personal
+    }
+}
+
+fun filterCalendarsForSpace(
+    calendars: List<DeviceCalendarInfo>,
+    space: SpaceSelection,
+    calendarSpaceMap: Map<Long, String>,
+    activeProjectIds: Set<String>,
+): List<DeviceCalendarInfo> = when (space) {
+    SpaceSelection.All -> calendars
+    SpaceSelection.Personal -> calendars.filter {
+        resolveCalendarSpace(it.id, calendarSpaceMap, activeProjectIds) == SpaceSelection.Personal
+    }
+    is SpaceSelection.Project -> calendars.filter {
+        resolveCalendarSpace(it.id, calendarSpaceMap, activeProjectIds) == space
+    }
+}
+
+fun filterEventsForSpace(
+    events: List<DeviceCalendarEvent>,
+    space: SpaceSelection,
+    calendarSpaceMap: Map<Long, String>,
+    activeProjectIds: Set<String>,
+): List<DeviceCalendarEvent> = when (space) {
+    SpaceSelection.All -> events
+    SpaceSelection.Personal -> events.filter {
+        resolveCalendarSpace(it.calendarId, calendarSpaceMap, activeProjectIds) == SpaceSelection.Personal
+    }
+    is SpaceSelection.Project -> events.filter {
+        resolveCalendarSpace(it.calendarId, calendarSpaceMap, activeProjectIds) == space
+    }
+}
+
+/**
+ * Resolves the events visible in the current space under the Key/All rule:
+ * - If calendar permission is off, returns empty.
+ * - Project spaces show all events from their assigned calendars (Key/All toggle does not apply).
+ * - Personal shows Personal calendar events, filtered by [keyCalendarIds] when [useKeyMode] is true.
+ * - All shows all calendar events, filtered by [keyCalendarIds] when [useKeyMode] is true.
+ */
+fun scopeEventsForSpace(
+    events: List<DeviceCalendarEvent>,
+    space: SpaceSelection,
+    useKeyMode: Boolean,
+    keyCalendarIds: Set<Long>,
+    calendarSpaceMap: Map<Long, String>,
+    activeProjectIds: Set<String>,
+    calendarPermissionGranted: Boolean,
+): List<DeviceCalendarEvent> {
+    if (!calendarPermissionGranted) return emptyList()
+    val spaceEvents = filterEventsForSpace(events, space, calendarSpaceMap, activeProjectIds)
+    if (space is SpaceSelection.Project) return spaceEvents
+    if (!useKeyMode) return spaceEvents
+    if (keyCalendarIds.isEmpty()) return emptyList()
+    return spaceEvents.filter { it.calendarId in keyCalendarIds }
+}
+
+/**
+ * Returns the key calendar ids that belong to the given [space].
+ * Used to decide whether to show the "choose key calendars" prompt inside Personal/All.
+ */
+fun keyCalendarIdsInSpace(
+    calendars: List<DeviceCalendarInfo>,
+    space: SpaceSelection,
+    keyCalendarIds: Set<Long>,
+    calendarSpaceMap: Map<Long, String>,
+    activeProjectIds: Set<String>,
+): Set<Long> {
+    if (keyCalendarIds.isEmpty()) return emptySet()
+    if (calendars.isEmpty()) return keyCalendarIds
+    return filterCalendarsForSpace(calendars, space, calendarSpaceMap, activeProjectIds)
+        .mapTo(LinkedHashSet()) { it.id }
+        .intersect(keyCalendarIds)
 }

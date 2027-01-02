@@ -17,7 +17,9 @@ import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.data.UiPreferencesStore
 import com.fromsukong.everything.data.isAllowedServerUrl
 import com.fromsukong.everything.data.normalizeBaseUrl
+import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.parseQuickCaptureDate
+import com.fromsukong.everything.domain.resolveStoredSpace
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.BankApps
@@ -70,8 +72,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             healthAvailability = healthReader.availability(),
             calendarPermissionGranted = calendarReader.hasPermission(),
             keyCalendarIds = prefs.keyCalendarIds,
+            calendarSpaceIds = prefs.calendarSpaceIds,
             hasPromptedKeyCalendars = prefs.hasPromptedKeyCalendars,
-            selectedSpaceId = prefs.selectedSpaceId,
+            selectedSpace = prefs.selectedSpace,
             pinnedSlot1 = AppDestination.fromId(prefs.pinnedSlot1, AppDestination.TASKS),
             pinnedSlot2 = AppDestination.fromId(prefs.pinnedSlot2, AppDestination.TIME),
             timeMode = TimeMode.fromId(prefs.timeMode),
@@ -88,7 +91,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.observeSnapshot(EverythingDatabase.SNAPSHOT_TODAY_KEY).collect { snapshot ->
                 val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<TodayResponse>(it.payloadJson) }.getOrNull() }
-                _uiState.update { s -> s.copy(today = decoded, paraItems = s.paraItems.ifEmpty { decoded?.paraItems.orEmpty() }, snapshotFetchedAtMs = snapshot?.fetchedAtMs) }
+                var migratedSpace: SpaceSelection? = null
+                _uiState.update { s ->
+                    val nextPara = s.paraItems.ifEmpty { decoded?.paraItems.orEmpty() }
+                    val resolved = resolveStoredSpace(s.selectedSpace, nextPara)
+                    if (resolved != s.selectedSpace) migratedSpace = resolved
+                    s.copy(today = decoded, paraItems = nextPara, selectedSpace = resolved, snapshotFetchedAtMs = snapshot?.fetchedAtMs)
+                }
+                migratedSpace?.let(uiPrefs::setSelectedSpace)
             }
         }
         viewModelScope.launch {
@@ -100,7 +110,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.observeSnapshot(SNAPSHOT_PARA_KEY).collect { snapshot ->
                 val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<ParaListResponse>(it.payloadJson) }.getOrNull() }
-                if (decoded != null) _uiState.update { it.copy(paraItems = decoded.items) }
+                if (decoded != null) {
+                    var migratedSpace: SpaceSelection? = null
+                    _uiState.update { s ->
+                        val resolved = resolveStoredSpace(s.selectedSpace, decoded.items)
+                        if (resolved != s.selectedSpace) migratedSpace = resolved
+                        s.copy(paraItems = decoded.items, selectedSpace = resolved)
+                    }
+                    migratedSpace?.let(uiPrefs::setSelectedSpace)
+                }
             }
         }
     }
@@ -189,6 +207,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             uiPrefs.setKeyCalendarIds(next)
         }
     }
+    fun setCalendarSpace(calendarId: Long, projectId: String?) {
+        synchronized(keyCalendarLock) {
+            val trimmed = projectId?.trim()?.takeIf { it.isNotEmpty() }
+            val next = _uiState.updateAndGet { s ->
+                val updated = if (trimmed == null) {
+                    s.calendarSpaceIds - calendarId
+                } else {
+                    s.calendarSpaceIds + (calendarId to trimmed)
+                }
+                s.copy(calendarSpaceIds = updated)
+            }.calendarSpaceIds
+            uiPrefs.setCalendarSpaceIds(next)
+        }
+    }
     fun setMoneyBankPickerVisible(visible: Boolean) {
         _uiState.update { it.copy(showMoneyBankPicker = visible) }
         if (visible) refreshMoneyStatus()
@@ -224,9 +256,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    fun selectSpace(spaceId: String?) { uiPrefs.setSelectedSpaceId(spaceId); _uiState.update { it.copy(selectedSpaceId = spaceId, showSpacesSheet = false) } }
+    fun selectSpace(space: SpaceSelection) { uiPrefs.setSelectedSpace(space); _uiState.update { it.copy(selectedSpace = space, showSpacesSheet = false) } }
     fun openCapture(initialText: String = "", kind: CaptureKind = CaptureKind.TASK) {
-        _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureSpaceId = it.selectedSpaceId, showAppsSheet = false) }
+        _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureSpaceId = it.effectiveSpace.projectIdOrNull, showAppsSheet = false) }
     }
     fun closeCapture() { _uiState.update { it.copy(showQuickCaptureSheet = false, quickCaptureInitialText = "") } }
     fun setCaptureKind(kind: CaptureKind) { _uiState.update { it.copy(quickCaptureKind = kind) } }

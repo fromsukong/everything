@@ -44,6 +44,7 @@ fun SettingsScreen(
     onSaveServer: (baseUrl: String, token: String, deviceId: String) -> String?,
     onClearCredentials: () -> Unit,
     onToggleKeyCalendar: (Long) -> Unit,
+    onSetCalendarSpace: (Long, String?) -> Unit = { _, _ -> },
     onRequestCalendarPermission: () -> Unit,
     onRequestHealthPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
@@ -89,7 +90,10 @@ fun SettingsScreen(
             permissionGranted = state.calendarPermissionGranted,
             calendars = state.deviceCalendars,
             selectedIds = state.keyCalendarIds,
+            calendarSpaceIds = state.calendarSpaceIds,
+            activeProjects = state.activeProjects,
             onToggle = onToggleKeyCalendar,
+            onSetCalendarSpace = onSetCalendarSpace,
             onRequestPermission = onRequestCalendarPermission,
         )
 
