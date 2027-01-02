@@ -49,11 +49,7 @@ fun MoneyTransactionSheetContent(
 ) {
     val colors = EverythingThemeTokens.colors
     var selectedSpace by remember(tx.id) { mutableStateOf(tx.space) }
-    var selectedTreatment by remember(tx.id) {
-        mutableStateOf(
-            if (tx.treatment == "debt" || tx.treatment == "not_spending") tx.treatment else "spend",
-        )
-    }
+    var selectedTreatment by remember(tx.id) { mutableStateOf(tx.treatment) }
     var alwaysForPayee by remember(tx.id) { mutableStateOf(false) }
 
     Column(
@@ -117,7 +113,9 @@ fun MoneyTransactionSheetContent(
         SheetSectionLabel("TREATMENT")
         Spacer(modifier = Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
+            listOfNotNull(
+                // Only money the server already counts as income can stay income.
+                ("income" to "Income").takeIf { tx.treatment == "income" },
                 "spend" to "Spending",
                 "debt" to "Paying off debt",
                 "not_spending" to "Not spending",

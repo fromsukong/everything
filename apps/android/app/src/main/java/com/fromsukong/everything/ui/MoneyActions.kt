@@ -66,13 +66,16 @@ internal suspend fun submitMoneyTxDecision(
     alwaysForPayee: Boolean,
 ): Result<Unit> {
     val normalizedSpace = spaceParam.takeIf { it != "all" } ?: "personal"
+    // The server derives income and refuses it as a choice, so keeping income sends nothing.
+    val chosenTreatment = treatment.takeUnless { it == "income" }
     return if (alwaysForPayee) {
         api.putMoneyRule(
             config,
             SetMoneyRuleRequest(
                 payee = tx.name,
                 space = normalizedSpace,
-                treatment = treatment,
+                // A rule needs a treatment; the server ignores it for money that defaults to income.
+                treatment = chosenTreatment ?: "spend",
             ),
         )
     } else {
@@ -81,7 +84,7 @@ internal suspend fun submitMoneyTxDecision(
             tx.id,
             SetMoneyTxOverrideRequest(
                 space = normalizedSpace,
-                treatment = treatment,
+                treatment = chosenTreatment,
             ),
         )
     }
