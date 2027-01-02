@@ -1,0 +1,355 @@
+{
+  "latestSleep": {
+    "deepMinutes": null,
+    "deviceId": "seed",
+    "durationMinutes": 432,
+    "endIso": "2027-01-02T00:00:00.000Z",
+    "id": "7312e2e6-aa4c-4cd0-89d5-8dc9f400e1c3",
+    "napMinutes": 0,
+    "remMinutes": null,
+    "sleepDate": "2027-01-02",
+    "source": "seed",
+    "startIso": "2027-01-01T16:48:00.000Z",
+    "updatedAt": "2027-01-02T07:30:40.521213558+00:00"
+  },
+  "latestWeight": {
+    "deviceId": "seed",
+    "id": "10bcf0d2-e9f0-481c-8871-0299e2fd3093",
+    "measuredAt": "2027-01-01T23:50:00.000Z",
+    "metric": "weight_kg",
+    "source": "seed",
+    "unit": "kg",
+    "valueNum": 62.4
+  },
+  "sleepNights": [
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 432,
+      "endIso": "2027-01-02T00:00:00.000Z",
+      "id": "7312e2e6-aa4c-4cd0-89d5-8dc9f400e1c3",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2027-01-02",
+      "source": "seed",
+      "startIso": "2027-01-01T16:48:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.521213558+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 520,
+      "endIso": "2027-01-01T00:00:00.000Z",
+      "id": "36c085b3-f972-43f5-82f2-a41316ef4658",
+      "napMinutes": 25,
+      "remMinutes": null,
+      "sleepDate": "2027-01-01",
+      "source": "seed",
+      "startIso": "2026-12-31T15:45:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.590169337+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 388,
+      "endIso": "2026-12-31T00:00:00.000Z",
+      "id": "a9f98539-d154-4751-a8d9-5e9b720c8d14",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-31",
+      "source": "seed",
+      "startIso": "2026-12-30T17:32:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.527960694+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 480,
+      "endIso": "2026-12-30T00:00:00.000Z",
+      "id": "ead4bc2c-2bdb-4a0f-a7d2-cc7dac685bc5",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-30",
+      "source": "seed",
+      "startIso": "2026-12-29T16:00:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.531056851+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 585,
+      "endIso": "2026-12-29T00:00:00.000Z",
+      "id": "9311374a-1bae-4a14-b2f4-3da059b70e79",
+      "napMinutes": 70,
+      "remMinutes": null,
+      "sleepDate": "2026-12-29",
+      "source": "seed",
+      "startIso": "2026-12-28T15:25:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.594413483+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 367,
+      "endIso": "2026-12-28T00:00:00.000Z",
+      "id": "1e2206e9-592a-46ef-82ef-aed0966201f2",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-28",
+      "source": "seed",
+      "startIso": "2026-12-27T17:53:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.538835620+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 455,
+      "endIso": "2026-12-27T00:00:00.000Z",
+      "id": "2eb24f17-537e-4af6-95d9-311b19bfca5f",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-27",
+      "source": "seed",
+      "startIso": "2026-12-26T16:25:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.542399437+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 470,
+      "endIso": "2026-12-26T00:00:00.000Z",
+      "id": "3fa0916e-f30b-43d8-bfc3-9ee24eb801a8",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-26",
+      "source": "seed",
+      "startIso": "2026-12-25T16:10:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.546821959+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 402,
+      "endIso": "2026-12-25T00:00:00.000Z",
+      "id": "45ae2ede-ab34-4487-9d00-ccf26108601e",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-25",
+      "source": "seed",
+      "startIso": "2026-12-24T17:18:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.550346665+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 525,
+      "endIso": "2026-12-24T00:00:00.000Z",
+      "id": "240334ac-c3f3-4148-99fb-74201da0b95f",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-24",
+      "source": "seed",
+      "startIso": "2026-12-23T15:15:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.558252546+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 441,
+      "endIso": "2026-12-23T00:00:00.000Z",
+      "id": "80afc4f8-0872-41d8-bf5e-2725d495c3e5",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-23",
+      "source": "seed",
+      "startIso": "2026-12-22T16:39:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.562173045+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 398,
+      "endIso": "2026-12-22T00:00:00.000Z",
+      "id": "ded9b214-a2a9-451f-bc7e-1dc20a25fca6",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-22",
+      "source": "seed",
+      "startIso": "2026-12-21T17:22:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.565172052+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 486,
+      "endIso": "2026-12-21T00:00:00.000Z",
+      "id": "bd6c2e68-991e-4a37-a1db-9a65f4a80e54",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-21",
+      "source": "seed",
+      "startIso": "2026-12-20T15:54:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.572006630+00:00"
+    },
+    {
+      "deepMinutes": null,
+      "deviceId": "seed",
+      "durationMinutes": 463,
+      "endIso": "2026-12-20T00:00:00.000Z",
+      "id": "2c42542d-14d7-4552-9ca1-9d091c886226",
+      "napMinutes": 0,
+      "remMinutes": null,
+      "sleepDate": "2026-12-20",
+      "source": "seed",
+      "startIso": "2026-12-19T16:17:00.000Z",
+      "updatedAt": "2027-01-02T07:30:40.575485729+00:00"
+    }
+  ],
+  "targetSleepMinutes": 480,
+  "weightHistory": [
+    {
+      "deviceId": "seed",
+      "id": "10bcf0d2-e9f0-481c-8871-0299e2fd3093",
+      "measuredAt": "2027-01-01T23:50:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 62.4
+    },
+    {
+      "deviceId": "seed",
+      "id": "bbe113eb-4303-4468-8366-d358cb110543",
+      "measuredAt": "2027-01-01T00:10:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 62.7
+    },
+    {
+      "deviceId": "seed",
+      "id": "a1ed7e2d-44d1-45f4-a483-d498f23e24b6",
+      "measuredAt": "2026-12-30T17:30:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 62.85
+    },
+    {
+      "deviceId": "seed",
+      "id": "d443d443-519e-4b77-aabe-7ca9bc6f2706",
+      "measuredAt": "2026-12-30T00:05:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 62.6
+    },
+    {
+      "deviceId": "seed",
+      "id": "cf439150-6452-48d4-85a7-c073b5085826",
+      "measuredAt": "2026-12-28T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 62.6
+    },
+    {
+      "deviceId": "seed",
+      "id": "424f8bf9-b919-4509-ac0a-02f01beeeac4",
+      "measuredAt": "2026-12-27T00:20:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 63.1
+    },
+    {
+      "deviceId": "seed",
+      "id": "559c6e71-5316-4dca-9f8f-8426d0e1b9cb",
+      "measuredAt": "2026-12-25T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 63.0
+    },
+    {
+      "deviceId": "seed",
+      "id": "773e9488-5aca-4a55-87e3-ec316dfa4df1",
+      "measuredAt": "2026-12-24T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 62.8
+    },
+    {
+      "deviceId": "seed",
+      "id": "9cbd6356-deeb-4d6f-9fa1-ee29989f76f0",
+      "measuredAt": "2026-12-22T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 63.4
+    },
+    {
+      "deviceId": "seed",
+      "id": "534b9934-d6c2-4bd8-9047-8fea398b15df",
+      "measuredAt": "2026-12-21T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 63.2
+    },
+    {
+      "deviceId": "seed",
+      "id": "bb239a1d-3009-4620-bced-c6be2c455bc6",
+      "measuredAt": "2026-12-19T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 63.5
+    },
+    {
+      "deviceId": "seed",
+      "id": "e78d9952-ed10-4e2a-aeec-25fd8bda9964",
+      "measuredAt": "2026-12-17T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 63.9
+    },
+    {
+      "deviceId": "seed",
+      "id": "6383559a-01cb-40a9-9770-8cf23532e9a0",
+      "measuredAt": "2026-12-15T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 63.7
+    },
+    {
+      "deviceId": "seed",
+      "id": "92159cfa-2b1c-4c5b-8a40-3c90fde879e3",
+      "measuredAt": "2026-12-13T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 64.1
+    },
+    {
+      "deviceId": "seed",
+      "id": "a2a7a0c3-8c07-4811-8264-fae084b50408",
+      "measuredAt": "2026-12-11T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 64.0
+    },
+    {
+      "deviceId": "seed",
+      "id": "aaaf7f1f-b89b-4e08-95eb-348ceefa1e52",
+      "measuredAt": "2026-12-08T00:00:00.000Z",
+      "metric": "weight_kg",
+      "source": "seed",
+      "unit": "kg",
+      "valueNum": 64.3
+    }
+  ]
+}

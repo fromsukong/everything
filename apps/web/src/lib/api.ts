@@ -8,6 +8,8 @@ import {
 } from '@everything/api-contract';
 import { type ActualBlock, parseTimeline } from './actual';
 import { formatIsoDateKey } from './bkk';
+import { type BodySummary, parseBodySummary } from './body';
+import type { WeightLogBody } from './body-actions';
 import { type ServerConfig, isAllowedServerUrl, normalizeBaseUrl } from './config';
 import { type MoneyMonth, parseMoneyMonth } from './money';
 import type { MoneyOverrideBody, MoneyRuleBody } from './money-actions';
@@ -429,6 +431,25 @@ export function createApiClient(config: ServerConfig) {
         throw new ApiError(502, 'Unexpected response from GET /v1/activity/timeline.');
       }
       return blocks;
+    },
+
+    async getHealthSummary(): Promise<BodySummary> {
+      const payload = await request('/v1/health/summary', { method: 'GET' });
+      const summary = parseBodySummary(payload);
+      if (!summary) {
+        throw new ApiError(200, 'Unexpected response from GET /v1/health/summary.');
+      }
+      return summary;
+    },
+
+    async logWeight(body: WeightLogBody): Promise<void> {
+      const payload = await request('/v1/health/weight', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      if (!isRecord(payload) || !isRecord(payload.metric)) {
+        throw new ApiError(200, 'Unexpected response from POST /v1/health/weight.');
+      }
     },
 
     async getMoneyMonth(month: string, space: string): Promise<MoneyMonth> {

@@ -2,5 +2,6 @@
 export const NAV_ITEMS = [
   { href: '/', label: 'Calendar' },
   { href: '/tasks', label: 'Tasks' },
+  { href: '/body', label: 'Body' },
   { href: '/money', label: 'Money' },
 ] as const;
