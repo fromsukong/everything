@@ -104,6 +104,8 @@ data class MainUiState(
     val calendarSpaceIds: Map<Long, String> = emptyMap(),
     val lastEventCalendarBySpace: Map<String, Long> = emptyMap(),
     val hasPromptedKeyCalendars: Boolean = false,
+    val calendarLastSentAtMs: Long? = null,
+    val calendarSyncError: String? = null,
     val activeDestination: AppDestination = AppDestination.TODAY,
     val pinnedSlot1: AppDestination = AppDestination.TASKS,
     val pinnedSlot2: AppDestination = AppDestination.TIME,

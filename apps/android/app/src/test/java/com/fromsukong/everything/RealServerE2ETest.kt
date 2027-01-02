@@ -4,7 +4,14 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fromsukong.everything.calendar.CalendarSyncOutcome
+import com.fromsukong.everything.calendar.CalendarSyncRunner
+import com.fromsukong.everything.calendar.CalendarSyncStore
+import com.fromsukong.everything.calendar.DeviceCalendarEvent
+import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.calendar.calendarSyncWindow
 import com.fromsukong.everything.data.CreateTaskItemDto
+import com.fromsukong.everything.data.UiPreferences
 import com.fromsukong.everything.data.DeleteHealthOutboxPayload
 import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.EverythingDatabase
@@ -434,5 +441,77 @@ class RealServerE2ETest {
         assertEquals(2, SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth).flushedCount)
         val afterRemove = api.listBlocks(configStore.load(), today.toString(), tomorrow.toString()).getOrThrow().blocks
         assertTrue(afterRemove.none { it.id == seriesId || it.id == oneOffId })
+    }
+
+    @Test
+    fun deviceCalendarSyncUploadsAndReadsBackAgainstRealServer() = runTest {
+        configStore.save(testUrl, testToken, deviceId)
+        val calStore = CalendarSyncStore(context)
+        calStore.reset()
+        val nowMs = System.currentTimeMillis()
+        val bkkZone = com.fromsukong.everything.data.BangkokZone
+        val today = Instant.ofEpochMilli(nowMs).atZone(bkkZone).toLocalDate()
+        val (from, to) = calendarSyncWindow(today)
+        val calId = 42L
+        val cal = DeviceCalendarInfo(
+            id = calId,
+            displayName = "Project A",
+            accountName = "e2e-owner@example.invalid",
+            color = 0xFF3B82E0.toInt(),
+            visible = true,
+            accessLevel = 700,
+            accountType = "com.google",
+        )
+        val timedStart = today.atTime(10, 0).atZone(bkkZone).toInstant().toEpochMilli()
+        val timedEnd = today.atTime(11, 0).atZone(bkkZone).toInstant().toEpochMilli()
+        val allDayStart = today.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val allDayEnd = today.plusDays(2).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val timedEvent = DeviceCalendarEvent(1001L, calId, "Project A", cal.color, "E2E Sync Event", timedStart, timedEnd)
+        val allDayEvent = DeviceCalendarEvent(1002L, calId, "Project A", cal.color, "E2E All Day", allDayStart, allDayEnd, allDay = true)
+        val declinedEvent = DeviceCalendarEvent(1003L, calId, "Project A", cal.color, "E2E Declined", timedStart, timedEnd, isDeclined = true)
+
+        val outcome = CalendarSyncRunner.syncIfNeeded(
+            config = configStore.load(),
+            hasPermission = true,
+            readCalendars = { listOf(cal) },
+            readEvents = { _, _ -> listOf(timedEvent, allDayEvent, declinedEvent) },
+            prefs = UiPreferences(keyCalendarIds = setOf(calId), calendarSpaceIds = mapOf(calId to "proj-a")),
+            store = calStore,
+            api = api,
+            nowMs = nowMs,
+        )
+        assertEquals(CalendarSyncOutcome.Uploaded(nowMs), outcome)
+
+        val fetched = api.fetchDeviceCalendarEvents(configStore.load(), from.toString(), to.toString()).getOrThrow()
+        val serverCal = fetched.calendars.single { it.key == "$deviceId:$calId" }
+        assertEquals("Project A", serverCal.name)
+        assertEquals("#3B82E0", serverCal.color)
+        assertEquals("proj-a", serverCal.spaceId)
+        assertTrue(serverCal.isKey)
+        assertEquals(16, serverCal.ownerKey.length)
+
+        val serverEvents = fetched.events.filter { it.calendarKey == "$deviceId:$calId" }
+        assertEquals(2, serverEvents.size)
+        val sTimed = serverEvents.single { it.eventId == 1001L }
+        assertEquals("E2E Sync Event", sTimed.title)
+        assertTrue(sTimed.startIso.endsWith("+07:00"))
+        assertNull(sTimed.startDate)
+        val sAllDay = serverEvents.single { it.eventId == 1002L }
+        assertTrue(sAllDay.allDay)
+        assertEquals(today.plusDays(1).toString(), sAllDay.startDate)
+        assertEquals(today.plusDays(2).toString(), sAllDay.endDate)
+
+        // Second identical run skips upload because payload hash matches.
+        val skipped = CalendarSyncRunner.syncIfNeeded(
+            config = configStore.load(),
+            hasPermission = true,
+            readCalendars = { listOf(cal) },
+            readEvents = { _, _ -> listOf(timedEvent, allDayEvent, declinedEvent) },
+            prefs = UiPreferences(keyCalendarIds = setOf(calId), calendarSpaceIds = mapOf(calId to "proj-a")),
+            store = calStore,
+            api = api,
+            nowMs = nowMs + 60_000L,
+        )
+        assertEquals(CalendarSyncOutcome.Skipped, skipped)
     }
 }

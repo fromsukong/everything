@@ -25,6 +25,13 @@ fn calendar_source_and_token_scope_serde() -> Result<(), serde_json::Error> {
     let scope = serde_json::to_string(&TokenScope::IngestDevice)?;
     assert_eq!(scope, "\"ingest:device\"");
 
+    let write_calendar = serde_json::to_string(&TokenScope::WriteCalendar)?;
+    assert_eq!(write_calendar, "\"write:calendar\"");
+    assert_eq!(
+        serde_json::from_str::<TokenScope>("\"write:calendar\"")?,
+        TokenScope::WriteCalendar
+    );
+
     let write_health = serde_json::to_string(&TokenScope::WriteHealth)?;
     assert_eq!(write_health, "\"write:health\"");
     let decoded_scope: TokenScope = serde_json::from_str("\"write:health\"")?;

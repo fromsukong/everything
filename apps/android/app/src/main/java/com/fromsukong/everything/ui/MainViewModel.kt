@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fromsukong.everything.calendar.CalendarSyncObserver
+import com.fromsukong.everything.calendar.CalendarSyncRunner
+import com.fromsukong.everything.calendar.CalendarSyncStore
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarReader
 import com.fromsukong.everything.calendar.DeviceCalendarWriter
@@ -71,6 +74,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val healthReader = HealthConnectReader(appContext)
     private val calendarReader = DeviceCalendarReader(appContext)
     private val calendarWriter = DeviceCalendarWriter(appContext)
+    private val calendarSyncStore = CalendarSyncStore(appContext)
+    private val calendarSyncObserver = CalendarSyncObserver(appContext, viewModelScope) { syncCalendarsIfNeeded() }
     private val blockWindowLoader = BlockWindowLoader()
     private val eventSheetController by lazy {
         EventSheetController(_uiState, viewModelScope, calendarReader, calendarWriter, ::refreshCalendars) { removed ->
@@ -103,11 +108,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.config.isConfigured) {
             SyncWorker.schedulePeriodic(appContext)
             syncNow()
+            viewModelScope.launch(Dispatchers.IO) { syncCalendarsIfNeeded() }
         }
+        calendarSyncObserver.register()
     }
 
     private fun initialState(): MainUiState {
         val prefs = uiPrefs.load()
+        val calSync = calendarSyncStore.load()
         return MainUiState(
             config = configStore.load(),
             healthAvailability = healthReader.availability(),
@@ -118,6 +126,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             calendarSpaceIds = prefs.calendarSpaceIds,
             lastEventCalendarBySpace = prefs.lastEventCalendarBySpace,
             hasPromptedKeyCalendars = prefs.hasPromptedKeyCalendars,
+            calendarLastSentAtMs = calSync.lastSentAtMs,
+            calendarSyncError = calSync.lastError,
             selectedSpace = prefs.selectedSpace,
             pinnedSlot1 = AppDestination.fromId(prefs.pinnedSlot1, AppDestination.TASKS),
             pinnedSlot2 = AppDestination.fromId(prefs.pinnedSlot2, AppDestination.TIME),
@@ -426,6 +436,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.keyCalendarIds
             uiPrefs.setKeyCalendarIds(next)
         }
+        calendarSyncObserver.scheduleDebounced()
     }
     fun setCalendarSpace(calendarId: Long, projectId: String?) {
         synchronized(keyCalendarLock) {
@@ -440,6 +451,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.calendarSpaceIds
             uiPrefs.setCalendarSpaceIds(next)
         }
+        calendarSyncObserver.scheduleDebounced()
+    }
+    private suspend fun syncCalendarsIfNeeded() {
+        val config = _uiState.value.config
+        if (!config.isConfigured) return
+        runCatching { CalendarSyncRunner.syncFromContext(appContext, config, api, calendarReader, uiPrefs, calendarSyncStore) }
+        val calSync = calendarSyncStore.load()
+        _uiState.update { it.copy(calendarLastSentAtMs = calSync.lastSentAtMs, calendarSyncError = calSync.lastError) }
     }
     fun setMoneyBankPickerVisible(visible: Boolean) {
         _uiState.update { it.copy(showMoneyBankPicker = visible) }
@@ -522,12 +541,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!isAllowedServerUrl(cleanedUrl)) return SERVER_URL_POLICY_MESSAGE
         if (cleanedToken.isEmpty()) return "Scoped bearer token is required."
         configStore.save(cleanedUrl, cleanedToken, rawDeviceId)
+        calendarSyncStore.clearBackoff()
         _uiState.update {
             it.copy(
                 config = configStore.load(),
                 showSettingsScreen = false,
                 authError = false,
                 lastSyncError = null,
+                calendarSyncError = null,
                 connectionTestStatus = null,
             )
         }
@@ -535,13 +556,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.wakeMoneyRows()
             syncNow()
+            withContext(Dispatchers.IO) { syncCalendarsIfNeeded() }
         }
         return null
     }
 
     fun clearCredentials() {
         configStore.clearCredentials()
-        _uiState.update { it.copy(config = configStore.load(), showSettingsScreen = false, authError = false, lastSyncError = null) }
+        calendarSyncStore.reset()
+        _uiState.update { it.copy(config = configStore.load(), showSettingsScreen = false, authError = false, lastSyncError = null, calendarLastSentAtMs = null, calendarSyncError = null) }
     }
 
     fun syncNow() {
@@ -800,6 +823,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        calendarSyncObserver.unregister()
         flushPendingCompletions()
         super.onCleared()
     }

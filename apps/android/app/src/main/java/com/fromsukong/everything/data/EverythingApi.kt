@@ -1,5 +1,7 @@
 package com.fromsukong.everything.data
 
+import com.fromsukong.everything.calendar.DeviceCalendarEventsResponse
+import com.fromsukong.everything.calendar.DeviceCalendarSyncRequest
 import com.fromsukong.everything.money.MoneyStatementJson
 import com.fromsukong.everything.money.MoneyStatementRequest
 import com.fromsukong.everything.money.MoneySummaryDto
@@ -362,6 +364,33 @@ class EverythingApi(
             bearerToken = config.bearerToken,
         ) { body ->
             EverythingJson.decodeFromString<MoneySummaryDto>(body)
+        }
+
+    suspend fun postDeviceCalendarSync(
+        config: ServerConfig,
+        payload: DeviceCalendarSyncRequest,
+    ): Result<Unit> =
+        executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "calendar", "device-sync"),
+            bearerToken = config.bearerToken,
+            jsonBody = EverythingJson.encodeToString(payload),
+            idempotencyKey = null,
+            includeErrorBody = false,
+        ) { Unit }
+
+    suspend fun fetchDeviceCalendarEvents(
+        config: ServerConfig,
+        from: String,
+        to: String,
+    ): Result<DeviceCalendarEventsResponse> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "calendar", "device-events"),
+            bearerToken = config.bearerToken,
+            queryParams = mapOf("from" to from, "to" to to),
+        ) { body ->
+            EverythingJson.decodeFromString<DeviceCalendarEventsResponse>(body)
         }
 
     suspend fun postWeight(

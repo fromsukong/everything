@@ -1,3 +1,9 @@
+pub mod device_dto;
+pub mod device_events_validate;
+pub mod device_query_repo;
+pub mod device_repo;
+pub mod device_service;
+pub mod device_validate;
 pub mod repo;
 pub mod routes;
 pub mod service;

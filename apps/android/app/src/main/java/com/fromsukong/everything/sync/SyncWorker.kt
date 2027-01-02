@@ -12,6 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.fromsukong.everything.calendar.CalendarSyncRunner
 import com.fromsukong.everything.data.AddTaskItemOutboxPayload
 import com.fromsukong.everything.data.CompleteTaskOutboxPayload
 import com.fromsukong.everything.data.CreateBlockRequest
@@ -239,6 +240,12 @@ class SyncWorker(
 
             if (refreshedToday || refreshedLists) {
                 runCatchingNonCancellation { ReminderScheduler.rescheduleFromDatabase(context, nowMs, dao) }
+            }
+
+            if (!authFailed && forceRefreshLists) {
+                runCatchingNonCancellation {
+                    CalendarSyncRunner.syncFromContext(context, config, api, nowMs = nowMs)
+                }
             }
 
             SyncOutcome(

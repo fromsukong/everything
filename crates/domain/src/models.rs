@@ -186,6 +186,8 @@ pub enum TokenScope {
     WritePara,
     #[serde(rename = "read:calendar")]
     ReadCalendar,
+    #[serde(rename = "write:calendar")]
+    WriteCalendar,
     #[serde(rename = "write:plan")]
     WritePlan,
     #[serde(rename = "read:tasks")]

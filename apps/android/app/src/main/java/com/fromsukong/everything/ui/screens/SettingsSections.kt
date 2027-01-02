@@ -30,7 +30,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
+import com.fromsukong.everything.calendar.formatCalendarLastSent
 import com.fromsukong.everything.calendar.resolveCalendarSpace
+import java.time.Instant
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.health.HealthAvailability
@@ -49,6 +51,9 @@ internal fun KeyCalendarsSettingsSection(
     selectedIds: Set<Long>,
     calendarSpaceIds: Map<Long, String>,
     activeProjects: List<ParaItemDto>,
+    lastSentAtMs: Long? = null,
+    syncError: String? = null,
+    nowInstant: Instant = Instant.now(),
     onToggle: (Long) -> Unit,
     onSetCalendarSpace: (Long, String?) -> Unit,
     onRequestPermission: () -> Unit,
@@ -68,69 +73,83 @@ internal fun KeyCalendarsSettingsSection(
             Text("Calendar access is off", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
             Text("Allow", style = MaterialTheme.typography.labelLarge, color = colors.accent)
         }
-        HairlineDivider()
-        return
-    }
-    if (calendars.isEmpty()) {
+    } else if (calendars.isEmpty()) {
         Text(
             text = "No device calendars found.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.muted,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
         )
-        HairlineDivider()
-        return
-    }
-    calendars.forEach { cal ->
-        val checked = cal.id in selectedIds
-        val assignedSpace = resolveCalendarSpace(cal.id, calendarSpaceIds, activeProjectIds)
-        val assignedProject = (assignedSpace as? SpaceSelection.Project)?.let { project ->
-            activeProjects.firstOrNull { it.id == project.projectId }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onToggle(cal.id) }
-                .padding(start = 12.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = { onToggle(cal.id) },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = colors.accent,
-                    uncheckedColor = colors.muted,
-                    checkmarkColor = colors.bg,
-                ),
-            )
-            SpaceDot(color = Color(cal.color), size = 9.dp)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    cal.displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+    } else {
+        calendars.forEach { cal ->
+            val checked = cal.id in selectedIds
+            val assignedSpace = resolveCalendarSpace(cal.id, calendarSpaceIds, activeProjectIds)
+            val assignedProject = (assignedSpace as? SpaceSelection.Project)?.let { project ->
+                activeProjects.firstOrNull { it.id == project.projectId }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle(cal.id) }
+                    .padding(start = 12.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Checkbox(
+                    checked = checked,
+                    onCheckedChange = { onToggle(cal.id) },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colors.accent,
+                        uncheckedColor = colors.muted,
+                        checkmarkColor = colors.bg,
+                    ),
                 )
-                if (cal.accountName.isNotBlank()) {
+                SpaceDot(color = Color(cal.color), size = 9.dp)
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        cal.accountName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.muted,
+                        cal.displayName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (cal.accountName.isNotBlank()) {
+                        Text(
+                            cal.accountName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                CalendarSpacePicker(
+                    selectedProject = assignedProject,
+                    activeProjects = activeProjects,
+                    onSelectProject = { projectId -> onSetCalendarSpace(cal.id, projectId) },
+                )
             }
-            CalendarSpacePicker(
-                selectedProject = assignedProject,
-                activeProjects = activeProjects,
-                onSelectProject = { projectId -> onSetCalendarSpace(cal.id, projectId) },
-            )
+            HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
         }
-        HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
     }
+    if (!syncError.isNullOrBlank()) {
+        Text(
+            text = syncError,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.warn,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        )
+    }
+    if (permissionGranted || lastSentAtMs != null) {
+        val lastSentText = lastSentAtMs?.let { formatCalendarLastSent(it, nowInstant) } ?: "Not yet"
+        Text(
+            text = "Calendars last sent to server: $lastSentText",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+    }
+    HairlineDivider()
 }
 
 @Composable
