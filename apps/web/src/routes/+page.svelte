@@ -1,709 +1,643 @@
 <script lang="ts">
-  import type {
-    CalendarEvent,
-    CalendarView,
-    HealthSummary,
-    ParaItem,
-    ParaUpsert,
-    Task,
-    TaskStatus,
-    TodaySummary,
-  } from '@everything/api-contract';
+  import type { ParaItem, Task } from '@everything/api-contract';
   import { onMount } from 'svelte';
+  import { ApiError, createApiClient } from '$lib/api';
   import {
-    ApiError,
-    type CreateTaskInput,
-    type LogSleepPayload,
-    type LogWeightPayload,
-    createApiClient,
-  } from '$lib/api';
-  import CalendarViewPane from '$lib/components/CalendarView.svelte';
-  import HealthView from '$lib/components/HealthView.svelte';
-  import ParaView from '$lib/components/ParaView.svelte';
+    addDays,
+    addMonths,
+    buildMonthGrid,
+    formatBkkIsoFromDateAndTime,
+    formatIsoClockHHMM,
+    formatPeriodTitle,
+    minutesToHHMM,
+    nowBkkDateKey,
+    nowBkkMinutes,
+    startOfWeekMonday,
+    visibleRangeForView,
+  } from '$lib/bkk';
+  import BlockPopover from '$lib/components/BlockPopover.svelte';
+  import MonthGrid from '$lib/components/MonthGrid.svelte';
   import SettingsModal from '$lib/components/SettingsModal.svelte';
-  import TasksView from '$lib/components/TasksView.svelte';
-  import TodayView from '$lib/components/TodayView.svelte';
+  import Sidebar from '$lib/components/Sidebar.svelte';
+  import TimeGrid from '$lib/components/TimeGrid.svelte';
+  import TopBar from '$lib/components/TopBar.svelte';
   import {
     type ServerConfig,
     clearConfig,
     clearSnapshot,
     loadConfig,
+    loadShowAllCalendars,
     loadSnapshot,
+    loadStoredSpaceKey,
+    loadTauriConfig,
     saveConfig,
+    saveShowAllCalendars,
     saveSnapshot,
+    saveStoredSpaceKey,
   } from '$lib/config';
-  import { formatDayHeading, formatSavedTime, isParaStale } from '$lib/format';
+  import { buildBlockRemoveMutations, buildBlockSaveMutations } from '$lib/layout';
+  import {
+    activeAreasOf,
+    activeProjectsOf,
+    buildDaySchedule,
+    decodeStoredSpace,
+    filterOpenTasksForSpace,
+  } from '$lib/spaces';
+  import type {
+    BlockEditScope,
+    BlockMutation,
+    CalendarViewMode,
+    DaySchedule,
+    DeviceCalendar,
+    DeviceCalendarEvent,
+    PlanBlockOccurrence,
+    PopoverAnchor,
+    PopoverState,
+    SpaceSelection,
+  } from '$lib/types';
 
-  type TabId = 'today' | 'tasks' | 'para' | 'health' | 'calendar';
   type ConnectionState = 'unconfigured' | 'syncing' | 'live' | 'offline' | 'error';
 
-  const navItems: { id: TabId; label: string; subtitle: string }[] = [
-    { id: 'today', label: 'Today', subtitle: 'Daily vitals, capture, and focus' },
-    { id: 'tasks', label: 'Tasks', subtitle: 'Server-authoritative inbox and workboard' },
-    { id: 'para', label: 'PARA', subtitle: 'Projects, areas, resources, and reviews' },
-    { id: 'health', label: 'Health', subtitle: '14-day sleep and weight logs' },
-    { id: 'calendar', label: 'Calendar', subtitle: 'Macro schedule and micro telemetry' },
-  ];
-
-  let activeTab = $state<TabId>('today');
-  let calendarView = $state<CalendarView>('macro');
   let config = $state<ServerConfig | null>(null);
   let connectionState = $state<ConnectionState>('unconfigured');
   let settingsOpen = $state(false);
-  let syncing = $state(false);
-  let calendarLoading = $state(false);
-  let busyIds = $state<string[]>([]);
+  let view = $state<CalendarViewMode>('week');
+  let todayKey = $state(nowBkkDateKey());
+  let nowMinutes = $state(nowBkkMinutes());
+  let anchorDate = $state(nowBkkDateKey());
+  let rawSpaceKey = $state<string | null>(null);
+  let showAllCalendars = $state(false);
 
-  let today = $state<TodaySummary | null>(null);
+  let blocks = $state<PlanBlockOccurrence[]>([]);
+  let calendars = $state<DeviceCalendar[]>([]);
+  let events = $state<DeviceCalendarEvent[]>([]);
   let tasks = $state<Task[]>([]);
   let paraItems = $state<ParaItem[]>([]);
-  let health = $state<HealthSummary | null>(null);
-  let calendarMacro = $state<CalendarEvent[]>([]);
-  let calendarMicro = $state<CalendarEvent[]>([]);
-  let snapshotSavedAtIso = $state<string | null>(null);
 
-  let errorBanner = $state<string | null>(null);
-  let conflictMessage = $state<string | null>(null);
-  let noticeMessage = $state<string | null>(null);
-  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  let selectedBlock = $state<PlanBlockOccurrence | null>(null);
+  let popover = $state<PopoverState | null>(null);
+  let draggedTask = $state<Task | null>(null);
+  let bannerMessage = $state<string | null>(null);
+  let bannerTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastFetchedRange = $state('');
 
-  const canWrite = $derived(config !== null && connectionState === 'live');
-  const activeNav = $derived(navItems.find((item) => item.id === activeTab) ?? navItems[0]);
-  const currentCalendarEvents = $derived(
-    calendarView === 'macro' ? calendarMacro : calendarMicro,
-  );
-  const inboxCount = $derived(
-    today?.inboxCount ?? tasks.filter((task) => task.status === 'inbox').length,
-  );
-  const staleParaCount = $derived(
-    today?.staleParaCount ?? paraItems.filter((item) => isParaStale(item)).length,
-  );
+  const activeProjects = $derived(activeProjectsOf(paraItems));
+  const activeAreas = $derived(activeAreasOf(paraItems));
+  const space = $derived<SpaceSelection>(decodeStoredSpace(rawSpaceKey, paraItems));
+  const openTasks = $derived(filterOpenTasksForSpace(tasks, space, paraItems));
+  const periodTitle = $derived(formatPeriodTitle(view, anchorDate));
+  const visibleRange = $derived(visibleRangeForView(view, anchorDate));
 
-  const statusPillLabel = $derived.by(() => {
+  const visibleDays = $derived.by(() => {
+    if (view === 'day') return [anchorDate];
+    if (view === 'week') {
+      const start = startOfWeekMonday(anchorDate);
+      return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+    }
+    return buildMonthGrid(anchorDate).flat();
+  });
+
+  const schedules = $derived.by(() => {
+    const map = new Map<string, DaySchedule>();
+    for (const dateKey of visibleDays) {
+      map.set(
+        dateKey,
+        buildDaySchedule({
+          dateKey,
+          blocks,
+          calendars,
+          events,
+          paraItems,
+          space,
+          showAllCalendars,
+        }),
+      );
+    }
+    return map;
+  });
+
+  const statusLabel = $derived.by(() => {
     switch (connectionState) {
       case 'unconfigured':
-        return 'Not configured';
+        return 'Not connected';
       case 'syncing':
-        return snapshotSavedAtIso
-          ? `Syncing · as of ${formatSavedTime(snapshotSavedAtIso)}`
-          : 'Syncing…';
+        return 'Syncing…';
       case 'live':
         return 'Live';
       case 'offline':
-        return snapshotSavedAtIso
-          ? `Offline · as of ${formatSavedTime(snapshotSavedAtIso)}`
-          : 'Offline';
+        return 'Offline (read-only)';
       case 'error':
-        return snapshotSavedAtIso
-          ? `Error · as of ${formatSavedTime(snapshotSavedAtIso)}`
-          : 'Connection error';
+        return 'Sync error';
     }
   });
 
-  function showNotice(message: string): void {
-    noticeMessage = message;
-    if (noticeTimer !== null) {
-      globalThis.clearTimeout(noticeTimer);
-    }
-    noticeTimer = globalThis.setTimeout(() => {
-      noticeMessage = null;
-      noticeTimer = null;
-    }, 3_200);
+  const selectedBlockKey = $derived(
+    selectedBlock ? `${selectedBlock.id}:${selectedBlock.date}` : null,
+  );
+
+  function showError(message: string): void {
+    bannerMessage = message;
+    if (bannerTimer !== null) globalThis.clearTimeout(bannerTimer);
+    bannerTimer = globalThis.setTimeout(() => {
+      bannerMessage = null;
+      bannerTimer = null;
+    }, 6_000);
   }
 
-  function addBusy(id: string): void {
-    if (!busyIds.includes(id)) {
-      busyIds = [...busyIds, id];
+  function formatWriteError(error: unknown): string {
+    if (error instanceof ApiError) {
+      if (error.isForbidden) {
+        return 'Your token lacks write:plan permission. Changes were rolled back.';
+      }
+      return `${error.message} Changes were rolled back.`;
     }
-  }
-
-  function removeBusy(id: string): void {
-    busyIds = busyIds.filter((entry) => entry !== id);
+    return 'Could not save change. Changes were rolled back.';
   }
 
   function persistSnapshot(): void {
-    const savedAtIso = new Date().toISOString();
-    snapshotSavedAtIso = savedAtIso;
     saveSnapshot({
-      savedAtIso,
-      today,
+      savedAtIso: new Date().toISOString(),
+      blocks,
+      calendars,
+      events,
       tasks,
       paraItems,
-      health,
-      calendarMacro,
-      calendarMicro,
     });
   }
 
-  function handleActionError(error: unknown, fallback: string): void {
-    if (error instanceof ApiError) {
-      if (error.isConflict) {
-        conflictMessage = error.message;
-        return;
-      }
-      if (error.isNetwork) {
-        connectionState = 'offline';
-        errorBanner = `${error.message} Showing read-only snapshot.`;
-        return;
-      }
-      errorBanner = error.message;
-      return;
-    }
-    errorBanner = error instanceof Error ? error.message : fallback;
-  }
-
-  async function refreshAll(activeConfig: ServerConfig | null = config): Promise<void> {
+  async function refreshRange(activeConfig: ServerConfig | null = config, includeMeta = true): Promise<void> {
     if (!activeConfig) {
       connectionState = 'unconfigured';
       return;
     }
-    syncing = true;
-    if (connectionState !== 'live') {
-      connectionState = 'syncing';
-    }
-    errorBanner = null;
-    conflictMessage = null;
-
+    const range = visibleRange;
+    const rangeKey = `${range.from}:${range.to}`;
+    lastFetchedRange = rangeKey;
+    if (connectionState !== 'live') connectionState = 'syncing';
     const client = createApiClient(activeConfig);
-    const [todayRes, tasksRes, paraRes, healthRes, calRes] = await Promise.allSettled([
-      client.getToday(),
-      client.listTasks({ limit: 200 }),
-      client.listPara(),
-      client.getHealthSummary(),
-      client.listCalendar(calendarView),
-    ]);
 
-    let successes = 0;
-    let allNetworkFailures = true;
-    const errors: string[] = [];
+    const calls = includeMeta
+      ? Promise.allSettled([
+          client.listBlocks(range.from, range.to),
+          client.listDeviceEvents(range.from, range.to),
+          client.listTasks({ limit: 200 }),
+          client.listPara(),
+        ])
+      : Promise.allSettled([
+          client.listBlocks(range.from, range.to),
+          client.listDeviceEvents(range.from, range.to),
+        ]);
 
-    const results = [todayRes, tasksRes, paraRes, healthRes, calRes];
-    for (const result of results) {
-      if (result.status === 'fulfilled') {
-        successes += 1;
-        allNetworkFailures = false;
-      } else {
-        const reason = result.reason;
-        if (reason instanceof ApiError) {
-          if (!reason.isNetwork) {
-            allNetworkFailures = false;
-          }
-          if (!errors.includes(reason.message)) {
-            errors.push(reason.message);
-          }
-        } else {
-          allNetworkFailures = false;
-          const msg = reason instanceof Error ? reason.message : 'Unexpected request error.';
-          if (!errors.includes(msg)) {
-            errors.push(msg);
-          }
-        }
+    const results = await calls;
+    const blocksRes = results[0];
+    const eventsRes = results[1];
+    let anyOk = false;
+    let allNet = true;
+
+    if (blocksRes?.status === 'fulfilled') {
+      blocks = blocksRes.value;
+      anyOk = true;
+      allNet = false;
+    } else if (blocksRes?.status === 'rejected') {
+      if (!(blocksRes.reason instanceof ApiError && blocksRes.reason.isNetwork)) allNet = false;
+      showError(blocksRes.reason instanceof ApiError ? blocksRes.reason.message : 'Failed to load blocks.');
+    }
+    if (eventsRes?.status === 'fulfilled') {
+      calendars = eventsRes.value.calendars;
+      events = eventsRes.value.events;
+      anyOk = true;
+      allNet = false;
+    }
+    if (includeMeta) {
+      const tasksRes = results[2];
+      const paraRes = results[3];
+      if (tasksRes?.status === 'fulfilled') {
+        tasks = tasksRes.value;
+        anyOk = true;
+        allNet = false;
+      }
+      if (paraRes?.status === 'fulfilled') {
+        paraItems = paraRes.value;
+        anyOk = true;
+        allNet = false;
       }
     }
 
-    if (todayRes.status === 'fulfilled') {
-      today = todayRes.value;
-    }
-    if (tasksRes.status === 'fulfilled') {
-      tasks = tasksRes.value;
-    }
-    if (paraRes.status === 'fulfilled') {
-      paraItems = paraRes.value;
-    }
-    if (healthRes.status === 'fulfilled') {
-      health = healthRes.value;
-    }
-    if (calRes.status === 'fulfilled') {
-      if (calendarView === 'macro') {
-        calendarMacro = calRes.value;
-      } else {
-        calendarMicro = calRes.value;
-      }
-    }
-
-    if (successes > 0) {
+    if (anyOk) {
       connectionState = 'live';
       persistSnapshot();
-      if (errors.length > 0) {
-        errorBanner = `Partial sync: ${errors.join(' · ')}`;
-      }
-    } else if (allNetworkFailures) {
-      connectionState = 'offline';
-      errorBanner = errors[0] ?? 'Server unreachable.';
     } else {
-      connectionState = 'error';
-      errorBanner = errors.join(' · ') || 'Failed to sync with server.';
+      connectionState = allNet ? 'offline' : 'error';
     }
-    syncing = false;
   }
 
-  async function refreshCalendarOnly(view: CalendarView): Promise<void> {
-    if (!config || connectionState === 'unconfigured') {
+  function applyOptimistic(mutations: readonly BlockMutation[]): PlanBlockOccurrence[] {
+    let next = [...blocks];
+    for (const mut of mutations) {
+      if (mut.kind === 'create') {
+        const occ: PlanBlockOccurrence = {
+          id: mut.body.id,
+          title: mut.body.title,
+          taskId: mut.body.taskId ?? null,
+          paraItemId: mut.body.paraItemId ?? null,
+          startIso: mut.body.startIso,
+          endIso: mut.body.endIso,
+          repeat: mut.body.repeat ?? null,
+          date: mut.body.startIso.slice(0, 10),
+          rev: 0,
+          seriesStartIso: mut.body.startIso,
+        };
+        next = [...next, occ];
+      } else if (mut.kind === 'patch') {
+        next = next.map((b) =>
+          b.id === mut.id
+            ? {
+                ...b,
+                title: mut.body.title ?? b.title,
+                taskId: mut.body.taskId !== undefined ? mut.body.taskId : b.taskId,
+                paraItemId: mut.body.paraItemId !== undefined ? mut.body.paraItemId : b.paraItemId,
+                startIso: mut.body.startIso ?? b.startIso,
+                endIso: mut.body.endIso ?? b.endIso,
+                repeat: mut.body.repeat !== undefined ? mut.body.repeat : b.repeat,
+              }
+            : b,
+        );
+      } else if (mut.kind === 'remove') {
+        next = next.filter((b) => b.id !== mut.id);
+      } else if (mut.kind === 'skip') {
+        next = next.filter((b) => !(b.id === mut.id && b.date.slice(0, 10) === mut.date.slice(0, 10)));
+      }
+    }
+    return next;
+  }
+
+  async function executeMutations(mutations: readonly BlockMutation[]): Promise<void> {
+    if (mutations.length === 0) return;
+    if (!config) {
+      settingsOpen = true;
+      showError('Connect to your server first.');
       return;
     }
-    calendarLoading = true;
+    const previous = blocks;
+    blocks = applyOptimistic(mutations);
+    popover = null;
+    const client = createApiClient(config);
+
     try {
-      const client = createApiClient(config);
-      const events = await client.listCalendar(view);
-      if (view === 'macro') {
-        calendarMacro = events;
-      } else {
-        calendarMicro = events;
+      for (const mut of mutations) {
+        if (mut.kind === 'create') {
+          await client.createBlock(mut.body);
+        } else if (mut.kind === 'patch') {
+          await client.patchBlock(mut.id, mut.body);
+        } else if (mut.kind === 'remove') {
+          await client.removeBlock(mut.id);
+        } else {
+          await client.skipBlock(mut.id, mut.date);
+        }
       }
-      if (connectionState === 'live') {
-        persistSnapshot();
-      }
+      await refreshRange(config, false);
     } catch (error) {
-      handleActionError(error, 'Failed to load calendar events.');
-    } finally {
-      calendarLoading = false;
+      blocks = previous;
+      showError(formatWriteError(error));
+    }
+  }
+
+  function openCreatePopover(
+    date: string,
+    startTime: string,
+    endTime: string,
+    anchor: PopoverAnchor,
+    prefillTask?: Task,
+  ): void {
+    const defaultPara =
+      prefillTask?.paraItemId ?? (space.kind === 'project' ? space.projectId : null);
+    popover = {
+      mode: 'create',
+      anchor,
+      existing: null,
+      date,
+      startTime,
+      endTime,
+      title: prefillTask?.title ?? '',
+      taskId: prefillTask?.id ?? null,
+      paraItemId: defaultPara,
+      repeat: 'once',
+      scope: 'this',
+    };
+  }
+
+  function openEditPopover(
+    block: PlanBlockOccurrence,
+    startMin: number,
+    endMin: number,
+    anchor: PopoverAnchor,
+    overrideDate?: string,
+  ): void {
+    selectedBlock = block;
+    popover = {
+      mode: 'edit',
+      anchor,
+      existing: block,
+      date: overrideDate ?? block.date.slice(0, 10),
+      startTime: minutesToHHMM(startMin),
+      endTime: minutesToHHMM(endMin, true),
+      title: block.title,
+      taskId: block.taskId,
+      paraItemId: block.paraItemId,
+      repeat: block.repeat ?? 'once',
+      scope: 'this',
+    };
+  }
+
+  function handlePopoverSave(next: PopoverState): void {
+    const repeat = next.repeat === 'once' ? null : next.repeat;
+    const muts = buildBlockSaveMutations(next.existing, next.scope, {
+      title: next.title,
+      taskId: next.taskId,
+      paraItemId: next.paraItemId,
+      date: next.date,
+      startTime: next.startTime,
+      endTime: next.endTime,
+      repeat,
+    });
+    void executeMutations(muts);
+  }
+
+  function handlePopoverDelete(existing: PlanBlockOccurrence, scope: BlockEditScope): void {
+    selectedBlock = null;
+    void executeMutations(buildBlockRemoveMutations(existing, scope));
+  }
+
+  function handleCommitMove(
+    block: PlanBlockOccurrence,
+    newDate: string,
+    startMin: number,
+    endMin: number,
+    anchor: PopoverAnchor,
+  ): void {
+    if (block.repeat !== null) {
+      openEditPopover(block, startMin, endMin, anchor, newDate);
+      return;
+    }
+    const startIso = formatBkkIsoFromDateAndTime(newDate, minutesToHHMM(startMin));
+    const endIso =
+      endMin >= 1440
+        ? formatBkkIsoFromDateAndTime(addDays(newDate, 1), '00:00')
+        : formatBkkIsoFromDateAndTime(newDate, minutesToHHMM(endMin));
+    if (!startIso || !endIso) return;
+    void executeMutations([{ kind: 'patch', id: block.id, body: { startIso, endIso } }]);
+  }
+
+  function handleCommitResize(
+    block: PlanBlockOccurrence,
+    startMin: number,
+    newEndMin: number,
+    anchor: PopoverAnchor,
+  ): void {
+    if (block.repeat !== null) {
+      openEditPopover(block, startMin, newEndMin, anchor);
+      return;
+    }
+    const dateKey = block.date.slice(0, 10);
+    const endIso =
+      newEndMin >= 1440
+        ? formatBkkIsoFromDateAndTime(addDays(dateKey, 1), '00:00')
+        : formatBkkIsoFromDateAndTime(dateKey, minutesToHHMM(newEndMin));
+    if (!endIso) return;
+    void executeMutations([{ kind: 'patch', id: block.id, body: { endIso } }]);
+  }
+
+  function handleDropTask(task: Task, dateKey: string, startMin: number, endMin: number): void {
+    draggedTask = null;
+    const startTime = minutesToHHMM(startMin);
+    const endTime = minutesToHHMM(endMin, true);
+    const muts = buildBlockSaveMutations(null, 'this', {
+      title: task.title,
+      taskId: task.id,
+      paraItemId: task.paraItemId ?? (space.kind === 'project' ? space.projectId : null),
+      date: dateKey,
+      startTime,
+      endTime,
+      repeat: null,
+    });
+    void executeMutations(muts);
+  }
+
+  function stepPeriod(dir: -1 | 1): void {
+    if (view === 'day') anchorDate = addDays(anchorDate, dir);
+    else if (view === 'week') anchorDate = addDays(anchorDate, dir * 7);
+    else anchorDate = addMonths(anchorDate, dir);
+  }
+
+  function handleGlobalKeydown(e: KeyboardEvent): void {
+    if (e.key === 'Escape') {
+      if (popover) popover = null;
+      else if (settingsOpen) settingsOpen = false;
+      else selectedBlock = null;
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || settingsOpen || popover) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    const key = e.key.toLowerCase();
+    if (key === 't') anchorDate = todayKey;
+    else if (key === 'd') view = 'day';
+    else if (key === 'w') view = 'week';
+    else if (key === 'm') view = 'month';
+    else if (e.key === 'ArrowLeft') stepPeriod(-1);
+    else if (e.key === 'ArrowRight') stepPeriod(1);
+    else if (key === 'c') {
+      e.preventDefault();
+      openCreatePopover(anchorDate, '09:00', '10:00', {
+        x: Math.round(window.innerWidth * 0.32),
+        y: 160,
+      });
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBlock) {
+      e.preventDefault();
+      if (selectedBlock.repeat !== null) {
+        const startClock = formatIsoClockHHMM(selectedBlock.startIso);
+        const endClock = formatIsoClockHHMM(selectedBlock.endIso);
+        popover = {
+          mode: 'edit',
+          anchor: { x: Math.round(window.innerWidth * 0.4), y: 180 },
+          existing: selectedBlock,
+          date: selectedBlock.date.slice(0, 10),
+          startTime: startClock,
+          endTime: endClock === '00:00' ? '24:00' : endClock,
+          title: selectedBlock.title,
+          taskId: selectedBlock.taskId,
+          paraItemId: selectedBlock.paraItemId,
+          repeat: selectedBlock.repeat,
+          scope: 'this',
+        };
+      } else {
+        handlePopoverDelete(selectedBlock, 'all');
+      }
     }
   }
 
   async function handleSaveConfig(next: ServerConfig): Promise<void> {
     saveConfig(next);
     config = next;
-    await refreshAll(next);
-    showNotice('Connected and synced.');
+    await refreshRange(next, true);
   }
 
   function handleClearConfig(): void {
     clearConfig();
     clearSnapshot();
     config = null;
-    today = null;
+    blocks = [];
+    calendars = [];
+    events = [];
     tasks = [];
     paraItems = [];
-    health = null;
-    calendarMacro = [];
-    calendarMicro = [];
-    snapshotSavedAtIso = null;
-    errorBanner = null;
-    conflictMessage = null;
     connectionState = 'unconfigured';
-    showNotice('Cleared local credentials and snapshot.');
   }
 
-  async function handleCreateTask(input: CreateTaskInput): Promise<boolean> {
-    if (!config) {
-      return false;
+  $effect(() => {
+    const rangeKey = `${visibleRange.from}:${visibleRange.to}`;
+    if (config && lastFetchedRange && rangeKey !== lastFetchedRange) {
+      void refreshRange(config, false);
     }
-    errorBanner = null;
-    conflictMessage = null;
-    try {
-      const client = createApiClient(config);
-      await client.createTask(input);
-      await refreshAll(config);
-      showNotice(`Added “${input.title}”.`);
-      return true;
-    } catch (error) {
-      handleActionError(error, 'Could not create task.');
-      return false;
-    }
-  }
-
-  async function handleQuickCapture(title: string): Promise<boolean> {
-    return handleCreateTask({ title, status: 'inbox', priority: 3 });
-  }
-
-  async function handleCompleteTask(task: Task): Promise<void> {
-    if (!config) {
-      return;
-    }
-    addBusy(task.id);
-    errorBanner = null;
-    conflictMessage = null;
-    try {
-      const client = createApiClient(config);
-      await client.completeTask(task.id, task.rev);
-      await refreshAll(config);
-      showNotice(`Completed “${task.title}”.`);
-    } catch (error) {
-      handleActionError(error, 'Could not complete task.');
-    } finally {
-      removeBusy(task.id);
-    }
-  }
-
-  async function handleReopenTask(task: Task): Promise<void> {
-    if (!config) {
-      return;
-    }
-    addBusy(task.id);
-    errorBanner = null;
-    conflictMessage = null;
-    try {
-      const client = createApiClient(config);
-      await client.reopenTask(task.id, task.rev);
-      await refreshAll(config);
-      showNotice(`Reopened “${task.title}”.`);
-    } catch (error) {
-      handleActionError(error, 'Could not reopen task.');
-    } finally {
-      removeBusy(task.id);
-    }
-  }
-
-  async function handleMoveStatus(task: Task, nextStatus: TaskStatus): Promise<void> {
-    if (!config) {
-      return;
-    }
-    addBusy(task.id);
-    errorBanner = null;
-    conflictMessage = null;
-    try {
-      const client = createApiClient(config);
-      await client.patchTask(task.id, { expectedRev: task.rev, status: nextStatus });
-      await refreshAll(config);
-      showNotice(`Moved “${task.title}” to ${nextStatus}.`);
-    } catch (error) {
-      handleActionError(error, 'Could not update task status.');
-    } finally {
-      removeBusy(task.id);
-    }
-  }
-
-  async function handleUpsertPara(input: ParaUpsert): Promise<boolean> {
-    if (!config) {
-      return false;
-    }
-    errorBanner = null;
-    try {
-      const client = createApiClient(config);
-      await client.upsertPara(input);
-      await refreshAll(config);
-      showNotice(`Saved PARA item “${input.title}”.`);
-      return true;
-    } catch (error) {
-      handleActionError(error, 'Could not save PARA item.');
-      return false;
-    }
-  }
-
-  async function handleReviewPara(id: string): Promise<void> {
-    if (!config) {
-      return;
-    }
-    addBusy(id);
-    errorBanner = null;
-    try {
-      const client = createApiClient(config);
-      await client.reviewPara(id);
-      await refreshAll(config);
-      showNotice('Marked reviewed.');
-    } catch (error) {
-      handleActionError(error, 'Could not mark item reviewed.');
-    } finally {
-      removeBusy(id);
-    }
-  }
-
-  async function handleArchivePara(id: string): Promise<void> {
-    if (!config) {
-      return;
-    }
-    addBusy(id);
-    errorBanner = null;
-    try {
-      const client = createApiClient(config);
-      await client.archivePara(id);
-      await refreshAll(config);
-      showNotice('Archived PARA item.');
-    } catch (error) {
-      handleActionError(error, 'Could not archive PARA item.');
-    } finally {
-      removeBusy(id);
-    }
-  }
-
-  async function handleLogSleep(input: LogSleepPayload): Promise<boolean> {
-    if (!config) {
-      return false;
-    }
-    errorBanner = null;
-    try {
-      const client = createApiClient(config);
-      await client.logSleep(input);
-      await refreshAll(config);
-      showNotice('Logged sleep entry.');
-      return true;
-    } catch (error) {
-      handleActionError(error, 'Could not log sleep.');
-      return false;
-    }
-  }
-
-  async function handleLogWeight(input: LogWeightPayload): Promise<boolean> {
-    if (!config) {
-      return false;
-    }
-    errorBanner = null;
-    try {
-      const client = createApiClient(config);
-      await client.logWeight(input);
-      await refreshAll(config);
-      showNotice('Logged weight entry.');
-      return true;
-    } catch (error) {
-      handleActionError(error, 'Could not log weight.');
-      return false;
-    }
-  }
-
-  function handleChangeCalendarView(nextView: CalendarView): void {
-    calendarView = nextView;
-    void refreshCalendarOnly(nextView);
-  }
+  });
 
   onMount(() => {
+    rawSpaceKey = loadStoredSpaceKey();
+    showAllCalendars = loadShowAllCalendars();
     const cached = loadSnapshot();
     if (cached) {
-      snapshotSavedAtIso = cached.savedAtIso;
-      today = cached.today;
+      blocks = cached.blocks;
+      calendars = cached.calendars;
+      events = cached.events;
       tasks = cached.tasks;
       paraItems = cached.paraItems;
-      health = cached.health;
-      calendarMacro = cached.calendarMacro;
-      calendarMicro = cached.calendarMicro;
     }
-    const saved = loadConfig();
-    if (saved) {
-      config = saved;
-      void refreshAll(saved);
-    } else {
-      connectionState = 'unconfigured';
-    }
-    return () => {
-      if (noticeTimer !== null) {
-        globalThis.clearTimeout(noticeTimer);
+
+    const clockTimer = globalThis.setInterval(() => {
+      todayKey = nowBkkDateKey();
+      nowMinutes = nowBkkMinutes();
+    }, 60_000);
+
+    void (async () => {
+      const saved = loadConfig();
+      const active = saved ?? (await loadTauriConfig());
+      if (active) {
+        config = active;
+        await refreshRange(active, true);
+      } else {
+        connectionState = 'unconfigured';
       }
+    })();
+
+    return () => {
+      globalThis.clearInterval(clockTimer);
+      if (bannerTimer !== null) globalThis.clearTimeout(bannerTimer);
     };
   });
 </script>
 
-<div class="app-shell">
-  <aside class="sidebar" aria-label="Primary navigation">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">e</div>
-      <div>
-        <div class="brand-name">everything</div>
-        <div class="brand-sub">Personal OS</div>
-      </div>
+<svelte:window onkeydown={handleGlobalKeydown} />
+
+<div class="app">
+  <TopBar
+    {periodTitle}
+    {view}
+    {space}
+    {activeProjects}
+    {statusLabel}
+    statusKind={connectionState}
+    onToday={() => (anchorDate = todayKey)}
+    onPrev={() => stepPeriod(-1)}
+    onNext={() => stepPeriod(1)}
+    onChangeView={(next) => (view = next)}
+    onChangeSpace={(key) => {
+      rawSpaceKey = key;
+      saveStoredSpaceKey(key);
+    }}
+    onOpenSettings={() => (settingsOpen = true)}
+  />
+
+  {#if bannerMessage}
+    <div class="toast-error" role="alert">
+      <span>{bannerMessage}</span>
+      <button type="button" aria-label="Dismiss" onclick={() => (bannerMessage = null)}>×</button>
     </div>
+  {/if}
 
-    <nav class="nav-list">
-      {#each navItems as item (item.id)}
-        <button
-          type="button"
-          class={['nav-item', { active: activeTab === item.id }]}
-          aria-current={activeTab === item.id ? 'page' : undefined}
-          onclick={() => (activeTab = item.id)}
-        >
-          <span class="nav-icon" aria-hidden="true">
-            {#if item.id === 'today'}
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
-                <circle cx="10" cy="10" r="3.5" />
-                <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round" />
-              </svg>
-            {:else if item.id === 'tasks'}
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
-                <rect x="3" y="3.5" width="14" height="13" rx="2.5" />
-                <path d="m6.5 10 2.3 2.3 4.7-4.7" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            {:else if item.id === 'para'}
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
-                <path d="M3 6.5a2 2 0 0 1 2-2h3.4l1.6 1.8H15a2 2 0 0 1 2 2v5.7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5Z" stroke-linejoin="round" />
-              </svg>
-            {:else if item.id === 'health'}
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
-                <path d="M2.5 10.5h3l2-4.5 3.2 8 2.2-3.5h4.6" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            {:else}
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
-                <rect x="3" y="4.5" width="14" height="12.5" rx="2" />
-                <path d="M6.5 3v3M13.5 3v3M3 8.5h14" stroke-linecap="round" />
-              </svg>
-            {/if}
-          </span>
-          <span class="nav-label">{item.label}</span>
-          {#if item.id === 'tasks' && inboxCount > 0}
-            <span class="nav-badge tabular">{inboxCount}</span>
-          {:else if item.id === 'para' && staleParaCount > 0}
-            <span class="nav-badge badge-warn tabular">{staleParaCount}</span>
-          {/if}
-        </button>
-      {/each}
-    </nav>
+  <div class="workspace">
+    <Sidebar
+      {anchorDate}
+      {todayKey}
+      {view}
+      tasks={openTasks}
+      {showAllCalendars}
+      hasAnyCalendars={calendars.length > 0}
+      onCreate={() => openCreatePopover(anchorDate, '09:00', '10:00', { x: 268, y: 120 })}
+      onSelectDate={(d) => (anchorDate = d)}
+      onToggleAllCalendars={(next) => {
+        showAllCalendars = next;
+        saveShowAllCalendars(next);
+      }}
+      onTaskDragStart={(t) => (draggedTask = t)}
+      onTaskClick={(t) => openCreatePopover(anchorDate, '09:00', '10:00', { x: 268, y: 180 }, t)}
+    />
 
-    <div class="sidebar-footer">
-      <div class="server-meta">
-        <span class={`status-dot dot-${connectionState}`} aria-hidden="true"></span>
-        <span class="server-label">{statusPillLabel}</span>
-      </div>
-      {#if config}
-        <div class="server-url mono" title={config.baseUrl}>{config.baseUrl}</div>
-      {/if}
-      <button type="button" class="sidebar-btn" onclick={() => (settingsOpen = true)}>
-        Settings
-      </button>
-    </div>
-  </aside>
-
-  <div class="main-col">
-    <header class="topbar">
-      <div class="title-area">
-        <div class="title-row">
-          <h1>{activeNav?.label ?? 'Today'}</h1>
-          {#if today?.todayDateBkk}
-            <span class="date-chip tabular">{formatDayHeading(today.todayDateBkk)}</span>
-          {/if}
-        </div>
-        <p class="subtitle">{activeNav?.subtitle ?? ''}</p>
-      </div>
-
-      <div class="topbar-actions">
-        <span class={`status-pill pill-${connectionState}`}>
-          <span class={`status-dot dot-${connectionState}`} aria-hidden="true"></span>
-          <span>{statusPillLabel}</span>
-        </span>
-        <button
-          type="button"
-          class="toolbar-btn"
-          disabled={!config || syncing}
-          onclick={() => void refreshAll(config)}
-        >
-          {syncing ? 'Refreshing…' : 'Refresh'}
-        </button>
-        <button type="button" class="toolbar-btn" onclick={() => (settingsOpen = true)}>
-          Settings
-        </button>
-      </div>
-    </header>
-
-    <nav class="mobile-nav" aria-label="Mobile navigation">
-      {#each navItems as item (item.id)}
-        <button
-          type="button"
-          class={['mobile-tab', { active: activeTab === item.id }]}
-          onclick={() => (activeTab = item.id)}
-        >
-          {item.label}
-        </button>
-      {/each}
-    </nav>
-
-    <main class="content">
+    <main class="main-pane">
       {#if connectionState === 'unconfigured'}
-        <section class="banner banner-setup" aria-label="Server setup required">
-          <div>
-            <strong>Connect your everything-server</strong>
-            <p>
-              This dashboard has zero demo data. Point it at your local
-              <span class="mono">http://127.0.0.1:8788</span> or Tailscale HTTPS endpoint with a
-              scoped bearer token.
-            </p>
-          </div>
-          <button type="button" class="banner-btn" onclick={() => (settingsOpen = true)}>
-            Connect server
-          </button>
-        </section>
-      {:else if connectionState === 'offline'}
-        <section class="banner banner-offline" role="status">
-          <div>
-            <strong>Offline mode (read-only)</strong>
-            <p>
-              {#if snapshotSavedAtIso}
-                Showing last snapshot as of <strong class="tabular">{formatSavedTime(snapshotSavedAtIso)}</strong>.
-                Writes stay disabled until the server is reachable.
-              {:else}
-                Unable to reach the server and no cached snapshot exists yet.
-              {/if}
-            </p>
-          </div>
-          <button type="button" class="banner-outline-btn" onclick={() => void refreshAll(config)}>
-            Retry
-          </button>
-        </section>
-      {/if}
-
-      {#if conflictMessage}
-        <div class="banner banner-conflict" role="alert">
-          <div>
-            <strong>Revision conflict (409)</strong>
-            <p>{conflictMessage}</p>
-          </div>
-          <button type="button" class="banner-outline-btn" onclick={() => void refreshAll(config)}>
-            Refresh state
-          </button>
+        <div class="setup-bar">
+          <span>Connect your <span class="mono">everything-server</span> to load and edit time blocks.</span>
+          <button type="button" onclick={() => (settingsOpen = true)}>Connect server</button>
         </div>
       {/if}
 
-      {#if errorBanner && connectionState !== 'offline'}
-        <div class="banner banner-error" role="alert">
-          <div>
-            <strong>Sync warning</strong>
-            <p>{errorBanner}</p>
-          </div>
-          <button type="button" class="banner-outline-btn" onclick={() => (settingsOpen = true)}>
-            Check Settings
-          </button>
-        </div>
-      {/if}
-
-      {#if noticeMessage}
-        <div class="notice-bar" role="status">{noticeMessage}</div>
-      {/if}
-
-      {#if activeTab === 'today'}
-        <TodayView
-          {today}
-          {tasks}
-          {paraItems}
-          {canWrite}
-          {busyIds}
-          onQuickCapture={handleQuickCapture}
-          onCompleteTask={handleCompleteTask}
-          onNavigate={(tab) => (activeTab = tab)}
-        />
-      {:else if activeTab === 'tasks'}
-        <TasksView
-          {tasks}
-          {paraItems}
-          {canWrite}
-          {busyIds}
-          onCreateTask={handleCreateTask}
-          onCompleteTask={handleCompleteTask}
-          onReopenTask={handleReopenTask}
-          onMoveStatus={handleMoveStatus}
-        />
-      {:else if activeTab === 'para'}
-        <ParaView
-          items={paraItems}
-          {canWrite}
-          {busyIds}
-          onUpsert={handleUpsertPara}
-          onReview={handleReviewPara}
-          onArchive={handleArchivePara}
-        />
-      {:else if activeTab === 'health'}
-        <HealthView
-          {health}
-          {canWrite}
-          onLogSleep={handleLogSleep}
-          onLogWeight={handleLogWeight}
+      {#if view === 'month'}
+        <MonthGrid
+          {anchorDate}
+          {todayKey}
+          {schedules}
+          onOpenDay={(dateKey) => {
+            anchorDate = dateKey;
+            view = 'day';
+          }}
         />
       {:else}
-        <CalendarViewPane
-          view={calendarView}
-          events={currentCalendarEvents}
-          {paraItems}
-          loading={calendarLoading}
-          onChangeView={handleChangeCalendarView}
+        <TimeGrid
+          days={visibleDays}
+          {todayKey}
+          {nowMinutes}
+          {schedules}
+          {selectedBlockKey}
+          {draggedTask}
+          onRequestCreate={openCreatePopover}
+          onSelectBlock={openEditPopover}
+          onCommitMove={handleCommitMove}
+          onCommitResize={handleCommitResize}
+          onDropTask={handleDropTask}
         />
       {/if}
     </main>
   </div>
 </div>
+
+{#if popover}
+  <BlockPopover
+    {popover}
+    {openTasks}
+    projects={activeProjects}
+    areas={activeAreas}
+    onClose={() => (popover = null)}
+    onSave={handlePopoverSave}
+    onDelete={handlePopoverDelete}
+  />
+{/if}
 
 <SettingsModal
   open={settingsOpen}
@@ -714,434 +648,83 @@
 />
 
 <style>
-  .app-shell {
-    min-height: 100vh;
-    display: grid;
-    grid-template-columns: 228px minmax(0, 1fr);
-  }
-
-  .sidebar {
-    background: var(--surface);
-    border-right: 1px solid var(--border);
-    padding: 18px 14px;
+  .app {
+    height: 100vh;
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    position: sticky;
-    top: 0;
-    height: 100vh;
+    overflow: hidden;
+    background: var(--bg);
   }
 
-  .brand {
+  .workspace {
+    flex: 1;
+    min-height: 0;
     display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 6px;
+    overflow: hidden;
   }
 
-  .brand-mark {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    background: var(--text);
-    color: #ffffff;
-    font-weight: 700;
-    font-size: 16px;
+  .main-pane {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 0 14px 14px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .setup-bar {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 13px;
     flex-shrink: 0;
   }
 
-  .brand-name {
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1.15;
+  .setup-bar button {
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--surface);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
   }
 
-  .brand-sub {
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-
-  .nav-list {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  .nav-item {
-    border: 1px solid transparent;
-    background: transparent;
-    border-radius: var(--radius-sm);
-    padding: 8px 10px;
+  .toast-error {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 70;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: var(--danger-soft);
+    border: 1px solid var(--danger-border);
+    color: var(--danger);
     font-size: 13px;
     font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-    text-align: left;
+    box-shadow: var(--shadow-popover);
+    max-width: min(540px, calc(100vw - 32px));
   }
 
-  .nav-item:hover {
-    background: var(--surface-subtle);
-    color: var(--text);
-  }
-
-  .nav-item.active {
-    background: var(--accent-soft);
-    border-color: var(--accent-border);
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .nav-icon {
-    width: 17px;
-    height: 17px;
-    display: inline-flex;
-    flex-shrink: 0;
-  }
-
-  .nav-icon svg {
-    width: 17px;
-    height: 17px;
-  }
-
-  .nav-label {
-    flex: 1;
-  }
-
-  .nav-badge {
-    font-size: 11px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: var(--surface-muted);
-    color: var(--text-secondary);
-  }
-
-  .badge-warn {
-    background: var(--amber-soft);
-    color: var(--amber);
-    border: 1px solid var(--amber-border);
-  }
-
-  .sidebar-footer {
-    margin-top: auto;
-    border-top: 1px solid var(--border);
-    padding: 12px 6px 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .server-meta {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-secondary);
-  }
-
-  .server-url {
-    font-size: 10px;
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .sidebar-btn {
-    border: 1px solid var(--border-strong);
-    background: var(--surface-subtle);
-    border-radius: var(--radius-sm);
-    padding: 7px 10px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    margin-top: 2px;
-  }
-
-  .sidebar-btn:hover {
-    background: var(--surface-muted);
-  }
-
-  .main-col {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    background: rgba(246, 245, 242, 0.92);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--border);
-    padding: 14px 24px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .title-area {
-    min-width: 0;
-  }
-
-  .title-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  h1 {
-    margin: 0;
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
-
-  .date-chip {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 2px 8px;
-  }
-
-  .subtitle {
-    margin: 2px 0 0;
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-
-  .topbar-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 5px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-secondary);
-    white-space: nowrap;
-  }
-
-  .pill-live {
-    background: var(--accent-soft);
-    border-color: var(--accent-border);
-    color: var(--accent);
-  }
-
-  .pill-offline,
-  .pill-syncing {
-    background: var(--amber-soft);
-    border-color: var(--amber-border);
-    color: var(--amber);
-  }
-
-  .pill-error {
-    background: var(--danger-soft);
-    border-color: var(--danger-border);
-    color: var(--danger);
-  }
-
-  .status-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background: #a8a29e;
-    flex-shrink: 0;
-  }
-
-  .dot-live {
-    background: var(--accent-bar);
-  }
-
-  .dot-offline,
-  .dot-syncing {
-    background: var(--amber-bar);
-  }
-
-  .dot-error {
-    background: #dc2626;
-  }
-
-  .toolbar-btn {
-    border: 1px solid var(--border-strong);
-    background: var(--surface);
-    border-radius: var(--radius-sm);
-    padding: 6px 11px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .toolbar-btn:hover:not(:disabled) {
-    background: var(--surface-subtle);
-  }
-
-  .toolbar-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .mobile-nav {
-    display: none;
-    overflow-x: auto;
-    padding: 8px 16px;
-    gap: 6px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .mobile-tab {
-    border: 1px solid var(--border);
-    background: var(--surface-subtle);
-    border-radius: 999px;
-    padding: 6px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .mobile-tab.active {
-    background: var(--accent-soft);
-    border-color: var(--accent-border);
-    color: var(--accent);
-  }
-
-  .content {
-    width: 100%;
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: 20px 24px 36px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .banner {
-    border-radius: var(--radius-md);
-    padding: 13px 16px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    border: 1px solid var(--border);
-    background: var(--surface);
-  }
-
-  .banner strong {
-    font-size: 13px;
-  }
-
-  .banner p {
-    margin: 2px 0 0;
-    font-size: 12px;
-    color: var(--text-secondary);
-  }
-
-  .banner-setup {
-    border-color: var(--border-strong);
-    background: var(--surface);
-  }
-
-  .banner-offline {
-    border-color: var(--amber-border);
-    background: var(--amber-soft);
-    color: var(--amber);
-  }
-
-  .banner-offline p {
-    color: var(--amber);
-  }
-
-  .banner-conflict,
-  .banner-error {
-    border-color: var(--danger-border);
-    background: var(--danger-soft);
-    color: var(--danger);
-  }
-
-  .banner-conflict p,
-  .banner-error p {
-    color: var(--danger);
-  }
-
-  .banner-btn {
-    border: 1px solid var(--accent);
-    background: var(--accent);
-    color: #ffffff;
-    border-radius: var(--radius-sm);
-    padding: 8px 14px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .banner-outline-btn {
-    border: 1px solid currentColor;
+  .toast-error button {
+    border: none;
     background: transparent;
     color: inherit;
-    border-radius: var(--radius-sm);
-    padding: 6px 12px;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 18px;
+    line-height: 1;
     cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .notice-bar {
-    background: var(--accent-soft);
-    border: 1px solid var(--accent-border);
-    color: var(--accent);
-    border-radius: var(--radius-sm);
-    padding: 8px 12px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-
-  @media (max-width: 860px) {
-    .app-shell {
-      grid-template-columns: 1fr;
-    }
-
-    .sidebar {
-      display: none;
-    }
-
-    .mobile-nav {
-      display: flex;
-    }
-
-    .topbar {
-      padding: 12px 16px;
-    }
-
-    .content {
-      padding: 14px 16px 28px;
-    }
+    padding: 0 2px;
   }
 </style>

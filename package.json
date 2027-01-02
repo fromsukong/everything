@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "typecheck": "bun run --filter '@everything/api-contract' typecheck && bun run --filter '@everything/web' typecheck",
-    "test": "bun test packages/api-contract",
+    "test": "bun test packages/api-contract apps/web/tests",
     "build": "bun run --filter '@everything/web' build",
     "dev:web": "bun run --filter '@everything/web' dev",
     "arch:check": "bash scripts/check-arch.sh",

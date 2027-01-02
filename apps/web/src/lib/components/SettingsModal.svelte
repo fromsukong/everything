@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ApiError, checkHealth, createApiClient } from '../api';
+  import { nowBkkDateKey } from '../bkk';
   import { type ServerConfig, isAllowedServerUrl, normalizeBaseUrl } from '../config';
 
   interface Props {
@@ -20,7 +21,7 @@
   let statusMessage = $state('');
 
   const issueTokenCmd =
-    'everything-server issue-token web-ui "read:para,write:para,read:calendar,read:tasks,write:tasks,read:health,write:health"';
+    'everything-server issue-token desktop "read:para,read:calendar,read:tasks,write:plan"';
 
   $effect(() => {
     if (open) {
@@ -31,12 +32,6 @@
       statusMessage = '';
     }
   });
-
-  function handleKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && open && !testing) {
-      onClose();
-    }
-  }
 
   async function handleTestAndSave(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -61,9 +56,10 @@
     try {
       const health = await checkHealth(cleanUrl);
       const client = createApiClient({ baseUrl: cleanUrl, token: cleanToken });
-      await client.getToday();
+      const day = nowBkkDateKey();
+      await client.listBlocks(day, day);
       statusKind = 'ok';
-      statusMessage = `Connected to ${health.service ?? 'everything-server'} and verified /v1/today.`;
+      statusMessage = `Connected to ${health.service ?? 'everything-server'}.`;
       await onSave({ baseUrl: cleanUrl, token: cleanToken });
       onClose();
     } catch (error) {
@@ -90,23 +86,22 @@
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
 {#if open}
   <div
     class="modal-backdrop"
     role="presentation"
     onclick={(event) => {
-      if (event.target === event.currentTarget && !testing) {
-        onClose();
-      }
+      if (event.target === event.currentTarget && !testing) onClose();
     }}
   >
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="modal-head">
         <div>
           <h2 id="settings-title">Server connection</h2>
-          <p class="muted">Stored locally in this browser profile only.</p>
+          <p class="muted">
+            In the desktop app, defaults load from <span class="mono">everything-client</span> when
+            empty here.
+          </p>
         </div>
         <button
           type="button"
@@ -133,9 +128,6 @@
             disabled={testing}
             required
           />
-          <span class="hint">
-            Tailscale example: <span class="mono">https://&lt;node&gt;.&lt;tailnet&gt;.ts.net</span>
-          </span>
         </div>
 
         <div class="field">
@@ -154,7 +146,7 @@
             />
             <button
               type="button"
-              class="toggle-btn"
+              class="outline-btn"
               onclick={() => (showToken = !showToken)}
               disabled={testing}
             >
@@ -164,16 +156,13 @@
         </div>
 
         <div class="cli-hint">
-          <div class="cli-title">Issue a least-privilege token on the server</div>
+          <div class="cli-title">Issue a least-privilege token</div>
           <code class="mono">{issueTokenCmd}</code>
         </div>
 
         {#if statusMessage}
           <p
-            class={[
-              'status-msg',
-              { 'status-ok': statusKind === 'ok', 'status-err': statusKind === 'error' },
-            ]}
+            class={['status-msg', statusKind === 'ok' ? 'status-ok' : 'status-err']}
             role={statusKind === 'error' ? 'alert' : 'status'}
           >
             {statusMessage}
@@ -182,7 +171,7 @@
 
         <div class="actions">
           <button type="button" class="danger-btn" onclick={handleClear} disabled={testing}>
-            Clear credentials
+            Clear saved
           </button>
           <div class="right-actions">
             <button type="button" class="outline-btn" onclick={onClose} disabled={testing}>
@@ -202,22 +191,22 @@
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(28, 25, 23, 0.45);
+    background: rgba(0, 0, 0, 0.4);
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 16px;
-    z-index: 50;
+    z-index: 60;
   }
 
   .modal {
     width: 100%;
-    max-width: 520px;
+    max-width: 500px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border-radius: 16px;
     padding: 20px;
-    box-shadow: var(--shadow-modal);
+    box-shadow: var(--shadow-popover);
   }
 
   .modal-head {
@@ -231,11 +220,11 @@
   h2 {
     margin: 0;
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .muted {
-    margin: 2px 0 0;
+    margin: 3px 0 0;
     font-size: 12px;
     color: var(--text-muted);
   }
@@ -248,6 +237,11 @@
     color: var(--text-muted);
     cursor: pointer;
     padding: 2px 6px;
+    border-radius: 50%;
+  }
+
+  .close-btn:hover {
+    background: var(--surface-hover);
   }
 
   .form {
@@ -264,23 +258,18 @@
 
   label {
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-secondary);
   }
 
   input {
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border);
     background: var(--surface-subtle);
-    border-radius: var(--radius-sm);
-    padding: 9px 10px;
+    border-radius: 8px;
+    padding: 8px 10px;
     font-size: 13px;
-    min-width: 0;
     width: 100%;
-  }
-
-  .hint {
-    font-size: 11px;
-    color: var(--text-muted);
+    min-width: 0;
   }
 
   .token-row {
@@ -288,22 +277,10 @@
     gap: 6px;
   }
 
-  .toggle-btn {
-    border: 1px solid var(--border-strong);
-    background: var(--surface-subtle);
-    border-radius: var(--radius-sm);
-    padding: 0 12px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-
   .cli-hint {
-    background: var(--surface-muted);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
     padding: 10px 12px;
     display: flex;
     flex-direction: column;
@@ -313,42 +290,41 @@
   .cli-title {
     font-size: 11px;
     font-weight: 600;
-    color: var(--text-secondary);
+    color: var(--text-muted);
   }
 
   code {
     font-size: 11px;
-    color: var(--text);
     word-break: break-all;
+    color: var(--text);
   }
 
   .status-msg {
     margin: 0;
     font-size: 12px;
-    border-radius: var(--radius-sm);
-    padding: 9px 11px;
+    border-radius: 8px;
+    padding: 8px 10px;
     border: 1px solid transparent;
   }
 
   .status-ok {
-    background: var(--accent-soft);
-    border-color: var(--accent-border);
-    color: var(--accent);
+    background: var(--area-bg);
+    color: var(--area-text);
+    border-color: var(--area-border);
   }
 
   .status-err {
     background: var(--danger-soft);
-    border-color: var(--danger-border);
     color: var(--danger);
+    border-color: var(--danger-border);
   }
 
   .actions {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
-    margin-top: 2px;
   }
 
   .right-actions {
@@ -356,15 +332,22 @@
     gap: 8px;
   }
 
-  .primary-btn {
-    border: 1px solid var(--accent);
-    background: var(--accent);
-    color: #ffffff;
-    border-radius: var(--radius-sm);
-    padding: 8px 14px;
+  .primary-btn,
+  .outline-btn,
+  .danger-btn {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .primary-btn {
+    border: none;
+    background: var(--accent);
+    color: var(--surface);
   }
 
   .primary-btn:hover:not(:disabled) {
@@ -372,25 +355,19 @@
   }
 
   .outline-btn {
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text);
-    border-radius: var(--radius-sm);
-    padding: 8px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
+  }
+
+  .outline-btn:hover:not(:disabled) {
+    background: var(--surface-hover);
   }
 
   .danger-btn {
     border: 1px solid var(--danger-border);
     background: var(--danger-soft);
     color: var(--danger);
-    border-radius: var(--radius-sm);
-    padding: 8px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
   }
 
   button:disabled {

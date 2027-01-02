@@ -1,13 +1,10 @@
-import type {
-  CalendarEvent,
-  HealthSummary,
-  ParaItem,
-  Task,
-  TodaySummary,
-} from '@everything/api-contract';
+import type { ParaItem, Task } from '@everything/api-contract';
+import type { DeviceCalendar, DeviceCalendarEvent, PlanBlockOccurrence } from './types';
 
 export const CONFIG_STORAGE_KEY = 'everything.config.v1' as const;
-export const SNAPSHOT_STORAGE_KEY = 'everything.snapshot.v1' as const;
+export const SNAPSHOT_STORAGE_KEY = 'everything.calendar.snapshot.v1' as const;
+export const SPACE_STORAGE_KEY = 'everything.space.v1' as const;
+export const ALL_CALENDARS_STORAGE_KEY = 'everything.allCalendars.v1' as const;
 
 export interface ServerConfig {
   baseUrl: string;
@@ -16,12 +13,11 @@ export interface ServerConfig {
 
 export interface CachedSnapshot {
   savedAtIso: string;
-  today: TodaySummary | null;
+  blocks: PlanBlockOccurrence[];
+  calendars: DeviceCalendar[];
+  events: DeviceCalendarEvent[];
   tasks: Task[];
   paraItems: ParaItem[];
-  health: HealthSummary | null;
-  calendarMacro: CalendarEvent[];
-  calendarMicro: CalendarEvent[];
 }
 
 export function normalizeBaseUrl(raw: string): string {
@@ -34,19 +30,9 @@ function isLoopbackHost(host: string): boolean {
 
 function isTailscaleCgnatHost(host: string): boolean {
   const parts = host.split('.');
-  if (parts.length !== 4) {
-    return false;
-  }
-  const octets = parts.map((segment) => {
-    if (!/^\d{1,3}$/.test(segment)) {
-      return Number.NaN;
-    }
-    return Number(segment);
-  });
-  const a = octets[0];
-  const b = octets[1];
-  const c = octets[2];
-  const d = octets[3];
+  if (parts.length !== 4) return false;
+  const octets = parts.map((segment) => (/^\d{1,3}$/.test(segment) ? Number(segment) : Number.NaN));
+  const [a, b, c, d] = octets;
   if (
     a === undefined ||
     b === undefined ||
@@ -55,11 +41,12 @@ function isTailscaleCgnatHost(host: string): boolean {
     Number.isNaN(a) ||
     Number.isNaN(b) ||
     Number.isNaN(c) ||
-    Number.isNaN(d)
+    Number.isNaN(d) ||
+    a > 255 ||
+    b > 255 ||
+    c > 255 ||
+    d > 255
   ) {
-    return false;
-  }
-  if (a > 255 || b > 255 || c > 255 || d > 255) {
     return false;
   }
   return a === 100 && b >= 64 && b <= 127;
@@ -71,21 +58,13 @@ function isTailscaleCgnatHost(host: string): boolean {
  */
 export function isAllowedServerUrl(raw: string): boolean {
   const normalized = normalizeBaseUrl(raw);
-  if (normalized.length === 0) {
-    return false;
-  }
+  if (!normalized) return false;
   try {
     const parsed = new URL(normalized);
     const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    if (host.length === 0) {
-      return false;
-    }
-    if (parsed.protocol === 'https:') {
-      return true;
-    }
-    if (parsed.protocol === 'http:') {
-      return isLoopbackHost(host) || isTailscaleCgnatHost(host);
-    }
+    if (!host) return false;
+    if (parsed.protocol === 'https:') return true;
+    if (parsed.protocol === 'http:') return isLoopbackHost(host) || isTailscaleCgnatHost(host);
     return false;
   } catch {
     return false;
@@ -100,34 +79,27 @@ function canUseStorage(): boolean {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 }
 
+function parseServerConfig(raw: unknown): ServerConfig | null {
+  if (!isRecord(raw)) return null;
+  const baseUrl = typeof raw.baseUrl === 'string' ? normalizeBaseUrl(raw.baseUrl) : '';
+  const token = typeof raw.token === 'string' ? raw.token.trim() : '';
+  if (!baseUrl || !token || !isAllowedServerUrl(baseUrl)) return null;
+  return { baseUrl, token };
+}
+
 export function loadConfig(): ServerConfig | null {
-  if (!canUseStorage()) {
-    return null;
-  }
+  if (!canUseStorage()) return null;
   try {
     const raw = window.localStorage.getItem(CONFIG_STORAGE_KEY);
-    if (!raw) {
-      return null;
-    }
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) {
-      return null;
-    }
-    const baseUrl = typeof parsed.baseUrl === 'string' ? normalizeBaseUrl(parsed.baseUrl) : '';
-    const token = typeof parsed.token === 'string' ? parsed.token.trim() : '';
-    if (!baseUrl || !token || !isAllowedServerUrl(baseUrl)) {
-      return null;
-    }
-    return { baseUrl, token };
+    if (!raw) return null;
+    return parseServerConfig(JSON.parse(raw));
   } catch {
     return null;
   }
 }
 
 export function saveConfig(config: ServerConfig): void {
-  if (!canUseStorage()) {
-    return;
-  }
+  if (!canUseStorage()) return;
   const clean: ServerConfig = {
     baseUrl: normalizeBaseUrl(config.baseUrl),
     token: config.token.trim(),
@@ -135,14 +107,12 @@ export function saveConfig(config: ServerConfig): void {
   try {
     window.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(clean));
   } catch {
-    // Ignore storage quota or private-mode restrictions; caller keeps in-memory state.
+    // Ignore storage quota or private-mode restrictions.
   }
 }
 
 export function clearConfig(): void {
-  if (!canUseStorage()) {
-    return;
-  }
+  if (!canUseStorage()) return;
   try {
     window.localStorage.removeItem(CONFIG_STORAGE_KEY);
   } catch {
@@ -150,31 +120,52 @@ export function clearConfig(): void {
   }
 }
 
-export function loadSnapshot(): CachedSnapshot | null {
-  if (!canUseStorage()) {
+type TauriInvokeFn = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+
+function getTauriInvoke(): TauriInvokeFn | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    __TAURI_INTERNALS__?: { invoke?: TauriInvokeFn };
+    __TAURI__?: { core?: { invoke?: TauriInvokeFn } };
+  };
+  if (typeof win.__TAURI_INTERNALS__?.invoke === 'function') {
+    return win.__TAURI_INTERNALS__.invoke;
+  }
+  if (typeof win.__TAURI__?.core?.invoke === 'function') {
+    return win.__TAURI__.core.invoke;
+  }
+  return null;
+}
+
+/**
+ * Loads server URL and token from the Tauri desktop backend (`everything-client`)
+ * when running inside the Tauri shell and nothing is saved in web settings.
+ */
+export async function loadTauriConfig(): Promise<ServerConfig | null> {
+  const invoke = getTauriInvoke();
+  if (!invoke) return null;
+  try {
+    const result = await invoke('load_client_config');
+    return parseServerConfig(result);
+  } catch {
     return null;
   }
+}
+
+export function loadSnapshot(): CachedSnapshot | null {
+  if (!canUseStorage()) return null;
   try {
     const raw = window.localStorage.getItem(SNAPSHOT_STORAGE_KEY);
-    if (!raw) {
-      return null;
-    }
+    if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed) || typeof parsed.savedAtIso !== 'string') {
-      return null;
-    }
+    if (!isRecord(parsed) || typeof parsed.savedAtIso !== 'string') return null;
     return {
       savedAtIso: parsed.savedAtIso,
-      today: isRecord(parsed.today) ? (parsed.today as unknown as TodaySummary) : null,
+      blocks: Array.isArray(parsed.blocks) ? (parsed.blocks as PlanBlockOccurrence[]) : [],
+      calendars: Array.isArray(parsed.calendars) ? (parsed.calendars as DeviceCalendar[]) : [],
+      events: Array.isArray(parsed.events) ? (parsed.events as DeviceCalendarEvent[]) : [],
       tasks: Array.isArray(parsed.tasks) ? (parsed.tasks as Task[]) : [],
       paraItems: Array.isArray(parsed.paraItems) ? (parsed.paraItems as ParaItem[]) : [],
-      health: isRecord(parsed.health) ? (parsed.health as unknown as HealthSummary) : null,
-      calendarMacro: Array.isArray(parsed.calendarMacro)
-        ? (parsed.calendarMacro as CalendarEvent[])
-        : [],
-      calendarMicro: Array.isArray(parsed.calendarMicro)
-        ? (parsed.calendarMicro as CalendarEvent[])
-        : [],
     };
   } catch {
     return null;
@@ -182,22 +173,54 @@ export function loadSnapshot(): CachedSnapshot | null {
 }
 
 export function saveSnapshot(snapshot: CachedSnapshot): void {
-  if (!canUseStorage()) {
-    return;
-  }
+  if (!canUseStorage()) return;
   try {
     window.localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
   } catch {
-    // Best-effort offline cache only.
+    // Best-effort read-only cache only.
   }
 }
 
 export function clearSnapshot(): void {
-  if (!canUseStorage()) {
-    return;
-  }
+  if (!canUseStorage()) return;
   try {
     window.localStorage.removeItem(SNAPSHOT_STORAGE_KEY);
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
+export function loadStoredSpaceKey(): string | null {
+  if (!canUseStorage()) return null;
+  try {
+    return window.localStorage.getItem(SPACE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredSpaceKey(key: string): void {
+  if (!canUseStorage()) return;
+  try {
+    window.localStorage.setItem(SPACE_STORAGE_KEY, key);
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
+export function loadShowAllCalendars(): boolean {
+  if (!canUseStorage()) return false;
+  try {
+    return window.localStorage.getItem(ALL_CALENDARS_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveShowAllCalendars(enabled: boolean): void {
+  if (!canUseStorage()) return;
+  try {
+    window.localStorage.setItem(ALL_CALENDARS_STORAGE_KEY, enabled ? '1' : '0');
   } catch {
     // Ignore storage restrictions.
   }

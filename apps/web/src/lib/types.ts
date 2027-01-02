@@ -1,0 +1,141 @@
+export type BlockRepeatRule = 'daily' | 'weekdays' | 'weekly';
+export type RepeatChoice = 'once' | BlockRepeatRule;
+export type CalendarViewMode = 'day' | 'week' | 'month';
+export type BlockEditScope = 'this' | 'all';
+
+export type SpaceSelection =
+  | { kind: 'personal' }
+  | { kind: 'project'; projectId: string }
+  | { kind: 'all' };
+
+export interface PlanBlockOccurrence {
+  id: string;
+  title: string;
+  taskId: string | null;
+  paraItemId: string | null;
+  startIso: string;
+  endIso: string;
+  repeat: BlockRepeatRule | null;
+  date: string;
+  rev: number;
+  seriesStartIso: string;
+}
+
+export interface CreateBlockRequest {
+  id: string;
+  title: string;
+  taskId?: string | null;
+  paraItemId?: string | null;
+  startIso: string;
+  endIso: string;
+  repeat?: BlockRepeatRule | null;
+}
+
+export interface PatchBlockRequest {
+  title?: string;
+  taskId?: string | null;
+  paraItemId?: string | null;
+  startIso?: string;
+  endIso?: string;
+  repeat?: BlockRepeatRule | null;
+}
+
+export interface DeviceCalendar {
+  key: string;
+  name: string;
+  color: string;
+  accessLevel?: number;
+  spaceId: string | null;
+  isKey: boolean;
+  ownerKey: string;
+}
+
+export interface DeviceCalendarEvent {
+  calendarKey: string;
+  eventId: number;
+  title: string;
+  startIso: string;
+  endIso: string;
+  allDay: boolean;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+export interface DeviceEventsResponse {
+  calendars: DeviceCalendar[];
+  events: DeviceCalendarEvent[];
+}
+
+export interface ResolvedEventItem {
+  kind: 'event';
+  id: string;
+  event: DeviceCalendarEvent;
+  calendar: DeviceCalendar | undefined;
+  color: string;
+  startMin: number;
+  endMin: number;
+}
+
+export interface ResolvedBlockItem {
+  kind: 'block';
+  id: string;
+  block: PlanBlockOccurrence;
+  startMin: number;
+  endMin: number;
+  paraLabel: string | null;
+  colorIndex: number | null;
+  isArea: boolean;
+}
+
+export type DayTimelineItem = ResolvedEventItem | ResolvedBlockItem;
+
+export interface ProjectTimeStrip {
+  projectId: string;
+  projectName: string;
+  startMin: number;
+  endMin: number;
+  label: string;
+  colorIndex: number;
+}
+
+export interface DaySchedule {
+  dateKey: string;
+  allDayEvents: Array<{ event: DeviceCalendarEvent; color: string; calendarName: string }>;
+  timedItems: DayTimelineItem[];
+  projectStrips: ProjectTimeStrip[];
+}
+
+export interface BlockDraft {
+  title: string;
+  taskId: string | null;
+  paraItemId: string | null;
+  date: string;
+  startTime: string;
+  endTime: string;
+  repeat: BlockRepeatRule | null;
+}
+
+export type BlockMutation =
+  | { kind: 'create'; body: CreateBlockRequest }
+  | { kind: 'patch'; id: string; body: PatchBlockRequest }
+  | { kind: 'remove'; id: string }
+  | { kind: 'skip'; id: string; date: string };
+
+export interface PopoverAnchor {
+  x: number;
+  y: number;
+}
+
+export interface PopoverState {
+  mode: 'create' | 'edit';
+  anchor: PopoverAnchor;
+  existing: PlanBlockOccurrence | null;
+  date: string;
+  startTime: string;
+  endTime: string;
+  title: string;
+  taskId: string | null;
+  paraItemId: string | null;
+  repeat: RepeatChoice;
+  scope: BlockEditScope;
+}

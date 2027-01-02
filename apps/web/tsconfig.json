@@ -4,5 +4,6 @@
     "strict": true,
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true
-  }
+  },
+  "exclude": ["tests"]
 }
