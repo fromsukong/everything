@@ -308,7 +308,7 @@
     gap: 10px;
     padding: 5px 6px;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: transparent;
     text-align: left;
     cursor: pointer;

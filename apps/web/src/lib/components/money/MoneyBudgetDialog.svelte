@@ -84,7 +84,7 @@
     width: 100%;
     padding: 9px 11px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--surface-subtle);
     font-size: 18px;
   }

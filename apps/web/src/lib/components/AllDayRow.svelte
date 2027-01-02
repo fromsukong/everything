@@ -86,7 +86,7 @@
   .less,
   .more {
     border: none;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-secondary);
     font-weight: 600;

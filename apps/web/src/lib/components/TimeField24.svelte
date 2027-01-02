@@ -181,7 +181,7 @@
     gap: 2px;
     height: 32px;
     padding: 0 4px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: var(--surface-subtle);
     color: var(--text);

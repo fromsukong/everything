@@ -351,8 +351,8 @@
     padding: 0 16px;
     border: none;
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--surface);
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
@@ -387,8 +387,8 @@
     padding: 0 12px;
     border: none;
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--surface);
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;

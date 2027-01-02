@@ -215,7 +215,7 @@
     min-width: 0;
     height: 30px;
     padding: 0 8px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text);
@@ -227,8 +227,8 @@
     padding: 0 10px;
     border: none;
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--surface);
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;

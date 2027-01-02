@@ -94,17 +94,17 @@
     font-style: italic;
   }
 
-  .cat-sleep { --tone: #5c6bc0; }
-  .cat-social { --tone: #c2458a; }
-  .cat-video { --tone: #d0503f; }
-  .cat-chat { --tone: #3c9a5f; }
-  .cat-work { --tone: #3b78c2; }
-  .cat-browser { --tone: #1f97a6; }
-  .cat-maps { --tone: #8d6e63; }
-  .cat-other { --tone: #8a8f98; }
-  .cat-computer { --tone: #607d8b; }
-  .cat-travel { --tone: #d9822b; }
-  .cat-planned { --tone: #7a86a8; }
+  .cat-sleep { --tone: var(--chart-3); }
+  .cat-social { --tone: var(--chart-4); }
+  .cat-video { --tone: var(--danger); }
+  .cat-chat { --tone: var(--success); }
+  .cat-work { --tone: var(--chart-2); }
+  .cat-browser { --tone: var(--info); }
+  .cat-maps { --tone: var(--warn); }
+  .cat-other { --tone: var(--text-muted); }
+  .cat-computer { --tone: var(--text-secondary); }
+  .cat-travel { --tone: var(--chart-5); }
+  .cat-planned { --tone: var(--accent); }
 
   .actual.cat-unknown {
     border: none;

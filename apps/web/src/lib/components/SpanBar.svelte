@@ -51,7 +51,7 @@
     margin: 0 3px 0 4px;
     padding: 0 6px;
     border: 1.5px solid var(--ev-color);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--ev-color) 16%, var(--surface));
     color: var(--text);
     font-size: 11px;

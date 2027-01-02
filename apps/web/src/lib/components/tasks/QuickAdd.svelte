@@ -248,8 +248,8 @@
     padding: 0 18px;
     border: none;
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--surface);
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
@@ -281,7 +281,7 @@
     height: 28px;
     padding: 0 6px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--surface-subtle);
     color: var(--text);
     font-size: 12px;
@@ -332,6 +332,6 @@
     color: var(--danger);
     background: var(--danger-soft);
     border: 1px solid var(--danger-border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
   }
 </style>

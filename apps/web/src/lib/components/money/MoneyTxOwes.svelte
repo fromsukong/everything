@@ -398,7 +398,7 @@
     height: 32px;
     padding: 0 8px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--text);
     font-size: 13px;
@@ -411,7 +411,7 @@
     height: 30px;
     padding: 0 9px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--text);
     font-size: 12px;
@@ -455,7 +455,7 @@
     justify-content: space-between;
     gap: 8px;
     padding: 6px 10px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--surface-hover);
     font-size: 13px;
   }

@@ -120,7 +120,7 @@
   .done .check:hover .circle {
     border-color: var(--accent);
     background: var(--accent);
-    color: var(--surface);
+    color: var(--accent-on);
   }
 
   .body {

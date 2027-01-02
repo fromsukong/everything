@@ -293,7 +293,7 @@
 
   .day-num.today {
     background: var(--accent);
-    color: var(--surface);
+    color: var(--accent-on);
     font-weight: 600;
   }
 
@@ -319,7 +319,7 @@
     margin: 0 3px 0 4px;
     padding: 0 6px;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     font-size: 11px;
     line-height: 16px;
     text-align: left;
@@ -380,7 +380,7 @@
     margin: 0 3px 0 4px;
     padding: 0 6px;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: transparent;
     font-size: 11px;
     font-weight: 600;

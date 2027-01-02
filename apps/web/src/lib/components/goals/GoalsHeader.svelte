@@ -79,8 +79,8 @@
     padding: 0 14px;
     border-radius: 999px;
     border: none;
-    background: var(--accent);
-    color: var(--surface);
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
@@ -88,7 +88,7 @@
   }
 
   .primary:hover {
-    background: var(--accent-hover);
+    background: var(--primary-btn-hover);
   }
 
   .settings {

@@ -30,7 +30,7 @@
     display: grid;
     place-items: center;
     border: 1px solid;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     font-size: 12px;
     font-weight: 600;
     line-height: 1;

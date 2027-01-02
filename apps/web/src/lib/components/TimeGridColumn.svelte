@@ -415,7 +415,7 @@
   }
 
   .block-card:hover {
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+    border-color: color-mix(in srgb, var(--block-border) 50%, transparent);
     z-index: 4;
   }
 

@@ -95,6 +95,8 @@
   }
 
   .headline {
+    font-family: var(--font-display);
+    font-variant-numeric: lining-nums tabular-nums;
     font-size: 34px;
     line-height: 1.15;
     letter-spacing: -0.02em;
@@ -102,6 +104,7 @@
   }
 
   .headline span {
+    font-family: var(--font-sans);
     font-size: 18px;
     letter-spacing: 0;
     color: var(--text-muted);
@@ -152,7 +155,7 @@
     gap: 5px;
     padding: 6px 0 4px;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: transparent;
     cursor: pointer;
   }
@@ -171,7 +174,7 @@
 
   .bar {
     width: 62%;
-    border-radius: 5px 5px 0 0;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
     background: var(--border);
   }
 

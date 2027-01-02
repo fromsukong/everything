@@ -256,7 +256,7 @@ function parseDeviceCalendar(raw: unknown): DeviceCalendar | null {
   return {
     key: raw.key,
     name: raw.name,
-    color: typeof raw.color === 'string' && raw.color.trim().length > 0 ? raw.color.trim() : '#1a73e8',
+    color: typeof raw.color === 'string' && raw.color.trim().length > 0 ? raw.color.trim() : '#c2410c',
     accessLevel: typeof raw.accessLevel === 'number' ? raw.accessLevel : undefined,
     spaceId: typeof raw.spaceId === 'string' && raw.spaceId.trim().length > 0 ? raw.spaceId : null,
     ownerKey: typeof raw.ownerKey === 'string' && raw.ownerKey.length > 0 ? raw.ownerKey : raw.key,

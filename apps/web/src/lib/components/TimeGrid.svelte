@@ -479,8 +479,10 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
+    font-family: var(--font-display);
+    font-variant-numeric: lining-nums tabular-nums;
     font-size: 20px;
-    font-weight: 400;
+    font-weight: 500;
     color: var(--text);
   }
 
@@ -490,8 +492,8 @@
 
   .day-head.today .dn {
     background: var(--accent);
-    color: var(--surface);
-    font-weight: 500;
+    color: var(--accent-on);
+    font-weight: 600;
   }
 
   .grid-scroll {

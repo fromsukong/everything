@@ -199,7 +199,7 @@
     width: 100%;
     padding: 0 10px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--surface-subtle);
     color: var(--text);
     font-size: 13px;

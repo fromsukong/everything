@@ -77,12 +77,12 @@
 
   .create {
     border-color: transparent;
-    background: var(--accent);
-    color: var(--surface);
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
   }
 
   .create:hover {
-    background: var(--accent-hover);
+    background: var(--primary-btn-hover);
   }
 
   .status {

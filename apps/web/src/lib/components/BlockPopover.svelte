@@ -604,7 +604,7 @@
   .kind-tab {
     height: 28px;
     border: none;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-secondary);
     font-size: 12px;
@@ -615,7 +615,7 @@
   .kind-tab.active {
     background: var(--surface);
     color: var(--accent-text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    border: 1px solid var(--border);
   }
 
   .no-cal-hint {
@@ -624,7 +624,7 @@
     color: var(--text-muted);
     background: var(--surface-subtle);
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     padding: 6px 9px;
   }
 
@@ -691,7 +691,7 @@
     justify-content: center;
     gap: 6px;
     padding: 5px 8px;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     border: 1px solid transparent;
     font-size: 12px;
     font-weight: 500;
@@ -756,7 +756,7 @@
   .field select {
     height: 32px;
     padding: 0 8px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: var(--surface-subtle);
     color: var(--text);
@@ -839,7 +839,7 @@
     width: 32px;
     height: 32px;
     flex-shrink: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text);
@@ -878,7 +878,7 @@
     min-width: 0;
     height: 32px;
     padding: 0 8px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text);
@@ -898,7 +898,7 @@
     color: var(--danger);
     background: var(--danger-soft);
     border: 1px solid var(--danger-border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     padding: 6px 9px;
   }
 
@@ -919,15 +919,15 @@
     padding: 0 18px;
     border: none;
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--surface);
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
   }
 
   .save-btn:hover {
-    background: var(--accent-hover);
+    background: var(--primary-btn-hover);
   }
 
   .ghost-btn {

@@ -172,7 +172,7 @@
     width: 100%;
     border: 1px solid transparent;
     background: transparent;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     padding: 6px 8px;
     display: flex;
     align-items: center;

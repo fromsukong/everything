@@ -332,7 +332,7 @@
     min-width: 122px;
     height: 36px;
     padding: 0 9px 0 10px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: var(--surface-subtle);
     color: var(--text);
@@ -378,7 +378,7 @@
     z-index: 1000;
     width: 268px;
     padding: 12px;
-    border-radius: 14px;
+    border-radius: var(--radius-xl);
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text);
@@ -473,7 +473,7 @@
   .dp-day.selected {
     background: var(--accent);
     border-color: var(--accent);
-    color: var(--surface);
+    color: var(--accent-on);
     font-weight: 600;
     opacity: 1;
   }
@@ -494,7 +494,7 @@
     font-size: 12px;
     font-weight: 500;
     padding: 4px 8px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     cursor: pointer;
   }
 

@@ -23,7 +23,7 @@ import type {
 export const PERSONAL_SPACE_KEY = '__personal__';
 export const ALL_SPACE_KEY = '__all__';
 
-export const DEFAULT_EVENT_COLOR = '#1a73e8';
+export const DEFAULT_EVENT_COLOR = '#c2410c';
 
 export interface RawProjectInterval {
   projectId: string;

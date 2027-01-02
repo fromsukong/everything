@@ -197,7 +197,7 @@
 
   .mini-day.today {
     background: var(--accent);
-    color: var(--surface);
+    color: var(--accent-on);
     font-weight: 600;
   }
 </style>

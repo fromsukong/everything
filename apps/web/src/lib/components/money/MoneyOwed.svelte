@@ -318,7 +318,7 @@
     font-size: 16px;
     line-height: 1;
     padding: 0 4px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
   }
 

@@ -122,7 +122,7 @@
   .money-dialog :global(.dialog-error) {
     margin: 0;
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     border: 1px solid var(--danger-border);
     background: var(--danger-soft);
     color: var(--danger);
@@ -148,12 +148,12 @@
 
   .money-dialog :global(.primary-btn) {
     border: none;
-    background: var(--accent);
-    color: var(--surface);
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
   }
 
   .money-dialog :global(.primary-btn:hover:not(:disabled)) {
-    background: var(--accent-hover);
+    background: var(--primary-btn-hover);
   }
 
   .money-dialog :global(.outline-btn) {

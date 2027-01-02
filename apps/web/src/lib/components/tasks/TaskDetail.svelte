@@ -327,7 +327,7 @@
     height: 30px;
     padding: 0 8px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--surface-subtle);
     font-size: 13px;
   }
@@ -380,14 +380,14 @@
     padding: 0 18px;
     border: none;
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--surface);
+    background: var(--primary-btn);
+    color: var(--primary-btn-text);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
   }
 
   .primary:hover {
-    background: var(--accent-hover);
+    background: var(--primary-btn-hover);
   }
 </style>

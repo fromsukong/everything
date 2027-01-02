@@ -102,7 +102,7 @@
     width: 100%;
     resize: vertical;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: transparent;
     padding: 6px 8px;
     field-sizing: content;
