@@ -167,7 +167,7 @@ class CalendarAndBackTest {
     }
 
     @Test
-    fun tappingTodayHeadlineOpensLinkedBlockOrEvent() {
+    fun tappingInProgressTimeRowsOpensLinkedBlockOrEvent() {
         val now = ZonedDateTime.of(2027, 1, 1, 11, 20, 0, 0, BangkokZone).toInstant()
         val project = ParaItemDto(id = "proj-a", title = "Project A", type = "project", status = "active")
         val block = PlanBlockDto(
@@ -212,7 +212,8 @@ class CalendarAndBackTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("In Deep writing until 12:00").performClick()
+        composeRule.onNodeWithText("In Deep writing until 12:00").assertDoesNotExist()
+        composeRule.onNodeWithText("Deep writing").performClick()
         assertEquals(block, openedBlock)
 
         composeRule.runOnIdle {
@@ -223,7 +224,8 @@ class CalendarAndBackTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("In Design review until 12:00").performClick()
+        composeRule.onNodeWithText("In Design review until 12:00").assertDoesNotExist()
+        composeRule.onNodeWithText("Design review").performClick()
         assertEquals(event, openedEvent)
     }
 }

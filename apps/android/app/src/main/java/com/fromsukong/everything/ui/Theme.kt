@@ -15,6 +15,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 @Immutable
+data class QuickActionPalette(
+    val icon: Color,
+    val soft: Color,
+)
+
+@Immutable
 data class EverythingColors(
     val bg: Color,
     val ink: Color,
@@ -36,6 +42,10 @@ data class EverythingColors(
     val warnSoft: Color,
     val info: Color,
     val chartColors: List<Color>,
+    val quickHabits: QuickActionPalette,
+    val quickGoals: QuickActionPalette,
+    val quickProjects: QuickActionPalette,
+    val quickContacts: QuickActionPalette,
     val isDark: Boolean,
 )
 
@@ -66,6 +76,10 @@ val LightEverythingColors = EverythingColors(
         Color(0xFFB8B8B8),
         Color(0xFFD4D4D4),
     ),
+    quickHabits = QuickActionPalette(icon = Color(0xFF0F766E), soft = Color(0xFFDDF3EE)),
+    quickGoals = QuickActionPalette(icon = Color(0xFF1E44E8), soft = Color(0xFFE6ECFF)),
+    quickProjects = QuickActionPalette(icon = Color(0xFF6D28D9), soft = Color(0xFFF1EAFE)),
+    quickContacts = QuickActionPalette(icon = Color(0xFFB45309), soft = Color(0xFFFEF3C7)),
     isDark = false,
 )
 
@@ -96,6 +110,10 @@ val DarkEverythingColors = EverythingColors(
         Color(0xFF6E6E6E),
         Color(0xFF454545),
     ),
+    quickHabits = QuickActionPalette(icon = Color(0xFF2DD4BF), soft = Color(0xFF0E2A26)),
+    quickGoals = QuickActionPalette(icon = Color(0xFF5C80FF), soft = Color(0xFF141C3D)),
+    quickProjects = QuickActionPalette(icon = Color(0xFFA78BFA), soft = Color(0xFF231A38)),
+    quickContacts = QuickActionPalette(icon = Color(0xFFFBBF24), soft = Color(0xFF33240A)),
     isDark = true,
 )
 

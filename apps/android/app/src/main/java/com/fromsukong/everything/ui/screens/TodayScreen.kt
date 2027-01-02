@@ -1,29 +1,17 @@
 package com.fromsukong.everything.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.filterCalendarsForSpace
@@ -33,24 +21,19 @@ import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.formatAsOfTimeBkk
 import com.fromsukong.everything.data.issueBadgeLabel
 import com.fromsukong.everything.domain.AgendaRow
-import com.fromsukong.everything.domain.HeadlineTarget
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildDaySchedule
 import com.fromsukong.everything.domain.buildSevenNightPills
 import com.fromsukong.everything.domain.buildTaskSecondLine
-import com.fromsukong.everything.domain.computeTodayHeadlineFromIntervals
-import com.fromsukong.everything.domain.ensureContrast
 import com.fromsukong.everything.domain.isTaskDueToday
 import com.fromsukong.everything.domain.isTaskOverdue
 import com.fromsukong.everything.domain.orderTasks
 import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.domain.remainingTodayRows
 import com.fromsukong.everything.domain.taskSpaceLabel
-import com.fromsukong.everything.domain.todayIntervalsFromSchedule
 import com.fromsukong.everything.domain.weightSevenDayDelta
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.money.formatTodayMoneySummary
-import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.NavRoute
@@ -114,52 +97,6 @@ fun TodayScreen(
         zone = BangkokZone,
         calendars = state.deviceCalendars,
     )
-    val headline = computeTodayHeadlineFromIntervals(
-        intervals = todayIntervalsFromSchedule(
-            schedule = todaySchedule,
-            paraItems = state.paraItems,
-            calendars = state.deviceCalendars,
-        ),
-        now = state.nowInstant,
-        zone = BangkokZone,
-    )
-    val bgArgb = colors.bg.toArgb()
-    val headlineTitle = remember(headline, bgArgb, colors.ink) {
-        buildAnnotatedString {
-            val prefix = headline.titlePrefix
-            val link = headline.titleLink
-            val suffix = headline.titleSuffix
-            val rawColor = headline.linkColorArgb
-            if (prefix != null && link != null && suffix != null && rawColor != null) {
-                val linkColor = Color(ensureContrast(rawColor, bgArgb, minRatio = 3.0))
-                withStyle(SpanStyle(color = colors.ink)) { append(prefix) }
-                withStyle(SpanStyle(color = linkColor)) { append(link) }
-                withStyle(SpanStyle(color = colors.ink)) { append(suffix) }
-            } else {
-                append(headline.title)
-            }
-        }
-    }
-    val headlineSubtitle = remember(headline, bgArgb, colors.muted) {
-        val rawSubtitle = headline.subtitle ?: return@remember null
-        buildAnnotatedString {
-            val prefix = headline.subtitlePrefix
-            val link = headline.subtitleLink
-            val rawColor = headline.linkColorArgb
-            if (prefix != null && link != null && rawColor != null) {
-                val linkColor = Color(ensureContrast(rawColor, bgArgb, minRatio = 4.5))
-                withStyle(SpanStyle(color = colors.muted)) { append(prefix) }
-                withStyle(SpanStyle(color = linkColor)) { append(link) }
-            } else {
-                append(rawSubtitle)
-            }
-        }
-    }
-    val onHeadlineClick: (() -> Unit)? = when (val target = headline.target) {
-        is HeadlineTarget.Event -> ({ onSelectEvent(target.event) })
-        is HeadlineTarget.Block -> ({ onSelectBlock(target.block) })
-        HeadlineTarget.None -> null
-    }
     val remainingRows = remainingTodayRows(todaySchedule, state.nowInstant, BangkokZone)
 
     val sourceTasks = state.allTasks.ifEmpty { state.today?.topTasks.orEmpty() }
@@ -233,28 +170,6 @@ fun TodayScreen(
                 onClick = onOpenTrackingSettings,
                 maxLines = 2,
             )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (onHeadlineClick != null) Modifier.clickable(onClick = onHeadlineClick) else Modifier)
-                .padding(horizontal = 20.dp, vertical = 2.dp),
-        ) {
-            Text(
-                text = headlineTitle,
-                style = MaterialTheme.typography.headlineLarge,
-                color = colors.ink,
-            )
-            if (headlineSubtitle != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = headlineSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.muted,
-                )
-            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))

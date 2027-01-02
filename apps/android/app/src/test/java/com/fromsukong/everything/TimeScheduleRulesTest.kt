@@ -9,10 +9,8 @@ import com.fromsukong.everything.domain.RawProjectInterval
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildAgendaDays
 import com.fromsukong.everything.domain.buildDaySchedule
-import com.fromsukong.everything.domain.computeTodayHeadlineFromIntervals
 import com.fromsukong.everything.domain.mergeProjectStripsForDay
 import com.fromsukong.everything.domain.remainingTodayRows
-import com.fromsukong.everything.domain.todayIntervalsFromSchedule
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -113,13 +111,6 @@ class TimeScheduleRulesTest {
         assertTrue(agenda[0].rows.any { it is AgendaRow.StripRow && it.timeLabel == "09:00" && it.strip.rowLabel() == "Project A time" })
 
         val now = ZonedDateTime.of(2027, 1, 1, 8, 30, 0, 0, BangkokZone).toInstant()
-        val headline = computeTodayHeadlineFromIntervals(todayIntervalsFromSchedule(day), now, BangkokZone)
-        assertEquals("Free until 09:00", headline.title)
-        assertEquals("30m \u00B7 then Project A time", headline.subtitle)
-
-        val duringStrip = ZonedDateTime.of(2027, 1, 1, 9, 45, 0, 0, BangkokZone).toInstant()
-        val activeHeadline = computeTodayHeadlineFromIntervals(todayIntervalsFromSchedule(day), duringStrip, BangkokZone)
-        assertEquals("In Project A time until 11:00", activeHeadline.title)
         assertFalse(remainingTodayRows(day, now, BangkokZone).toString().contains("SECRET_PROJ"))
     }
 

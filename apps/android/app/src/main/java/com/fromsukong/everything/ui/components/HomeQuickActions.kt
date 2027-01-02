@@ -2,7 +2,6 @@ package com.fromsukong.everything.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,11 +26,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.ui.EverythingColors
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.NavRoute
+import com.fromsukong.everything.ui.QuickActionPalette
 
 sealed interface HomeTarget {
     data class Route(val route: NavRoute) : HomeTarget
@@ -61,7 +63,20 @@ val HomeQuickActions: List<HomeQuickAction> = listOf(
     HomeQuickAction("contacts", "Contacts", HomeActionIcon.CONTACTS, HomeTarget.Route(NavRoute.Contacts)),
 )
 
-private const val QUICK_ACTION_COLUMNS = 4
+/**
+ * Resolves the distinct tinted tile palette for each Home quick action.
+ * These four colours are a deliberate Home-only exception to the single-accent rule.
+ */
+fun paletteForHomeAction(icon: HomeActionIcon, colors: EverythingColors): QuickActionPalette =
+    when (icon) {
+        HomeActionIcon.HABITS -> colors.quickHabits
+        HomeActionIcon.GOALS -> colors.quickGoals
+        HomeActionIcon.PROJECTS -> colors.quickProjects
+        HomeActionIcon.CONTACTS -> colors.quickContacts
+    }
+
+private const val QUICK_ACTION_COLUMNS = 2
+const val HOME_QUICK_TILE_TAG_PREFIX = "home_quick_tile_"
 
 @Composable
 fun HomeQuickActionsGrid(
@@ -73,12 +88,12 @@ fun HomeQuickActionsGrid(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         actions.chunked(QUICK_ACTION_COLUMNS).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 rowItems.forEach { action ->
                     HomeQuickActionTile(
@@ -102,22 +117,27 @@ private fun HomeQuickActionTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
-    val shape = RoundedCornerShape(12.dp)
+    val palette = paletteForHomeAction(action.icon, colors)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = modifier
-            .heightIn(min = 66.dp)
+            .heightIn(min = 96.dp)
+            .testTag("$HOME_QUICK_TILE_TAG_PREFIX${action.id}")
             .clip(shape)
-            .background(colors.sheet)
-            .border(1.dp, colors.line, shape)
+            .background(palette.soft)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
-        HomeQuickActionGlyph(icon = action.icon, color = colors.ink)
+        HomeQuickActionGlyph(
+            icon = action.icon,
+            color = palette.icon,
+            modifier = Modifier,
+        )
         Text(
             text = action.label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.titleSmall,
             color = colors.ink,
             maxLines = 1,
             softWrap = false,
@@ -132,18 +152,18 @@ private fun HomeQuickActionGlyph(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier.size(20.dp)) {
+    Canvas(modifier = modifier.size(32.dp)) {
         val w = size.width
         val h = size.height
-        val strokeWidth = 1.75.dp.toPx()
+        val strokeWidth = w * 0.075f
         val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val pad = strokeWidth * 0.6f
 
         when (icon) {
             HomeActionIcon.HABITS -> {
-                val cell = (minOf(w, h) - pad * 2f - 3.dp.toPx()) / 2f
-                val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                val gap = 3.dp.toPx()
+                val gap = w * 0.09f
+                val cell = (minOf(w, h) - pad * 2f - gap) / 2f
+                val corner = CornerRadius(w * 0.08f, w * 0.08f)
                 drawRoundRect(color, Offset(pad, pad), Size(cell, cell), corner, style = stroke)
                 drawRoundRect(color, Offset(pad + cell + gap, pad), Size(cell, cell), corner)
                 drawRoundRect(color, Offset(pad, pad + cell + gap), Size(cell, cell), corner)
