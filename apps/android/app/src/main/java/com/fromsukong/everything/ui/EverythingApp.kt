@@ -200,7 +200,9 @@ fun EverythingApp(
 
     LaunchedEffect(state.navStack) {
         val currentIds = state.navStack.entries.map { it.id }.toSet()
-        (previousIds.value - currentIds).forEach { removedId ->
+        // Keep root tab states alive across tab switches so Home and Account preserve scroll position.
+        val rootIds = setOf(NavRoute.Home.id, NavRoute.Account.id)
+        (previousIds.value - currentIds - rootIds).forEach { removedId ->
             stateHolder.removeState(removedId)
         }
         previousIds.value = currentIds
@@ -282,67 +284,73 @@ fun EverythingApp(
             .fillMaxSize()
             .background(colors.bg),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                AnimatedContent(
-                    targetState = state.navStack,
-                    contentKey = { it.top },
-                    transitionSpec = {
-                        when {
-                            targetState.size > initialState.size -> (
-                                slideInHorizontally(tween(NAV_ANIM_DURATION_MS)) { it } +
-                                    fadeIn(tween(NAV_ANIM_DURATION_MS))
-                                ).togetherWith(
-                                slideOutHorizontally(tween(NAV_ANIM_DURATION_MS)) { -it / 4 } +
-                                    fadeOut(tween(NAV_ANIM_DURATION_MS)),
-                            ).using(SizeTransform(clip = false))
-                            targetState.size < initialState.size -> (
-                                slideInHorizontally(tween(NAV_ANIM_DURATION_MS)) { -it / 4 } +
-                                    fadeIn(tween(NAV_ANIM_DURATION_MS))
-                                ).togetherWith(
-                                slideOutHorizontally(tween(NAV_ANIM_DURATION_MS)) { it } +
-                                    fadeOut(tween(NAV_ANIM_DURATION_MS)),
-                            ).using(SizeTransform(clip = false))
-                            else -> fadeIn(tween(150)).togetherWith(fadeOut(tween(150)))
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    label = "navStack",
-                ) { stack ->
-                    val route = stack.top
-                    stateHolder.SaveableStateProvider(route.id) {
-                        NavRouteContent(route = route, state = state, actions = actions)
-                    }
+        AnimatedContent(
+            targetState = state.navStack,
+            contentKey = { it.top },
+            transitionSpec = {
+                when {
+                    targetState.size > initialState.size -> (
+                        slideInHorizontally(tween(NAV_ANIM_DURATION_MS)) { it } +
+                            fadeIn(tween(NAV_ANIM_DURATION_MS))
+                        ).togetherWith(
+                        slideOutHorizontally(tween(NAV_ANIM_DURATION_MS)) { -it / 4 } +
+                            fadeOut(tween(NAV_ANIM_DURATION_MS)),
+                    ).using(SizeTransform(clip = false))
+                    targetState.size < initialState.size -> (
+                        slideInHorizontally(tween(NAV_ANIM_DURATION_MS)) { -it / 4 } +
+                            fadeIn(tween(NAV_ANIM_DURATION_MS))
+                        ).togetherWith(
+                        slideOutHorizontally(tween(NAV_ANIM_DURATION_MS)) { it } +
+                            fadeOut(tween(NAV_ANIM_DURATION_MS)),
+                    ).using(SizeTransform(clip = false))
+                    else -> fadeIn(tween(150)).togetherWith(fadeOut(tween(150)))
                 }
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .then(if (!showBottomBar) Modifier.navigationBarsPadding() else Modifier)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        containerColor = colors.ink,
-                        contentColor = colors.bg,
-                        actionColor = colors.accent,
-                    )
-                }
-            }
-            if (showBottomBar) {
-                BottomNavBar(
-                    activeRoot = state.navStack.top,
-                    onHome = { actions.onSwitchTab(NavRoute.Home) },
-                    onAdd = { actions.onOpenCapture(CaptureKind.TASK) },
-                    onAccount = { actions.onSwitchTab(NavRoute.Account) },
-                )
+            },
+            modifier = Modifier.fillMaxSize(),
+            label = "navStack",
+        ) { stack ->
+            val route = stack.top
+            stateHolder.SaveableStateProvider(route.id) {
+                NavRouteContent(route = route, state = state, actions = actions)
             }
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = if (showBottomBar) 65.dp else 0.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+                actionColor = colors.accent,
+            )
+        }
         EverythingOverlays(state = state, actions = actions)
+    }
+}
+
+/**
+ * Keeps the bottom bar inside each root route's own layout so pushing a page never shrinks
+ * or expands the exiting root's scroll viewport (which would otherwise clamp ScrollState).
+ */
+@Composable
+private fun RootTabScaffold(
+    activeRoot: NavRoute,
+    actions: EverythingAppActions,
+    content: @Composable (Modifier) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        content(Modifier.weight(1f).fillMaxWidth())
+        BottomNavBar(
+            activeRoot = activeRoot,
+            onHome = { actions.onSwitchTab(NavRoute.Home) },
+            onAdd = { actions.onOpenCapture(CaptureKind.TASK) },
+            onAccount = { actions.onSwitchTab(NavRoute.Account) },
+        )
     }
 }
 
@@ -353,26 +361,29 @@ private fun NavRouteContent(
     actions: EverythingAppActions,
 ) {
     when (route) {
-        NavRoute.Home -> TodayScreen(
-            state = state,
-            onOpenSpaces = actions.onOpenSpaces,
-            onOpenTime = { actions.onNavigate(NavRoute.Time) },
-            onSelectEvent = actions.onEventClick,
-            onSelectBlock = actions.onOpenExistingBlock,
-            onOpenTasks = { actions.onNavigate(NavRoute.Tasks) },
-            onOpenBody = { actions.onNavigate(NavRoute.Body) },
-            onOpenMoney = { actions.onNavigate(NavRoute.Money) },
-            onNavigate = actions.onNavigate,
-            onRequestCalendarPermission = actions.onRequestCalendarPermission,
-            onOpenSettings = actions.onOpenCalendarSettingsNotice,
-            onOpenTrackingSettings = actions.onOpenTrackingSettings,
-            onCompleteTask = actions.onCompleteTask,
-            onSelectTask = { actions.onSelectTask(it) },
-            onRequestHealthPermissions = actions.onRequestHealthPermissions,
-            onOpenHealthSettings = actions.onOpenHealthSettings,
-            onRetryFailedSync = actions.onRetryFailedSync,
-            onDiscardFailedSync = actions.onDiscardFailedSync,
-        )
+        NavRoute.Home -> RootTabScaffold(activeRoot = NavRoute.Home, actions = actions) { contentMod ->
+            TodayScreen(
+                state = state,
+                onOpenSpaces = actions.onOpenSpaces,
+                onOpenTime = { actions.onNavigate(NavRoute.Time) },
+                onSelectEvent = actions.onEventClick,
+                onSelectBlock = actions.onOpenExistingBlock,
+                onOpenTasks = { actions.onNavigate(NavRoute.Tasks) },
+                onOpenBody = { actions.onNavigate(NavRoute.Body) },
+                onOpenMoney = { actions.onNavigate(NavRoute.Money) },
+                onNavigate = actions.onNavigate,
+                onRequestCalendarPermission = actions.onRequestCalendarPermission,
+                onOpenSettings = actions.onOpenCalendarSettingsNotice,
+                onOpenTrackingSettings = actions.onOpenTrackingSettings,
+                onCompleteTask = actions.onCompleteTask,
+                onSelectTask = { actions.onSelectTask(it) },
+                onRequestHealthPermissions = actions.onRequestHealthPermissions,
+                onOpenHealthSettings = actions.onOpenHealthSettings,
+                onRetryFailedSync = actions.onRetryFailedSync,
+                onDiscardFailedSync = actions.onDiscardFailedSync,
+                modifier = contentMod,
+            )
+        }
         NavRoute.Tasks -> TasksScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
@@ -453,11 +464,14 @@ private fun NavRouteContent(
             onSelectContact = actions.onSelectPerson,
             onRefresh = actions.onRefreshContacts,
         )
-        NavRoute.Account -> AccountScreen(
-            state = state,
-            onNavigate = actions.onNavigate,
-            onOpenSettingsPage = actions.onOpenSettingsPage,
-        )
+        NavRoute.Account -> RootTabScaffold(activeRoot = NavRoute.Account, actions = actions) { contentMod ->
+            AccountScreen(
+                state = state,
+                onNavigate = actions.onNavigate,
+                onOpenSettingsPage = actions.onOpenSettingsPage,
+                modifier = contentMod,
+            )
+        }
         is NavRoute.Settings -> SettingsScreen(
             page = route.page,
             state = state,

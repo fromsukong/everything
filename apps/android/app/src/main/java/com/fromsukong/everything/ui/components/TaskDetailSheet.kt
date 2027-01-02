@@ -442,7 +442,7 @@ private fun ChecklistItemRow(
                 Text(
                     text = "✓",
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.bg,
+                    color = colors.onAccent,
                 )
             }
         }

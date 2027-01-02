@@ -78,7 +78,7 @@ internal fun TimeBlockWidgetContent(
     val rootMod = GlanceModifier
         .fillMaxSize()
         .appWidgetBackground()
-        .cornerRadius(20.dp)
+        .cornerRadius(16.dp)
         .background(WidgetBg)
         .padding(horizontal = 14.dp, vertical = 12.dp)
         .semantics { testTag = WidgetTestTags.ROOT }

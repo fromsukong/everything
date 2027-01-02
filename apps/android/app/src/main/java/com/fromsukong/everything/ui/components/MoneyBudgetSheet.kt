@@ -100,8 +100,8 @@ fun MoneyBudgetSheetContent(
             onClick = { onSave(rawAmount) },
             enabled = !isSaving,
             colors = ButtonDefaults.buttonColors(
-                containerColor = colors.accent,
-                contentColor = colors.bg,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {

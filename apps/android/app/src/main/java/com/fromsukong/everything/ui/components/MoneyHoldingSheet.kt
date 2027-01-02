@@ -106,7 +106,7 @@ fun MoneyHoldingSheetContent(
         Button(
             onClick = { onSave(HoldingInput(asset, place, quantity, asOf)) },
             enabled = !sheet.saving,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.bg),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(if (sheet.saving) "Saving…" else "Save holding")

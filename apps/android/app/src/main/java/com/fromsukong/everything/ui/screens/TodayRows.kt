@@ -39,6 +39,7 @@ import com.fromsukong.everything.domain.TaskSecondLine
 import com.fromsukong.everything.domain.formatNapBadge
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.components.HairlineDivider
+import com.fromsukong.everything.ui.figureTextStyle
 import java.util.Locale
 import kotlin.math.abs
 
@@ -187,11 +188,15 @@ internal fun BodySummaryRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val sleepLabel = sleepDurationMinutes?.takeIf { it > 0 }?.let(::formatDurationMinutes) ?: "—"
             Text(
-                text = sleepDurationMinutes?.takeIf { it > 0 }?.let(::formatDurationMinutes) ?: "—",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Medium,
+                text = sleepLabel,
+                style = figureTextStyle(
+                    sleepLabel,
+                    MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
                 ),
                 color = colors.ink,
                 maxLines = 1,

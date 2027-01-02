@@ -26,6 +26,7 @@ import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.money.formatContactBalanceStatus
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 
@@ -42,20 +43,18 @@ fun ContactsScreen(
     val contacts = state.moneyOwes.contacts
     val error = state.moneyOwes.error
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+    FixedHeaderScaffold(
+        modifier = modifier,
+        contentTestTag = "scroll_contacts",
+        header = {
+            HeaderBar(
+                leadingText = "Contacts",
+                onBack = onBack,
+                onAdd = onAddContact,
+                addContentDescription = "Add contact",
+            )
+        },
     ) {
-        HeaderBar(
-            leadingText = "Contacts",
-            onBack = onBack,
-            onAdd = onAddContact,
-            addContentDescription = "Add contact",
-        )
-        HairlineDivider()
 
         if (!error.isNullOrBlank()) {
             Row(
@@ -131,8 +130,8 @@ private fun ContactListRow(
 ) {
     val colors = EverythingThemeTokens.colors
     val statusColor = when {
-        contact.balanceSatang > 0L -> colors.accent
-        contact.balanceSatang < 0L -> colors.warn
+        contact.balanceSatang > 0L -> colors.success
+        contact.balanceSatang < 0L -> colors.danger
         else -> colors.muted
     }
     Row(

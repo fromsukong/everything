@@ -38,6 +38,7 @@ import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.domain.taskSpaceLabel
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
@@ -69,22 +70,21 @@ fun TasksScreen(
         zone = BangkokZone,
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+    FixedHeaderScaffold(
+        modifier = modifier,
+        contentTestTag = "scroll_tasks",
+        header = {
+            HeaderBar(
+                leadingText = "Tasks",
+                selectedSpace = effectiveSpace,
+                selectedProject = state.selectedProject,
+                onOpenSpaces = onOpenSpaces,
+                onBack = onBack,
+                onAdd = onAddTask,
+                addContentDescription = "New task",
+            )
+        },
     ) {
-        HeaderBar(
-            leadingText = "Tasks",
-            selectedSpace = effectiveSpace,
-            selectedProject = state.selectedProject,
-            onOpenSpaces = onOpenSpaces,
-            onBack = onBack,
-            onAdd = onAddTask,
-            addContentDescription = "New task",
-        )
 
         if (groups.isEmpty() && githubIssues.isEmpty()) {
             val emptyText = when (effectiveSpace) {

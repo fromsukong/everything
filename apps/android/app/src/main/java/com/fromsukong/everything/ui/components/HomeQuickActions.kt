@@ -102,7 +102,7 @@ private fun HomeQuickActionTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier
             .heightIn(min = 66.dp)

@@ -144,7 +144,7 @@ internal fun DraggableTimelineBlock(
                 .offset(x = leftDp, y = labelTopDp)
                 .zIndex(20f)
                 .clip(RoundedCornerShape(6.dp))
-                .background(colors.ink)
+                .background(colors.primary)
                 .padding(horizontal = 7.dp, vertical = 2.dp),
         ) {
             Text(
@@ -153,7 +153,7 @@ internal fun DraggableTimelineBlock(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 ),
-                color = colors.bg,
+                color = colors.onPrimary,
                 maxLines = 1,
             )
         }

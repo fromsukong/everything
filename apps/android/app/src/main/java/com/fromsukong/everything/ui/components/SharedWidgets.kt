@@ -189,28 +189,21 @@ fun CheckGlyph(
 }
 
 @Composable
-fun BackArrowGlyph(
+fun ChevronLeftGlyph(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier.size(18.dp)) {
         val stroke = 2.dp.toPx()
         val path = Path().apply {
-            moveTo(size.width * 0.52f, size.height * 0.18f)
-            lineTo(size.width * 0.18f, size.height * 0.50f)
-            lineTo(size.width * 0.52f, size.height * 0.82f)
+            moveTo(size.width * 0.62f, size.height * 0.20f)
+            lineTo(size.width * 0.32f, size.height * 0.50f)
+            lineTo(size.width * 0.62f, size.height * 0.80f)
         }
         drawPath(
             path = path,
             color = color,
             style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-        drawLine(
-            color = color,
-            start = Offset(size.width * 0.20f, size.height * 0.50f),
-            end = Offset(size.width * 0.86f, size.height * 0.50f),
-            strokeWidth = stroke,
-            cap = StrokeCap.Round,
         )
     }
 }
@@ -224,12 +217,12 @@ fun AddSquareButton(
     enabled: Boolean = true,
 ) {
     val colors = EverythingThemeTokens.colors
-    val bgColor = if (enabled) colors.accent else colors.line
-    val fgColor = if (enabled) colors.bg else colors.muted
+    val bgColor = if (enabled) colors.accent else colors.softFill
+    val fgColor = if (enabled) colors.onAccent else colors.muted
     Box(
         modifier = modifier
             .size(width = 48.dp, height = 46.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
             .semantics { contentDescription = contentDescriptionText }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),

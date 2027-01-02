@@ -16,10 +16,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,13 +44,20 @@ internal fun TimeAgendaView(
     emptyMessage: String,
     onEventClick: (DeviceCalendarEvent) -> Unit,
     onBlockClick: (PlanBlockDto) -> Unit,
+    onScrolledChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
+    val scrollState = rememberScrollState()
+    val isScrolled by remember(scrollState) { derivedStateOf { scrollState.value > 0 } }
+    LaunchedEffect(isScrolled) {
+        onScrolledChange(isScrolled)
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .testTag("scroll_time_agenda")
+            .verticalScroll(scrollState),
     ) {
         if (agendaDays.isEmpty()) {
             SectionHeader(title = "TODAY")

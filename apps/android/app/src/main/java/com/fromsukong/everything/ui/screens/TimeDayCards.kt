@@ -80,7 +80,7 @@ internal fun ProjectStripBlock(
             .offset(x = gutterWidthDp, y = topDp)
             .width(trackWidth)
             .height(heightDp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(base.copy(alpha = if (colors.isDark) 0.18f else 0.12f))
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
@@ -98,7 +98,7 @@ internal fun ProjectStripBlock(
 internal fun TimelineEventCard(event: DeviceCalendarEvent, modifier: Modifier, onClick: () -> Unit) {
     val colors = EverythingThemeTokens.colors
     val calColor = Color(event.color)
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(6.dp)
     Row(
         modifier = modifier
             .clip(shape)
@@ -135,7 +135,7 @@ internal fun TimelineBlockCard(
         else -> 0.22f
     }
     val fill = lerp(colors.bg, accent, fillAlpha)
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(6.dp)
     val isRepeat = parseBlockRepeatRule(block.repeat) != null
     val label = if (isRepeat) "${block.title} \u21BB" else block.title
     Column(

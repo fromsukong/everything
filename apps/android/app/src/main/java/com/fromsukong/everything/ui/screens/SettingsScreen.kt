@@ -39,6 +39,7 @@ import com.fromsukong.everything.tracking.PhoneSource
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.SettingsPage
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 
@@ -67,17 +68,13 @@ fun SettingsScreen(
 ) {
     val colors = EverythingThemeTokens.colors
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
+    FixedHeaderScaffold(
+        containerModifier = Modifier
             .navigationBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
+            .imePadding(),
+        contentTestTag = "scroll_settings_${page.id}",
+        header = { HeaderBar(leadingText = page.title, onBack = onClose) },
     ) {
-        HeaderBar(leadingText = page.title, onBack = onClose)
-        HairlineDivider()
 
         when (page) {
             SettingsPage.CALENDARS -> CalendarsSettingsSection(
@@ -302,11 +299,11 @@ private fun ServerSettingsContent(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(colors.accent)
+                    .background(colors.primary)
                     .clickable { validationError = onSaveServer(baseUrl, bearerToken, deviceId) }
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             ) {
-                Text("Save", style = MaterialTheme.typography.labelLarge, color = colors.bg)
+                Text("Save", style = MaterialTheme.typography.labelLarge, color = colors.onPrimary)
             }
         }
     }

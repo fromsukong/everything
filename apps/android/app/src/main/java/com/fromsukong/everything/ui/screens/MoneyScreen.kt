@@ -31,9 +31,11 @@ import com.fromsukong.everything.money.formatMonthLabel
 import com.fromsukong.everything.money.formatStatementDate
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
+import com.fromsukong.everything.ui.figureTextStyle
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -68,20 +70,19 @@ fun MoneyScreen(
     val isAllSpace = state.effectiveSpace == SpaceSelection.All
     val watchingCount = state.moneyApps.count { it.enabled }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+    FixedHeaderScaffold(
+        modifier = modifier,
+        contentTestTag = "scroll_money",
+        header = {
+            HeaderBar(
+                leadingText = "Wealth",
+                selectedSpace = state.effectiveSpace,
+                selectedProject = state.selectedProject,
+                onOpenSpaces = onOpenSpaces,
+                onBack = onBack,
+            )
+        },
     ) {
-        HeaderBar(
-            leadingText = "Wealth",
-            selectedSpace = state.effectiveSpace,
-            selectedProject = state.selectedProject,
-            onOpenSpaces = onOpenSpaces,
-            onBack = onBack,
-        )
 
         if (!state.moneyError.isNullOrBlank()) {
             Text(
@@ -135,10 +136,11 @@ fun MoneyScreen(
         ) {
             if (budget != null && left != null) {
                 val isOver = left < 0L
+                val heroText = if (isOver) "${formatBaht(abs(left))} over" else "${formatBaht(left)} left"
                 Text(
-                    text = if (isOver) "${formatBaht(abs(left))} over" else "${formatBaht(left)} left",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = if (isOver) colors.warn else colors.ink,
+                    text = heroText,
+                    style = figureTextStyle(heroText, MaterialTheme.typography.headlineLarge),
+                    color = if (isOver) colors.danger else colors.ink,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -147,9 +149,10 @@ fun MoneyScreen(
                     color = colors.muted,
                 )
             } else {
+                val heroText = "${formatBaht(spent)} spent"
                 Text(
-                    text = "${formatBaht(spent)} spent",
-                    style = MaterialTheme.typography.headlineLarge,
+                    text = heroText,
+                    style = figureTextStyle(heroText, MaterialTheme.typography.headlineLarge),
                     color = colors.ink,
                 )
                 if (!isAllSpace) {

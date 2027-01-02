@@ -123,7 +123,7 @@ fun MoneyContactSheetContent(
         Button(
             onClick = { onSaveContact(contact?.id ?: sheet.draftId, name, note.ifBlank { null }) },
             enabled = !sheet.saving,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.bg),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(if (sheet.saving) "Saving…" else if (contact == null) "Add person" else "Save person")
@@ -312,7 +312,7 @@ fun MoneyQuickOweSheetContent(
         Button(
             onClick = { onSave(clientId, selectedContact?.id.orEmpty(), kind, amount, date, note.ifBlank { null }) },
             enabled = !saving,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.bg),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(if (saving) "Saving…" else "Save")

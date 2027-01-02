@@ -41,6 +41,7 @@ import com.fromsukong.everything.habits.formatHabitWeekSummary
 import com.fromsukong.everything.habits.habitKindLabel
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 
@@ -55,20 +56,18 @@ fun HabitsScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+    FixedHeaderScaffold(
+        modifier = modifier,
+        contentTestTag = "scroll_habits",
+        header = {
+            HeaderBar(
+                leadingText = "Habits",
+                onBack = onBack,
+                onAdd = onNewHabit,
+                addContentDescription = "New habit",
+            )
+        },
     ) {
-        HeaderBar(
-            leadingText = "Habits",
-            onBack = onBack,
-            onAdd = onNewHabit,
-            addContentDescription = "New habit",
-        )
-        HairlineDivider()
 
         Text(
             text = "Habits are tracked from NFC tags, workouts, sleep, and steps. Nothing is ticked by hand.",
@@ -160,17 +159,17 @@ private fun HabitCard(
     onLinkTag: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     val weeks = buildHabitWeeks(habit.days, weekCount = 5)
     val todayColor = when (habit.today) {
-        HabitDayState.DONE -> colors.accent
+        HabitDayState.DONE -> colors.success
         HabitDayState.MISSED -> colors.warn
         else -> colors.muted
     }
     val todayBg = when (habit.today) {
-        HabitDayState.DONE -> colors.accentSoft
+        HabitDayState.DONE -> colors.success.copy(alpha = 0.14f)
         HabitDayState.MISSED -> colors.warn.copy(alpha = 0.14f)
-        else -> colors.bg
+        else -> colors.softFill
     }
 
     Column(
@@ -298,7 +297,7 @@ private fun HabitDayCell(day: HabitDayDto?) {
             modifier = Modifier
                 .size(16.dp)
                 .clip(shape)
-                .background(colors.accent),
+                .background(colors.success),
         )
         HabitDayState.MISSED -> Box(
             modifier = Modifier
@@ -338,7 +337,7 @@ private fun HabitLegendRow(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendSwatch(color = colors.accent, label = "Done")
+        LegendSwatch(color = colors.success, label = "Done")
         LegendSwatch(color = colors.warn.copy(alpha = 0.5f), label = "Missed")
         LegendSwatch(color = colors.accentSoft, border = colors.accent.copy(alpha = 0.7f), label = "Pending")
         LegendSwatch(color = colors.line.copy(alpha = 0.7f), label = "No data")

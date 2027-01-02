@@ -196,7 +196,7 @@ private fun CalendarSpacePicker(
 ) {
     val colors = EverythingThemeTokens.colors
     var expanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(10.dp)
     val label = "Space: ${selectedProject?.title ?: "Life"}"
 
     Box {

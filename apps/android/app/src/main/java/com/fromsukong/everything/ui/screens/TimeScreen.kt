@@ -15,6 +15,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +41,7 @@ import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.TimeTab
 import com.fromsukong.everything.ui.components.HeaderBar
+import com.fromsukong.everything.ui.components.HeaderScrollDivider
 import com.fromsukong.everything.widget.defaultNewBlockStart
 import java.time.LocalDate
 import java.time.LocalTime
@@ -70,6 +76,10 @@ fun TimeScreen(
     )
 
     val headingDate = if (state.timeTab == TimeTab.DAY) selectedDate else today
+    val tabStateHolder = rememberSaveableStateHolder()
+    var dayScrolled by remember { mutableStateOf(false) }
+    var agendaScrolled by remember { mutableStateOf(false) }
+    val isHeaderScrolled = if (state.timeTab == TimeTab.DAY) dayScrolled else agendaScrolled
 
     Column(
         modifier = modifier
@@ -93,6 +103,7 @@ fun TimeScreen(
             },
             addContentDescription = "New block",
         )
+        HeaderScrollDivider(isScrolled = isHeaderScrolled)
 
         Row(
             modifier = Modifier
@@ -111,51 +122,55 @@ fun TimeScreen(
                 QuietActionRow("No calendar in this space yet", "Settings", onOpenSettings)
         }
 
-        if (state.timeTab == TimeTab.DAY) {
-            val daySchedule = buildDaySchedule(
-                date = selectedDate,
-                events = state.calendarEvents,
-                blocks = state.blocks,
-                space = effectiveSpace,
-                calendarSpaceMap = state.calendarSpaceIds,
-                paraItems = state.paraItems,
-                calendarPermissionGranted = state.calendarPermissionGranted,
-                zone = BangkokZone,
-                calendars = state.deviceCalendars,
-            )
-            TimeDayView(
-                schedule = daySchedule,
-                today = today,
-                nowInstant = state.nowInstant,
-                onPrevDay = { onTimeDateChange(selectedDate.minusDays(1)) },
-                onNextDay = { onTimeDateChange(selectedDate.plusDays(1)) },
-                onJumpToday = { onTimeDateChange(today) },
-                onEventClick = onEventClick,
-                onBlockClick = onBlockClick,
-                onBlockMoveOrResize = { block, range -> onBlockMoveOrResize(block, selectedDate, range) },
-                onEmptySlotClick = { time -> onEmptySlotClick(selectedDate, time) },
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            val agendaDays = buildAgendaDays(
-                events = state.calendarEvents,
-                blocks = state.blocks,
-                today = today,
-                days = 28,
-                space = effectiveSpace,
-                calendarSpaceMap = state.calendarSpaceIds,
-                paraItems = state.paraItems,
-                calendarPermissionGranted = state.calendarPermissionGranted,
-                zone = BangkokZone,
-                calendars = state.deviceCalendars,
-            )
-            TimeAgendaView(
-                agendaDays = agendaDays,
-                emptyMessage = "No events or blocks in the next 28 days.",
-                onEventClick = onEventClick,
-                onBlockClick = onBlockClick,
-                modifier = Modifier.weight(1f),
-            )
+        tabStateHolder.SaveableStateProvider(state.timeTab.name) {
+            if (state.timeTab == TimeTab.DAY) {
+                val daySchedule = buildDaySchedule(
+                    date = selectedDate,
+                    events = state.calendarEvents,
+                    blocks = state.blocks,
+                    space = effectiveSpace,
+                    calendarSpaceMap = state.calendarSpaceIds,
+                    paraItems = state.paraItems,
+                    calendarPermissionGranted = state.calendarPermissionGranted,
+                    zone = BangkokZone,
+                    calendars = state.deviceCalendars,
+                )
+                TimeDayView(
+                    schedule = daySchedule,
+                    today = today,
+                    nowInstant = state.nowInstant,
+                    onPrevDay = { onTimeDateChange(selectedDate.minusDays(1)) },
+                    onNextDay = { onTimeDateChange(selectedDate.plusDays(1)) },
+                    onJumpToday = { onTimeDateChange(today) },
+                    onEventClick = onEventClick,
+                    onBlockClick = onBlockClick,
+                    onBlockMoveOrResize = { block, range -> onBlockMoveOrResize(block, selectedDate, range) },
+                    onEmptySlotClick = { time -> onEmptySlotClick(selectedDate, time) },
+                    onScrolledChange = { dayScrolled = it },
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                val agendaDays = buildAgendaDays(
+                    events = state.calendarEvents,
+                    blocks = state.blocks,
+                    today = today,
+                    days = 28,
+                    space = effectiveSpace,
+                    calendarSpaceMap = state.calendarSpaceIds,
+                    paraItems = state.paraItems,
+                    calendarPermissionGranted = state.calendarPermissionGranted,
+                    zone = BangkokZone,
+                    calendars = state.deviceCalendars,
+                )
+                TimeAgendaView(
+                    agendaDays = agendaDays,
+                    emptyMessage = "No events or blocks in the next 28 days.",
+                    onEventClick = onEventClick,
+                    onBlockClick = onBlockClick,
+                    onScrolledChange = { agendaScrolled = it },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

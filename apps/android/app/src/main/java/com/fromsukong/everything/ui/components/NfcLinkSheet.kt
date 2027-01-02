@@ -86,7 +86,7 @@ fun NfcLinkSheetContent(
                 )
                 Button(
                     onClick = onDone,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.bg),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Done")
@@ -103,7 +103,7 @@ fun NfcLinkSheetContent(
                 if (status.openNfcSettings) {
                     Button(
                         onClick = onOpenNfcSettings,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.bg),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Open NFC settings")
@@ -114,7 +114,7 @@ fun NfcLinkSheetContent(
                 } else {
                     Button(
                         onClick = onTryAgain,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.bg),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Try again")

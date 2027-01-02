@@ -81,7 +81,7 @@ fun BottomNavBar(
                     contentDescriptionText = "Quick capture",
                     modifier = Modifier
                         .size(width = 56.dp, height = 42.dp)
-                        .clip(RoundedCornerShape(14.dp)),
+                        .clip(RoundedCornerShape(12.dp)),
                 )
             }
 

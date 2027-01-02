@@ -162,8 +162,8 @@ fun FirstRunScreen(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.accent)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.primary)
                     .clickable {
                         validationError = onSave(baseUrl, bearerToken, deviceId)
                     }
@@ -172,7 +172,7 @@ fun FirstRunScreen(
                 Text(
                     text = "Connect",
                     style = MaterialTheme.typography.labelLarge,
-                    color = colors.bg,
+                    color = colors.onPrimary,
                 )
             }
         }

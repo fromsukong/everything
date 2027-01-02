@@ -168,7 +168,7 @@ fun HabitSheetContent(
                     Text(
                         text = count.toString(),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) colors.bg else colors.ink,
+                        color = if (selected) colors.onAccent else colors.ink,
                     )
                 }
             }
@@ -351,7 +351,7 @@ fun HabitSheetContent(
                 )
             },
             enabled = !sheet.saving,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.bg),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(if (sheet.saving) "Saving…" else "Save habit")

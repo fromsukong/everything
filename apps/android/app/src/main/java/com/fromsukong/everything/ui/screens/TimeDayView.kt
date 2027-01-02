@@ -23,12 +23,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.data.BangkokZone
@@ -64,17 +70,28 @@ internal fun TimeDayView(
     onBlockClick: (PlanBlockDto) -> Unit,
     onBlockMoveOrResize: (PlanBlockDto, DragTimeRange) -> Unit = { _, _ -> },
     onEmptySlotClick: (LocalTime) -> Unit,
+    onScrolledChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
     val density = LocalDensity.current
     val hourHeightPx = with(density) { HourHeightDp.toPx() }
-    val initialScrollPx = remember(schedule.date) {
+    val initialScrollPx = remember(schedule.date, hourHeightPx) {
         (defaultDayScrollHour(schedule.date, today, nowInstant, BangkokZone) * hourHeightPx).toInt()
     }
     val scrollState = rememberScrollState(initial = initialScrollPx)
-    LaunchedEffect(schedule.date) {
-        scrollState.scrollTo(initialScrollPx)
+    val dateKey = schedule.date.toString()
+    var lastDateKey by rememberSaveable { mutableStateOf(dateKey) }
+    LaunchedEffect(dateKey) {
+        // Only jump to default scroll hour when the user changes date, never on back-navigation restore.
+        if (lastDateKey != dateKey) {
+            lastDateKey = dateKey
+            scrollState.scrollTo(initialScrollPx)
+        }
+    }
+    val isScrolled by remember(scrollState) { derivedStateOf { scrollState.value > 0 } }
+    LaunchedEffect(isScrolled) {
+        onScrolledChange(isScrolled)
     }
 
     val dayStartMs = schedule.date.atStartOfDay(BangkokZone).toInstant().toEpochMilli()
@@ -152,6 +169,7 @@ internal fun TimeDayView(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("scroll_time_day")
                 .verticalScroll(scrollState),
         ) {
             BoxWithConstraints(

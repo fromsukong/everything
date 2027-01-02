@@ -43,6 +43,7 @@ import com.fromsukong.everything.domain.sleepPillHeightFraction
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
@@ -68,19 +69,18 @@ fun BodyScreen(
     val weights = health?.weightHistory.orEmpty().take(14)
     var weightInput by remember { mutableStateOf("") }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+    FixedHeaderScaffold(
+        modifier = modifier,
+        contentTestTag = "scroll_body",
+        header = {
+            HeaderBar(
+                leadingText = "Body",
+                onBack = onBack,
+                onAdd = onAddWeight,
+                addContentDescription = "Log weight",
+            )
+        },
     ) {
-        HeaderBar(
-            leadingText = "Body",
-            onBack = onBack,
-            onAdd = onAddWeight,
-            addContentDescription = "Log weight",
-        )
 
         if (!state.lastHealthError.isNullOrBlank()) {
             Text(

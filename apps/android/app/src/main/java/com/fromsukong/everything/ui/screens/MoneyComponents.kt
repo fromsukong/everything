@@ -161,7 +161,7 @@ internal fun MoneyTxRow(
         if (tx.treatment == "debt" || tx.treatment == "not_spending") add(treatmentLabel(tx.treatment))
     }
     val amountColor = when {
-        tx.treatment == "income" -> colors.accent
+        tx.treatment == "income" -> colors.success
         tx.treatment == "debt" || tx.treatment == "not_spending" -> colors.muted
         else -> colors.ink
     }

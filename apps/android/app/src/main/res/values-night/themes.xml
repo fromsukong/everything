@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ev_bg">#101215</color>
+    <color name="ev_bg">#0A0A0A</color>
     <style name="Theme.Everything" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ev_bg</item>
     </style>

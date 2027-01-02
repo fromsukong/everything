@@ -40,6 +40,7 @@ import com.fromsukong.everything.goals.formatGoalTargetDate
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.components.CheckGlyph
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
@@ -62,20 +63,18 @@ fun GoalsScreen(
     val finishedGoals = state.goals.filter { it.status != GoalStatus.ACTIVE }
     val serverMissing = state.goalsError == GOALS_SERVER_MISSING_MESSAGE
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+    FixedHeaderScaffold(
+        modifier = modifier,
+        contentTestTag = "scroll_goals",
+        header = {
+            HeaderBar(
+                leadingText = "Goals",
+                onBack = onBack,
+                onAdd = if (!serverMissing) onNewGoal else null,
+                addContentDescription = "New goal",
+            )
+        },
     ) {
-        HeaderBar(
-            leadingText = "Goals",
-            onBack = onBack,
-            onAdd = if (!serverMissing) onNewGoal else null,
-            addContentDescription = "New goal",
-        )
-        HairlineDivider()
 
         if (!state.goalsError.isNullOrBlank()) {
             Column(
@@ -183,7 +182,7 @@ private fun GoalCard(
     onReopen: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     val isActive = goal.status == GoalStatus.ACTIVE
     val paceLabel = if (isActive) {
         formatGoalPaceLabel(goal.progress.pace)
@@ -193,18 +192,20 @@ private fun GoalCard(
         "Dropped"
     }
     val paceColor = when {
-        !isActive && goal.status == GoalStatus.DONE -> colors.accent
+        !isActive && goal.status == GoalStatus.DONE -> colors.success
         !isActive -> colors.muted
-        goal.progress.pace == GoalPace.ON_TRACK -> colors.accent
-        goal.progress.pace == GoalPace.BEHIND || goal.progress.pace == GoalPace.OVER -> colors.warn
+        goal.progress.pace == GoalPace.ON_TRACK -> colors.success
+        goal.progress.pace == GoalPace.BEHIND -> colors.warn
+        goal.progress.pace == GoalPace.OVER -> colors.danger
         else -> colors.muted
     }
     val paceBg = when {
-        !isActive && goal.status == GoalStatus.DONE -> colors.accentSoft
-        !isActive -> colors.bg
-        goal.progress.pace == GoalPace.ON_TRACK -> colors.accentSoft
-        goal.progress.pace == GoalPace.BEHIND || goal.progress.pace == GoalPace.OVER -> colors.warn.copy(alpha = 0.14f)
-        else -> colors.bg
+        !isActive && goal.status == GoalStatus.DONE -> colors.success.copy(alpha = 0.14f)
+        !isActive -> colors.softFill
+        goal.progress.pace == GoalPace.ON_TRACK -> colors.success.copy(alpha = 0.14f)
+        goal.progress.pace == GoalPace.BEHIND -> colors.warn.copy(alpha = 0.14f)
+        goal.progress.pace == GoalPace.OVER -> colors.danger.copy(alpha = 0.14f)
+        else -> colors.softFill
     }
     val metaParts = listOfNotNull(
         formatGoalTargetDate(goal.targetDate),
@@ -260,10 +261,10 @@ private fun GoalCard(
 
         goal.progress.percent?.let { pct ->
             val clamped = pct.coerceIn(0, 100) / 100f
-            val barColor = if (goal.progress.pace == GoalPace.OVER || goal.progress.pace == GoalPace.BEHIND) {
-                colors.warn
-            } else {
-                colors.accent
+            val barColor = when (goal.progress.pace) {
+                GoalPace.OVER -> colors.danger
+                GoalPace.BEHIND -> colors.warn
+                else -> colors.success
             }
             Box(
                 modifier = Modifier
@@ -316,13 +317,13 @@ private fun GoalCard(
                         Box(
                             modifier = Modifier
                                 .size(18.dp)
-                                .clip(RoundedCornerShape(5.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(if (step.done) colors.accent else colors.bg)
-                                .border(1.4.dp, if (step.done) colors.accent else colors.muted, RoundedCornerShape(5.dp)),
+                                .border(1.4.dp, if (step.done) colors.accent else colors.muted, RoundedCornerShape(6.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (step.done) {
-                                CheckGlyph(color = colors.bg, modifier = Modifier.size(11.dp))
+                                CheckGlyph(color = colors.onAccent, modifier = Modifier.size(11.dp))
                             }
                         }
                         Text(

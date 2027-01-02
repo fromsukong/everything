@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
@@ -48,22 +49,21 @@ fun ParaScreen(
         if (matching.isEmpty()) null else label to matching
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+    FixedHeaderScaffold(
+        modifier = modifier,
+        contentTestTag = "scroll_projects",
+        header = {
+            HeaderBar(
+                leadingText = "PARA",
+                selectedSpace = state.effectiveSpace,
+                selectedProject = state.selectedProject,
+                onOpenSpaces = onOpenSpaces,
+                onBack = onBack,
+                onAdd = onAddTask,
+                addContentDescription = "New task",
+            )
+        },
     ) {
-        HeaderBar(
-            leadingText = "PARA",
-            selectedSpace = state.effectiveSpace,
-            selectedProject = state.selectedProject,
-            onOpenSpaces = onOpenSpaces,
-            onBack = onBack,
-            onAdd = onAddTask,
-            addContentDescription = "New task",
-        )
 
         if (groups.isEmpty()) {
             Text(

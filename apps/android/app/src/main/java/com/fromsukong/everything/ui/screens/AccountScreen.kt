@@ -66,9 +66,11 @@ import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.NavRoute
 import com.fromsukong.everything.ui.SettingsPage
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
+import com.fromsukong.everything.ui.figureTextStyle
 import com.fromsukong.everything.ui.spaceColorFor
 import java.text.NumberFormat
 import java.util.Locale
@@ -156,14 +158,11 @@ fun AccountScreen(
         isConfigured = isConfigured,
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+    FixedHeaderScaffold(
+        modifier = modifier,
+        contentTestTag = "scroll_account",
+        header = { HeaderBar(leadingText = "Account") },
     ) {
-        HeaderBar(leadingText = "Account")
 
         SectionHeader(title = "THIS WEEK")
         Column(
@@ -258,7 +257,7 @@ private fun StatCard(
     content: @Composable () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -398,7 +397,7 @@ private fun TasksStatCard(
                     MetricCell(
                         label = "Overdue",
                         value = stats.overdue.toString(),
-                        valueColor = if (stats.overdue > 0) colors.warn else colors.ink,
+                        valueColor = if (stats.overdue > 0) colors.danger else colors.ink,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -485,8 +484,9 @@ private fun GoalsStatCard(
                     stats.preview.forEach { goal ->
                         val paceLabel = formatGoalPaceLabel(goal.progress.pace)
                         val paceColor = when (goal.progress.pace) {
-                            GoalPace.ON_TRACK -> colors.accent
-                            GoalPace.BEHIND, GoalPace.OVER -> colors.warn
+                            GoalPace.ON_TRACK -> colors.success
+                            GoalPace.BEHIND -> colors.warn
+                            GoalPace.OVER -> colors.danger
                             else -> colors.muted
                         }
                         Row(
@@ -600,7 +600,7 @@ private fun MoneyStatCard(
                     val over = stats.leftSatang < 0L
                     budgetValue = formatBaht(abs(stats.leftSatang))
                     budgetHint = if (over) "Over budget" else "Left of ${formatBaht(stats.budgetSatang)}"
-                    budgetColor = if (over) colors.warn else colors.ink
+                    budgetColor = if (over) colors.danger else colors.ink
                 } else {
                     budgetValue = "—"
                     budgetHint = "No budget set"
@@ -646,7 +646,7 @@ private fun MoneyStatCard(
                         MetricCell(
                             label = "You owe",
                             value = formatBaht(stats.iOweSatang ?: 0L),
-                            valueColor = if ((stats.iOweSatang ?: 0L) > 0L) colors.warn else colors.ink,
+                            valueColor = if ((stats.iOweSatang ?: 0L) > 0L) colors.danger else colors.ink,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -675,7 +675,7 @@ private fun MetricCell(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = figureTextStyle(value, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)),
             color = valueColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

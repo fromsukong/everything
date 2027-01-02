@@ -123,7 +123,7 @@ private fun BankAppCheckRow(app: BankAppEntry, onToggle: (String, Boolean) -> Un
             colors = CheckboxDefaults.colors(
                 checkedColor = colors.accent,
                 uncheckedColor = colors.muted,
-                checkmarkColor = colors.bg,
+                checkmarkColor = colors.onAccent,
             ),
         )
         Text(

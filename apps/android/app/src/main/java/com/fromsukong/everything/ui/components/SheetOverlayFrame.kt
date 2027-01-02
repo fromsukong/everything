@@ -35,7 +35,7 @@ fun SheetOverlayFrame(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 .background(colors.sheet)
                 .clickable(enabled = false, onClick = {})
                 .navigationBarsPadding()

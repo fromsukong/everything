@@ -183,7 +183,7 @@ fun MoneyTransactionSheetContent(
                     checked = alwaysForPayee,
                     onCheckedChange = { alwaysForPayee = it },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = colors.bg,
+                        checkedThumbColor = colors.onAccent,
                         checkedTrackColor = colors.accent,
                     ),
                 )
@@ -227,8 +227,8 @@ fun MoneyTransactionSheetContent(
             },
             enabled = !isSaving && !txOweBusy,
             colors = ButtonDefaults.buttonColors(
-                containerColor = colors.accent,
-                contentColor = colors.bg,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {

@@ -58,7 +58,7 @@ internal fun TrackingSettingsSection(
             checked = status.enabled,
             onCheckedChange = onToggleEnabled,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.bg,
+                checkedThumbColor = colors.onAccent,
                 checkedTrackColor = colors.accent,
             ),
         )

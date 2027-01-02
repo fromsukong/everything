@@ -54,6 +54,7 @@ import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.NavRoute
+import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.HomeQuickActionsGrid
@@ -180,19 +181,18 @@ fun TodayScreen(
     val pills = buildSevenNightPills(health?.sleepNights.orEmpty(), today, targetSleep)
     val weightDelta = weightSevenDayDelta(health?.latestWeight, health?.weightHistory.orEmpty(), BangkokZone)
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
+    FixedHeaderScaffold(
+        modifier = modifier,
+        contentTestTag = "scroll_home",
+        header = {
+            HeaderBar(
+                leadingText = dateLabel,
+                selectedSpace = effectiveSpace,
+                selectedProject = state.selectedProject,
+                onOpenSpaces = onOpenSpaces,
+            )
+        },
     ) {
-        HeaderBar(
-            leadingText = dateLabel,
-            selectedSpace = effectiveSpace,
-            selectedProject = state.selectedProject,
-            onOpenSpaces = onOpenSpaces,
-        )
 
         if (!state.lastSyncError.isNullOrBlank()) {
             val statusLabel = if (state.authError) {
