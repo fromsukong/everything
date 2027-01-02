@@ -54,6 +54,9 @@ Every 5 minutes `everything-update.timer` runs `update.sh` as root:
 9. Starts `everything-server` and polls `http://127.0.0.1:8788/health` for up
    to 30 seconds.
 
+A database path that is a symlink is never deployed over. Rollback does not follow
+a symlink either: it renames the restored file over the database name.
+
 If anything fails between the stop and the switch, the running release is started
 again. If the new release fails to start or to answer `/health`, the updater
 stops it, switches the symlink back, restores the pre-deploy snapshot (removing

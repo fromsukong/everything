@@ -105,9 +105,9 @@ Cleartext HTTP is disabled in `src/main/res/xml/network_security_config.xml` (`r
 ## Tailscale Connection & Security
 
 1. Ensure Tailscale is active on both the phone and `<oracle-vps>`.
-2. Expose `everything-server` (`127.0.0.1:8788`) via `tailscale serve` so it is reachable at `https://<node>.<tailnet>.ts.net` (valid HTTPS certificate, zero public ports).
+2. Expose `everything-server` (`127.0.0.1:8788`) via `tailscale serve` with `--https=8443` so it is reachable at `https://<node>.<tailnet>.ts.net:8443` (valid HTTPS certificate, zero public ports).
 3. Mint a least-privilege device token scoped only for Android (`read:tasks`, `write:tasks`, `read:health`, `ingest:device`).
-4. Open the gear icon in the app, enter `https://<node>.<tailnet>.ts.net` and the token, tap **Test /health**, then **Save**.
+4. Open the gear icon in the app, enter `https://<node>.<tailnet>.ts.net:8443` and the token, tap **Test /health**, then **Save**.
 5. Cleartext HTTP is disabled in release builds (`android:usesCleartextTraffic="false"` and `src/main/res/xml/network_security_config.xml`); only debug builds allow cleartext to `127.0.0.1` and `localhost` for `adb reverse`.
 6. Token storage currently uses `MODE_PRIVATE` `SharedPreferences` with `android:allowBackup="false"` and backup exclusions in `data_extraction_rules.xml`; harden with Android Keystore AES-GCM wrapping before distributing outside personal devices.
 7. Known server-side caveat: `POST /v1/tasks` currently ignores the `Idempotency-Key` header (so if an HTTP request commits on the server and times out before the client receives `201`, a retry can create a duplicate task). Offline queueing while the server is unreachable still delivers once after the server returns.

@@ -27,7 +27,20 @@ umask 0077
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="$BACKUP_DIR/everything-${STAMP}.db"
 
-python3 -I - "$DB_PATH" "$OUT" <<'PY'
+# Written under a name retention never counts, so a full disk leaves no half snapshot.
+PARTIAL="${OUT}.partial"
+STAGE_DIR=""
+cleanup() {
+  rm -f -- "$PARTIAL" "${PARTIAL}-journal"
+  if [[ -n "$STAGE_DIR" ]]; then
+    rm -rf -- "$STAGE_DIR"
+  fi
+}
+trap cleanup EXIT
+# Left behind if an earlier run was killed before it could clean up.
+find "$BACKUP_DIR" -maxdepth 1 -type f -name 'everything-*.db.partial*' -mmin +60 -delete
+
+python3 -I - "$DB_PATH" "$PARTIAL" <<'PY'
 import sqlite3
 import sys
 
@@ -40,6 +53,7 @@ finally:
     dst.close()
     src.close()
 PY
+mv -f -- "$PARTIAL" "$OUT"
 
 mapfile -t backups < <(
   find "$BACKUP_DIR" -maxdepth 1 -type f -name 'everything-*.db' -printf '%T@ %p\n' \
@@ -83,10 +97,6 @@ for cmd in zstd age rclone stat; do
 done
 
 STAGE_DIR="$(mktemp -d)"
-cleanup() {
-  rm -rf -- "$STAGE_DIR"
-}
-trap cleanup EXIT
 
 # rclone saves a refreshed token into its config. The systemd credential is
 # read-only, which logs an ERROR on every run, so rclone gets a private copy.

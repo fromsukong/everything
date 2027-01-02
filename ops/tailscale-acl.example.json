@@ -8,27 +8,27 @@
     {
       "action": "accept",
       "src": ["tag:owner-device"],
-      "dst": ["tag:everything:443"]
+      "dst": ["tag:everything:8443"]
     },
     {
       "action": "accept",
       "src": ["tag:agent-host"],
-      "dst": ["tag:everything:443"]
+      "dst": ["tag:everything:8443"]
     }
   ],
   "tests": [
     {
       "src": "tag:owner-device",
-      "accept": ["tag:everything:443"],
+      "accept": ["tag:everything:8443"],
       "deny": ["tag:everything:8788"]
     },
     {
       "src": "tag:shared-node",
-      "deny": ["tag:everything:443", "tag:everything:8788"]
+      "deny": ["tag:everything:8443", "tag:everything:8788"]
     },
     {
       "src": "tag:container",
-      "deny": ["tag:everything:443", "tag:everything:8788"]
+      "deny": ["tag:everything:8443", "tag:everything:8788"]
     }
   ]
 }

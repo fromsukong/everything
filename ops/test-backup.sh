@@ -360,4 +360,33 @@ run_backup env -u AGE_RECIPIENT RCLONE_CONFIG="$RCLONE_CONF"
 assert_nonzero "only RCLONE_CONFIG set"
 assert_eq "0" "$(find "$REMOTE_STORE" -mindepth 1 | wc -l | tr -d ' ')" "partial config uploads nothing"
 
+echo "case: a snapshot that runs out of space leaves nothing that retention counts"
+new_case "disk-full"
+python3 -I - "$DB_PATH" <<'PY'
+import sqlite3
+import sys
+
+conn = sqlite3.connect(sys.argv[1])
+try:
+    with conn:
+        conn.execute("INSERT INTO notes (body) VALUES (hex(zeroblob(524288)))")
+finally:
+    conn.close()
+PY
+for i in $(seq -w 1 14); do
+  printf 'good-%s\n' "$i" >"$BACKUP_DIR/everything-20250101T0000${i}Z.db"
+done
+# A file size limit stands in for a full disk: the snapshot stops partway.
+run_backup bash -c 'ulimit -f 64 && exec "$@"' limited env -u AGE_RECIPIENT -u RCLONE_CONFIG
+assert_nonzero "full disk"
+assert_eq "14" "$(find "$BACKUP_DIR" -mindepth 1 | wc -l | tr -d ' ')" "no partial file is left behind"
+assert_eq "14" "$(grep -l '^good-' "$BACKUP_DIR"/everything-*.db | wc -l | tr -d ' ')" "good snapshots are kept"
+
+echo "case: units that share the state directory keep it private"
+for unit in "$TEST_DIR"/systemd/*.service; do
+  if grep -q '^StateDirectory=' "$unit" && ! grep -qx 'StateDirectoryMode=0700' "$unit"; then
+    fail "$(basename "$unit") sets StateDirectory without StateDirectoryMode=0700"
+  fi
+done
+
 echo "All ops/test-backup.sh cases passed."

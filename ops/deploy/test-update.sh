@@ -44,6 +44,15 @@ finally:
 PY
       : >"${EVERYTHING_DB_PATH}-wal"
       : >"${EVERYTHING_DB_PATH}-shm"
+      # A compromised service repoints a file that root is about to restore.
+      if [[ -n "${SIMULATE_DB_LINK:-}" ]]; then
+        ln -sfn "$SIMULATE_DB_LINK" "$EVERYTHING_DB_PATH"
+      fi
+      if [[ -n "${SIMULATE_SNAPSHOT_LINK:-}" ]]; then
+        for snapshot in "${EVERYTHING_BACKUP_DIR:?}"/predeploy-*.db; do
+          ln -sfn "$SIMULATE_SNAPSHOT_LINK" "$snapshot"
+        done
+      fi
     fi
   fi
 fi
@@ -118,6 +127,9 @@ BASE="http://127.0.0.1:${PORT}"
 LAST_STATUS=0
 LAST_OUTPUT=""
 SIMULATE_FAIL_TAG=""
+SIMULATE_DB_LINK=""
+SIMULATE_SNAPSHOT_LINK=""
+FILE_SIZE_LIMIT="unlimited"
 
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
@@ -225,7 +237,9 @@ run_update() {
     EVERYTHING_SERVICE_NAME="everything-server" \
     SYSTEMCTL_LOG="$SYSTEMCTL_LOG" \
     SIMULATE_FAIL_TAG="$SIMULATE_FAIL_TAG" \
-    bash "$UPDATE_SH" 2>&1)"
+    SIMULATE_DB_LINK="$SIMULATE_DB_LINK" \
+    SIMULATE_SNAPSHOT_LINK="$SIMULATE_SNAPSHOT_LINK" \
+    bash -c 'ulimit -f "$1" && exec bash "$2"' limited "$FILE_SIZE_LIMIT" "$UPDATE_SH" 2>&1)"
   LAST_STATUS=$?
   set -e
   printf '%s\n' "$LAST_OUTPUT" >"$CASE_DIR/last-update.log"
@@ -483,5 +497,110 @@ assert_eq "$RELEASES_DIR/server-70" "$(current_target)" "failed snapshot leaves 
 assert_eq "stop everything-server
 start everything-server" "$(cat "$SYSTEMCTL_LOG")" "failed snapshot restarts the running release"
 assert_not_bad_tag "server-71"
+
+echo "case: rollback never writes through a symlink at the database path"
+new_case "database-link"
+mkdir -p "$RELEASES_DIR/server-80"
+ln -s "$RELEASES_DIR/server-80" "$CURRENT_LINK"
+init_db "$DB_PATH" "old"
+init_db "$CASE_DIR/victim.db" "victim"
+victim_sum="$(sha256sum "$CASE_DIR/victim.db")"
+touch "$SERVER_ROOT/health_fail"
+set_release "server-81" "false" "server-81 binary"
+SIMULATE_FAIL_TAG="server-81"
+SIMULATE_DB_LINK="$CASE_DIR/victim.db"
+run_update
+SIMULATE_DB_LINK=""
+if [[ "$LAST_STATUS" -eq 0 ]]; then
+  fail "failed health should return a non-zero exit"
+fi
+assert_eq "$victim_sum" "$(sha256sum "$CASE_DIR/victim.db")" "rollback leaves the link target alone"
+if [[ -L "$DB_PATH" || ! -f "$DB_PATH" ]]; then
+  fail "rollback must put a regular file at the database path"
+fi
+assert_eq "old" "$(read_marker "$DB_PATH")" "rollback restores the database beside the link target"
+assert_eq "600" "$(stat -c %a "$DB_PATH")" "restored database is private"
+
+echo "case: rollback never reads through a symlink at the snapshot path"
+new_case "snapshot-link"
+mkdir -p "$RELEASES_DIR/server-82"
+ln -s "$RELEASES_DIR/server-82" "$CURRENT_LINK"
+init_db "$DB_PATH" "old"
+printf 'only root may read this\n' >"$CASE_DIR/secret"
+set_release "server-83" "false" "server-83 binary"
+SIMULATE_FAIL_TAG="server-83"
+SIMULATE_SNAPSHOT_LINK="$CASE_DIR/secret"
+run_update
+SIMULATE_SNAPSHOT_LINK=""
+if [[ "$LAST_STATUS" -eq 0 ]]; then
+  fail "failed health should return a non-zero exit"
+fi
+if grep -qa 'only root may read this' "$DB_PATH"; then
+  fail "rollback copied a file through a symlink into the database"
+fi
+assert_eq "only root may read this" "$(cat "$CASE_DIR/secret")" "the link target is unchanged"
+assert_bad_tag "server-83"
+
+echo "case: a database path that is a symlink is not deployed over"
+new_case "linked-database"
+mkdir -p "$RELEASES_DIR/server-84"
+ln -s "$RELEASES_DIR/server-84" "$CURRENT_LINK"
+init_db "$CASE_DIR/elsewhere.db" "keep"
+ln -s "$CASE_DIR/elsewhere.db" "$DB_PATH"
+reset_health
+set_release "server-85" "false" "server-85 binary"
+SIMULATE_FAIL_TAG=""
+run_update
+if [[ "$LAST_STATUS" -eq 0 ]]; then
+  fail "a symlinked database path should exit non-zero"
+fi
+assert_eq "$RELEASES_DIR/server-84" "$(current_target)" "symlinked database leaves the release unchanged"
+assert_eq "0" "$(count_files "$BACKUP_DIR" 'predeploy-*')" "nothing is copied through the link"
+assert_eq "stop everything-server
+start everything-server" "$(cat "$SYSTEMCTL_LOG")" "the running release is restarted"
+
+echo "case: a snapshot that runs out of space leaves no partial file"
+new_case "snapshot-disk-full"
+mkdir -p "$RELEASES_DIR/server-90"
+ln -s "$RELEASES_DIR/server-90" "$CURRENT_LINK"
+init_db "$DB_PATH" "keep"
+python3 -I - "$DB_PATH" <<'PY'
+import sqlite3
+import sys
+
+conn = sqlite3.connect(sys.argv[1])
+try:
+    with conn:
+        conn.execute("INSERT INTO meta (key, value) VALUES ('bulk', hex(zeroblob(524288)))")
+finally:
+    conn.close()
+PY
+reset_health
+set_release "server-91" "false" "server-91 binary"
+SIMULATE_FAIL_TAG=""
+FILE_SIZE_LIMIT=128
+run_update
+FILE_SIZE_LIMIT="unlimited"
+if [[ "$LAST_STATUS" -eq 0 ]]; then
+  fail "a snapshot that cannot be written should exit non-zero"
+fi
+assert_eq "0" "$(find "$BACKUP_DIR" -mindepth 1 | wc -l | tr -d ' ')" "no partial snapshot is left behind"
+assert_eq "$RELEASES_DIR/server-90" "$(current_target)" "full disk leaves symlink unchanged"
+
+echo "case: the ACL example opens the port install.sh serves on"
+serve_port="$(sed -n 's/.*tailscale serve --bg --https=\([0-9]*\).*/\1/p' "$TEST_DIR/install.sh")"
+python3 -I - "$TEST_DIR/../tailscale-acl.example.json" "$serve_port" <<'PY' || fail "ACL example port differs from install.sh"
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as fh:
+    acl = json.load(fh)
+served = f"tag:everything:{sys.argv[2]}"
+if not all(rule["dst"] == [served] for rule in acl["acls"]):
+    raise SystemExit("an ACL rule opens another port")
+for test in acl["tests"]:
+    if served not in test.get("accept", []) + test.get("deny", []):
+        raise SystemExit(f"ACL test for {test['src']} does not cover the served port")
+PY
 
 echo "All ops/deploy/test-update.sh cases passed."

@@ -84,6 +84,33 @@ prune_backups() {
   fi
 }
 
+# Root restores into a directory the service user owns, so it must not follow a link there:
+# O_NOFOLLOW for the snapshot, a new file for the copy, and a rename over the database name.
+restore_database() {
+  python3 -I - "$1" "$2" <<'PY'
+import os
+import shutil
+import sys
+import tempfile
+
+source, target = sys.argv[1:3]
+parent = os.path.dirname(os.path.abspath(target))
+owner = os.stat(parent)
+with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW), "rb") as src:
+    fd, temp = tempfile.mkstemp(prefix=".restore-", dir=parent)
+    try:
+        with os.fdopen(fd, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            os.fchown(dst.fileno(), owner.st_uid, owner.st_gid)
+            os.fsync(dst.fileno())
+        os.replace(temp, target)
+    finally:
+        if os.path.lexists(temp):
+            os.unlink(temp)
+PY
+}
+
 # Serialize updates. A concurrent timer run simply exits cleanly.
 mkdir -p "$(dirname "$LOCK_FILE")"
 exec 9>"$LOCK_FILE"
@@ -95,11 +122,15 @@ fi
 tmp="$(mktemp -d)"
 prev_target=""
 service_stopped=0
+db_partial=""
 # shellcheck disable=SC2329  # run by the EXIT trap
 cleanup() {
   # A failure between stopping the service and switching releases must not leave it down.
   if (( service_stopped == 1 )) && [[ -n "$prev_target" ]]; then
     "$SYSTEMCTL" start "$SERVICE_NAME" || log "warning: failed to restart ${SERVICE_NAME}"
+  fi
+  if [[ -n "$db_partial" ]]; then
+    rm -f -- "$db_partial" "${db_partial}-journal"
   fi
   rm -rf -- "$tmp"
 }
@@ -209,11 +240,17 @@ service_stopped=1
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 db_existed=0
 db_backup=""
+if [[ -L "$DB_PATH" ]]; then
+  die "${DB_PATH} is a symlink; refusing to deploy"
+fi
 if [[ -f "$DB_PATH" ]]; then
   db_existed=1
   db_backup="$BACKUP_DIR/predeploy-${stamp}-${tag}.db"
   mkdir -p "$BACKUP_DIR"
-  if ! python3 -I - "$DB_PATH" "$db_backup" <<'PY'
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name 'predeploy-*.partial*' -delete
+  # Copied under a name retention never counts, and renamed only once it is complete.
+  db_partial="$(mktemp "$BACKUP_DIR/predeploy-XXXXXX.partial")"
+  if ! python3 -I - "$DB_PATH" "$db_partial" <<'PY'
 import sqlite3
 import sys
 
@@ -229,7 +266,11 @@ PY
   then
     die "failed to back up ${DB_PATH}"
   fi
-  chmod 0600 "$db_backup"
+  chmod 0600 "$db_partial"
+  if ! mv -fT -- "$db_partial" "$db_backup"; then
+    die "failed to save ${db_backup}"
+  fi
+  db_partial=""
   prune_backups
 fi
 
@@ -292,10 +333,12 @@ fi
 
 rm -f -- "${DB_PATH}-wal" "${DB_PATH}-shm"
 if [[ -n "$db_backup" && -f "$db_backup" ]]; then
-  if ! cp -f -- "$db_backup" "$DB_PATH"; then
+  if [[ -L "$DB_PATH" ]]; then
+    log "error: ${DB_PATH} became a symlink; replacing the link, leaving its target alone"
+  fi
+  if ! restore_database "$db_backup" "$DB_PATH"; then
     log "error: failed to restore ${DB_PATH} from ${db_backup}"
   fi
-  chmod 0600 "$DB_PATH" 2>/dev/null || true
 elif (( db_existed == 0 )); then
   rm -f -- "$DB_PATH"
 fi

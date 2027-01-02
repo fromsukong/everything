@@ -12,6 +12,7 @@ Environment=BACKUP_DIR=/var/backups/everything
 Environment=BACKUP_RETENTION=14
 
 StateDirectory=everything
+StateDirectoryMode=0700
 ReadWritePaths=/var/lib/everything /var/backups/everything
 UMask=0077
 
