@@ -28,6 +28,8 @@ import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.money.HoldingInput
+import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import java.time.LocalDate
 import java.time.LocalTime
@@ -113,6 +115,11 @@ data class EverythingAppActions(
     val onSaveMoneyBudget: (String) -> Unit = {},
     val onRemoveMoneyBudget: () -> Unit = {},
     val onSelectMoneyTx: (MoneyMonthTxDto?) -> Unit = {},
+    val onAddHolding: () -> Unit = {},
+    val onSelectHolding: (MoneyHoldingDto) -> Unit = {},
+    val onDismissHolding: () -> Unit = {},
+    val onSaveHolding: (HoldingInput) -> Unit = {},
+    val onRemoveHolding: () -> Unit = {},
     val onSaveMoneyTx: (MoneyMonthTxDto, String, String, Boolean) -> Unit = { _, _, _, _ -> },
 )
 
@@ -151,6 +158,7 @@ fun EverythingApp(
         state.showMoneyBankPicker ||
         state.showMoneyBudgetSheet ||
         state.selectedMoneyTx != null ||
+        state.holdingSheet != null ||
         state.blockSheet != null ||
         state.eventSheet != null ||
         state.selectedTask != null ||
@@ -166,6 +174,7 @@ fun EverythingApp(
             state.showMoneyBankPicker -> actions.onDismissMoneyBankPicker()
             state.showMoneyBudgetSheet -> actions.onDismissMoneyBudget()
             state.selectedMoneyTx != null -> actions.onSelectMoneyTx(null)
+            state.holdingSheet != null -> actions.onDismissHolding()
             state.blockSheet != null -> actions.onDismissBlockSheet()
             state.eventSheet != null -> actions.onDismissEventSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
@@ -301,6 +310,8 @@ private fun ActiveDestinationContent(
             onSelectMonth = actions.onMoneySelectMonth,
             onOpenBudget = actions.onOpenMoneyBudget,
             onSelectTransaction = { actions.onSelectMoneyTx(it) },
+            onAddHolding = actions.onAddHolding,
+            onSelectHolding = actions.onSelectHolding,
             onOpenNotificationAccessSettings = actions.onOpenNotificationAccessSettings,
             onChooseApps = actions.onOpenMoneyBankPicker,
             onImportStatement = actions.onImportStatement,

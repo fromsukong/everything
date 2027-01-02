@@ -1,12 +1,16 @@
 package com.fromsukong.everything
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.money.BankAppEntry
 import com.fromsukong.everything.money.MoneyHistoryPointDto
+import com.fromsukong.everything.money.MoneyHoldingDto
+import com.fromsukong.everything.money.MoneyHoldingsDto
 import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyMonthPayeeDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
@@ -17,6 +21,7 @@ import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
+import com.fromsukong.everything.ui.HoldingSheetState
 import com.fromsukong.everything.ui.MainUiState
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
@@ -131,6 +136,53 @@ class MoneyScreenshotTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
+
+    private val demoHoldings = MoneyHoldingsDto(
+        holdings = listOf(
+            MoneyHoldingDto("h-1", "BTC", "0.05", "Sample wallet", "2027-01-02", 8_000_000, "2027-01-02T03:45:00Z"),
+            MoneyHoldingDto("h-2", "THB", "125000.5", "Example Bank savings", "2027-01-01", 12_500_050),
+            MoneyHoldingDto("h-3", "XYZ", "1200", "Sample drawer with a long label", "2026-12-01"),
+        ),
+        totalSatang = 20_500_050,
+        unpriced = 1,
+    )
+
+    /** The section sits above the transactions, so scroll until their header is in view. */
+    private fun captureHoldings(name: String, dark: Boolean, holdings: MoneyHoldingsDto) {
+        val state = moneyState(withBudget = true).copy(moneyHoldings = holdings)
+        composeRule.setContent {
+            EverythingTheme(darkTheme = dark) {
+                EverythingApp(state = state, actions = EverythingAppActions())
+            }
+        }
+        composeRule.onNodeWithText("TRANSACTIONS").performScrollTo()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    private fun holdingSheetState(existing: MoneyHoldingDto?) =
+        moneyState(withBudget = true).copy(
+            moneyHoldings = demoHoldings,
+            holdingSheet = HoldingSheetState(id = existing?.id ?: "new", existing = existing),
+        )
+
+    @Test
+    fun moneyHoldingsLight() = captureHoldings("money_holdings_light", dark = false, holdings = demoHoldings)
+
+    @Test
+    fun moneyHoldingsDark() = captureHoldings("money_holdings_dark", dark = true, holdings = demoHoldings)
+
+    @Test
+    fun moneyHoldingsEmptyLight() = captureHoldings("money_holdings_empty_light", dark = false, holdings = MoneyHoldingsDto())
+
+    @Test
+    fun moneyHoldingSheetLight() = captureApp("money_holding_sheet_light", dark = false, state = holdingSheetState(demoHoldings.holdings[1]))
+
+    @Test
+    fun moneyHoldingSheetDark() = captureApp("money_holding_sheet_dark", dark = true, state = holdingSheetState(demoHoldings.holdings[1]))
+
+    @Test
+    fun moneyHoldingNewSheetLight() = captureApp("money_holding_new_sheet_light", dark = false, state = holdingSheetState(null))
 
     private fun captureStatementPassword(name: String, dark: Boolean) {
         composeRule.setContent {

@@ -197,6 +197,11 @@ class MainActivity : ComponentActivity() {
                         onRemoveMoneyBudget = { viewModel.saveMoneyBudget("0") },
                         onSelectMoneyTx = viewModel::selectMoneyTx,
                         onSaveMoneyTx = viewModel::saveMoneyTxDecision,
+                        onAddHolding = { viewModel.holdings.open(null) },
+                        onSelectHolding = { viewModel.holdings.open(it) },
+                        onDismissHolding = { viewModel.holdings.close() },
+                        onSaveHolding = { viewModel.holdings.save(it) },
+                        onRemoveHolding = { viewModel.holdings.remove() },
                         onClearTransientMessage = viewModel::clearTransientMessage,
                     )
                 }

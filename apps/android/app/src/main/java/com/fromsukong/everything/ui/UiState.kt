@@ -18,6 +18,8 @@ import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.health.HealthPermissionState
 import com.fromsukong.everything.money.BankAppEntry
+import com.fromsukong.everything.money.MoneyHoldingDto
+import com.fromsukong.everything.money.MoneyHoldingsDto
 import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.MoneySummaryDto
@@ -74,6 +76,14 @@ data class NewTaskInput(
     val dueDate: String? = null,
     val repeat: String? = null,
     val notify: Boolean = true,
+)
+
+/** The open add/edit sheet for one holding. */
+data class HoldingSheetState(
+    val id: String,
+    val existing: MoneyHoldingDto? = null,
+    val saving: Boolean = false,
+    val error: String? = null,
 )
 
 data class MainUiState(
@@ -136,6 +146,9 @@ data class MainUiState(
     val moneySheetError: String? = null,
     val selectedMoneyTx: MoneyMonthTxDto? = null,
     val showMoneyBudgetSheet: Boolean = false,
+    val moneyHoldings: MoneyHoldingsDto? = null,
+    val moneyHoldingsError: String? = null,
+    val holdingSheet: HoldingSheetState? = null,
     val showSettingsScreen: Boolean = false,
     val selectedTask: TaskDto? = null,
     val isTestingConnection: Boolean = false,

@@ -87,6 +87,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             eventCopyKey(removed, _uiState.value.deviceCalendars)?.let { uiPrefs.addRemovedEventCopy(it, removed.endEpochMs) }
         }
     }
+    internal val holdings by lazy { HoldingsController(_uiState, viewModelScope, api, dao) }
     private val captureSelection = CaptureSelection(appContext)
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
@@ -117,6 +118,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch(Dispatchers.IO) { syncCalendarsIfNeeded() }
         }
         calendarSyncObserver.register()
+        holdings.loadCached()
         viewModelScope.launch {
             val cached = loadCachedMoneyMonth(dao, _uiState.value.effectiveSpace)
             if (cached != null && _uiState.value.moneyMonth == null) {
@@ -252,6 +254,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.activeDestination == AppDestination.MONEY || _uiState.value.activeDestination == AppDestination.TODAY) {
             refreshMoneySummary()
         }
+        if (_uiState.value.activeDestination == AppDestination.MONEY) holdings.refresh()
     }
 
     fun refreshNotificationStatus() {
@@ -369,6 +372,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (destination == AppDestination.MONEY) {
             refreshMoneyStatus()
             refreshMoneySummary()
+            holdings.refresh()
         }
     }
 

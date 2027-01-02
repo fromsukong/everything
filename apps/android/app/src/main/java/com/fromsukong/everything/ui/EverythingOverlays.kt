@@ -13,6 +13,7 @@ import com.fromsukong.everything.ui.components.EventSheetContent
 import com.fromsukong.everything.ui.components.KeyCalendarsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBankAppsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBudgetSheetContent
+import com.fromsukong.everything.ui.components.MoneyHoldingSheetContent
 import com.fromsukong.everything.ui.components.MoneyTransactionSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
 import com.fromsukong.everything.ui.components.SheetOverlayFrame
@@ -192,6 +193,20 @@ internal fun EverythingOverlays(
                 onSave = { spaceParam, treatment, always ->
                     actions.onSaveMoneyTx(tx, spaceParam, treatment, always)
                 },
+            )
+        }
+    }
+
+    state.holdingSheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissHolding,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            MoneyHoldingSheetContent(
+                sheet = sheet,
+                today = state.todayBkk,
+                onSave = actions.onSaveHolding,
+                onRemove = actions.onRemoveHolding,
             )
         }
     }

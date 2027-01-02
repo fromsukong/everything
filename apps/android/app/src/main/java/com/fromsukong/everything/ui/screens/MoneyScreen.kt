@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.MoneySummaryDto
 import com.fromsukong.everything.money.currentMonthKey
@@ -48,6 +49,8 @@ fun MoneyScreen(
     onSelectMonth: (String) -> Unit = {},
     onOpenBudget: () -> Unit = {},
     onSelectTransaction: (MoneyMonthTxDto) -> Unit = {},
+    onAddHolding: () -> Unit = {},
+    onSelectHolding: (MoneyHoldingDto) -> Unit = {},
     onOpenNotificationAccessSettings: () -> Unit,
     onChooseApps: () -> Unit,
     onImportStatement: () -> Unit,
@@ -200,6 +203,15 @@ fun MoneyScreen(
                 MoneySimpleAmountRow(label = "Moved between own accounts", amountSatang = ownTransfer)
             }
         }
+
+        // What is owned; above the transactions, which can run long.
+        MoneyHoldingsSection(
+            holdings = state.moneyHoldings,
+            errorMessage = state.moneyHoldingsError,
+            today = state.todayBkk,
+            onAdd = onAddHolding,
+            onSelect = onSelectHolding,
+        )
 
         // Transactions newest first
         val transactions = month?.transactions.orEmpty()

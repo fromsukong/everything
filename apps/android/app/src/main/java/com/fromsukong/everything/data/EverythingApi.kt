@@ -2,12 +2,14 @@ package com.fromsukong.everything.data
 
 import com.fromsukong.everything.calendar.DeviceCalendarEventsResponse
 import com.fromsukong.everything.calendar.DeviceCalendarSyncRequest
+import com.fromsukong.everything.money.MoneyHoldingsDto
 import com.fromsukong.everything.money.MoneyJson
 import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyStatementJson
 import com.fromsukong.everything.money.MoneyStatementRequest
 import com.fromsukong.everything.money.MoneySummaryDto
 import com.fromsukong.everything.money.PostMoneyNotificationsRequest
+import com.fromsukong.everything.money.PutMoneyHoldingRequest
 import com.fromsukong.everything.money.SetMoneyBudgetRequest
 import com.fromsukong.everything.money.SetMoneyRuleRequest
 import com.fromsukong.everything.money.SetMoneyTxOverrideRequest
@@ -448,6 +450,39 @@ class EverythingApi(
             pathSegments = listOf("v1", "money", "transactions", txId),
             bearerToken = config.bearerToken,
             jsonBody = MoneyJson.encodeToString(payload),
+            includeErrorBody = false,
+        ) { Unit }
+
+    suspend fun fetchMoneyHoldings(config: ServerConfig): Result<MoneyHoldingsDto> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "holdings"),
+            bearerToken = config.bearerToken,
+            includeErrorBody = false,
+        ) { body ->
+            MoneyJson.decodeFromString<MoneyHoldingsDto>(body)
+        }
+
+    suspend fun putMoneyHolding(
+        config: ServerConfig,
+        id: String,
+        payload: PutMoneyHoldingRequest,
+    ): Result<Unit> =
+        executePut(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "holdings", id),
+            bearerToken = config.bearerToken,
+            jsonBody = MoneyJson.encodeToString(payload),
+            includeErrorBody = false,
+        ) { Unit }
+
+    suspend fun removeMoneyHolding(config: ServerConfig, id: String): Result<Unit> =
+        executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "holdings", id, "remove"),
+            bearerToken = config.bearerToken,
+            jsonBody = "",
+            idempotencyKey = null,
             includeErrorBody = false,
         ) { Unit }
 
