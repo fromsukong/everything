@@ -407,8 +407,15 @@ class MainActivity : ComponentActivity() {
                         onCreateContact = { name, id -> viewModel.owes.createContactInline(name, id) },
                         onAddPerson = { viewModel.owes.openContact(null) },
                         onSelectPerson = { viewModel.owes.openContact(it) },
+                        onOpenContactDetail = viewModel::openContactDetail,
+                        onLoadContactDetail = { id, force -> viewModel.loadContactDetail(id, force) },
+                        onLogMeetingToday = { id, note -> viewModel.logMeetingToday(id, note) },
+                        onFetchContactPhoto = viewModel::fetchContactPhoto,
+                        onPickContactPhoto = { contact, uri -> viewModel.onContactPhotoPicked(contact, uri) },
+                        onRemoveContactPhoto = viewModel::removeContactPhoto,
+                        onOpenContactOwe = { contact, kind -> viewModel.openContactOwe(contact, kind) },
                         onDismissContactSheet = { viewModel.owes.closeContact() },
-                        onSaveContact = { id, name, note -> viewModel.owes.saveContact(id, name, note) },
+                        onSaveContact = { id, draft -> viewModel.owes.saveContact(id, draft) },
                         onDeleteContact = { id -> viewModel.owes.deleteContact(id) },
                         onOpenQuickOwe = { kind -> viewModel.owes.openQuickOwe(kind) },
                         onDismissQuickOwe = { viewModel.owes.closeQuickOwe() },
@@ -425,7 +432,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                EverythingApp(state = state, actions = actions)
+                EverythingApp(state = state, actions = actions, photoCache = viewModel.photoCache)
 
                 if (showRationaleDialog) {
                     AlertDialog(

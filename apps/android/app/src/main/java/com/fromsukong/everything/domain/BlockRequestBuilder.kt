@@ -31,6 +31,7 @@ data class BlockDraft(
     val startTime: LocalTime,
     val durationMinutes: Int = 60,
     val repeat: String? = null,
+    val contactIds: List<String> = emptyList(),
 )
 
 /**
@@ -53,6 +54,7 @@ fun buildBlockSaveMutations(
     val cleanTaskId = draft.taskId?.trim()?.takeIf { it.isNotEmpty() }
     val cleanParaId = draft.paraItemId?.trim()?.takeIf { it.isNotEmpty() }
     val cleanRepeat = parseBlockRepeatRule(draft.repeat)
+    val cleanContactIds = draft.contactIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
     if (existing == null) {
         val start = ZonedDateTime.of(draft.date, draft.startTime, BangkokZone)
@@ -67,6 +69,7 @@ fun buildBlockSaveMutations(
                     startIso = formatBkkIso(start),
                     endIso = formatBkkIso(end),
                     repeat = cleanRepeat,
+                    contactIds = cleanContactIds,
                 ),
             ),
         )
@@ -89,6 +92,8 @@ fun buildBlockSaveMutations(
                     endIso = formatBkkIso(end),
                     setRepeat = true,
                     repeat = cleanRepeat,
+                    setContactIds = true,
+                    contactIds = cleanContactIds,
                 ),
             ),
         )
@@ -110,6 +115,7 @@ fun buildBlockSaveMutations(
                     startIso = formatBkkIso(start),
                     endIso = formatBkkIso(end),
                     repeat = null,
+                    contactIds = cleanContactIds,
                 ),
             ),
             BlockMutation.Skip(blockId = existing.id, date = occDate),
@@ -148,6 +154,8 @@ fun buildBlockSaveMutations(
                 endIso = endIso,
                 setRepeat = true,
                 repeat = cleanRepeat,
+                setContactIds = true,
+                contactIds = cleanContactIds,
             ),
         ),
     )

@@ -1,8 +1,22 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package com.fromsukong.everything.money
 
 import com.fromsukong.everything.data.HttpStatusException
 import java.io.IOException
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.nullable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlin.math.abs
 
 object OweKind {
@@ -15,12 +29,43 @@ object OweKind {
     fun isRepayment(kind: String): Boolean = kind == THEY_PAID || kind == I_PAID
 }
 
+/**
+ * Lenient serializer for optional server timestamps: accepts JSON strings or numbers and maps
+ * JSON `null`/objects/arrays to Kotlin null. Never used for data sent back to the server.
+ */
+object LenientNullableStringSerializer : KSerializer<String?> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("LenientNullableString", PrimitiveKind.STRING).nullable
+
+    override fun serialize(encoder: Encoder, value: String?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeString(value)
+    }
+
+    override fun deserialize(decoder: Decoder): String? {
+        val jsonDecoder = decoder as? JsonDecoder ?: return decoder.decodeString()
+        return when (val element: JsonElement = jsonDecoder.decodeJsonElement()) {
+            is JsonNull -> null
+            is JsonPrimitive -> element.content
+            else -> null
+        }
+    }
+}
+
 @Serializable
 data class ContactDto(
     val id: String,
     val name: String,
     val note: String? = null,
     val balanceSatang: Long = 0,
+    val relationship: String? = null,
+    val howMet: String? = null,
+    val firstMetOn: String? = null,
+    val birthday: String? = null,
+    val hasPhoto: Boolean = false,
+    @Serializable(with = LenientNullableStringSerializer::class)
+    val photoUpdatedAt: String? = null,
+    val lastMetOn: String? = null,
+    val minutesTogether90d: Long? = null,
 ) {
     override fun toString(): String = "ContactDto(id=$id, name=<redacted>, balance=<redacted>)"
 }
@@ -34,8 +79,53 @@ data class ContactsListResponse(
 data class PutContactRequest(
     val name: String,
     val note: String? = null,
+    val relationship: String? = null,
+    val howMet: String? = null,
+    val firstMetOn: String? = null,
+    val birthday: String? = null,
 ) {
     override fun toString(): String = "PutContactRequest(name=<redacted>)"
+}
+
+/** Builds the explicit PUT /v1/contacts/{id} body: every optional key is present as value or null. */
+fun buildPutContactJson(payload: PutContactRequest): String =
+    buildJsonObject {
+        put("name", JsonPrimitive(payload.name.trim()))
+        put("note", nullableJsonString(payload.note))
+        put("relationship", nullableJsonString(payload.relationship))
+        put("howMet", nullableJsonString(payload.howMet))
+        put("firstMetOn", nullableJsonString(payload.firstMetOn))
+        put("birthday", nullableJsonString(payload.birthday))
+    }.toString()
+
+private fun nullableJsonString(raw: String?): JsonElement {
+    val cleaned = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return JsonNull
+    return JsonPrimitive(cleaned)
+}
+
+@Serializable
+data class ContactHistoryEntryDto(
+    val id: String,
+    val date: String = "",
+    val startIso: String? = null,
+    val minutes: Long? = null,
+    val title: String = "",
+    val source: String = "log",
+) {
+    override fun toString(): String = "ContactHistoryEntryDto(id=$id, date=$date, source=$source)"
+}
+
+@Serializable
+data class ContactHistoryResponse(
+    val entries: List<ContactHistoryEntryDto> = emptyList(),
+)
+
+@Serializable
+data class ContactMeetingRequest(
+    val date: String,
+    val note: String? = null,
+) {
+    override fun toString(): String = "ContactMeetingRequest(date=$date, note=<redacted>)"
 }
 
 @Serializable

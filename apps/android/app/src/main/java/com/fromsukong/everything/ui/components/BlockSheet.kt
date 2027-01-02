@@ -34,6 +34,7 @@ import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.calendar.EventRepeat
 import com.fromsukong.everything.calendar.NewCalendarEventDraft
 import com.fromsukong.everything.calendar.defaultEventCalendarId
+import com.fromsukong.everything.data.BlockPersonDto
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.domain.BlockDraft
@@ -42,6 +43,7 @@ import com.fromsukong.everything.domain.clampLengthMinutes
 import com.fromsukong.everything.domain.isQuickLengthPreset
 import com.fromsukong.everything.domain.parseBlockRepeatRule
 import com.fromsukong.everything.domain.stepLengthMinutes
+import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.ui.BlockSheetMode
 import com.fromsukong.everything.ui.BlockSheetState
 import com.fromsukong.everything.ui.EverythingThemeTokens
@@ -65,6 +67,10 @@ fun BlockSheetContent(
     rememberedCalendarId: Long? = null,
     onModeSelect: (BlockSheetMode) -> Unit = {},
     onCreateEvent: (NewCalendarEventDraft) -> Unit = {},
+    contacts: List<ContactDto> = emptyList(),
+    onCreateContact: suspend (name: String, clientId: String) -> Result<ContactDto> = { _, _ ->
+        Result.failure(IllegalStateException("Not available"))
+    },
 ) {
     val colors = EverythingThemeTokens.colors
     val existing = sheet.existing
@@ -95,6 +101,17 @@ fun BlockSheetContent(
     }
     var showTaskPicker by remember { mutableStateOf(false) }
     var showRemoveChoice by remember(existing?.id, existing?.date) { mutableStateOf(false) }
+    var contactIds by remember(existing?.id, draftKey) {
+        mutableStateOf(draftKey.contactIds.ifEmpty { existing?.people?.map { it.contactId }.orEmpty() })
+    }
+    var addedContactNames by remember(existing?.id, draftKey) { mutableStateOf(emptyMap<String, String>()) }
+    val blockPeople = contactIds.map { contactId ->
+        val name = contacts.firstOrNull { it.id == contactId }?.name
+            ?: addedContactNames[contactId]
+            ?: existing?.people?.firstOrNull { it.contactId == contactId }?.name
+            ?: ""
+        BlockPersonDto(contactId = contactId, name = name)
+    }
 
     val isEveryTimeEdit = !isEventMode && isRepeatingExisting && scope == BlockEditScope.EVERY_TIME
     val isThisDayEdit = !isEventMode && isRepeatingExisting && scope == BlockEditScope.THIS_DAY
@@ -196,6 +213,24 @@ fun BlockSheetContent(
                         },
                     )
                 }
+            }
+
+            if (!isEventMode) {
+                BlockWithPeopleRow(
+                    people = blockPeople,
+                    contacts = contacts,
+                    onCreateContact = onCreateContact,
+                    onAddPerson = { contact ->
+                        if (contact.id !in contactIds) {
+                            contactIds = contactIds + contact.id
+                            addedContactNames = addedContactNames + (contact.id to contact.name)
+                        }
+                    },
+                    onRemovePerson = { contactId ->
+                        contactIds = contactIds.filterNot { it == contactId }
+                        addedContactNames = addedContactNames - contactId
+                    },
+                )
             }
 
             FlowRow(
@@ -332,6 +367,7 @@ fun BlockSheetContent(
                                     startTime = startTime,
                                     durationMinutes = finalDuration,
                                     repeat = if (isThisDayEdit) null else repeat,
+                                    contactIds = contactIds,
                                 ),
                             )
                         }

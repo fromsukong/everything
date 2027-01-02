@@ -113,6 +113,8 @@ internal fun EverythingOverlays(
                     }
                 },
                 onCreateEvent = actions.onCreateCalendarEvent,
+                contacts = state.moneyOwes.contacts,
+                onCreateContact = actions.onCreateContact,
             )
         }
     }

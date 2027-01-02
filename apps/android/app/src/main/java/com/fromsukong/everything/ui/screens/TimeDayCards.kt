@@ -33,6 +33,7 @@ import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.domain.ProjectTimeStrip
 import com.fromsukong.everything.domain.parseBlockRepeatRule
+import com.fromsukong.everything.money.formatBlockPeopleLine
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.spaceColorFor
 
@@ -124,6 +125,7 @@ internal fun TimelineBlockCard(
     projectLabel: String?,
     modifier: Modifier,
     isDragging: Boolean = false,
+    showPeople: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
@@ -155,6 +157,17 @@ internal fun TimelineBlockCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        if (showPeople) {
+            formatBlockPeopleLine(block.people)?.let { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (!projectLabel.isNullOrBlank()) {
             Text(
                 text = projectLabel,

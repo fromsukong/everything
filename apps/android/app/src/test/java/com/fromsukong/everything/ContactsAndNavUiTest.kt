@@ -65,8 +65,25 @@ class ContactsAndNavUiTest {
         ZonedDateTime.of(2027, 1, 2, h, min, 0, 0, BangkokZone).toInstant().toEpochMilli()
 
     private val demoContacts = listOf(
-        ContactDto(id = "c1", name = "Jordan Lee", note = "Lunch club", balanceSatang = 65_000L),
-        ContactDto(id = "c2", name = "Taylor Park", note = "Shared cab", balanceSatang = -25_000L),
+        ContactDto(
+            id = "c1",
+            name = "Jordan Lee",
+            note = "Lunch club",
+            balanceSatang = 65_000L,
+            relationship = "Work",
+            howMet = "Book club",
+            firstMetOn = "2024-05-01",
+            birthday = "1990-03-12",
+            lastMetOn = "2026-12-30",
+        ),
+        ContactDto(
+            id = "c2",
+            name = "Taylor Park",
+            note = "Shared cab",
+            balanceSatang = -25_000L,
+            relationship = "Friend",
+            lastMetOn = "2027-01-01",
+        ),
         ContactDto(id = "c3", name = "Morgan Cruz", note = "Book swap", balanceSatang = 0L),
     )
 
@@ -155,16 +172,16 @@ class ContactsAndNavUiTest {
     }
 
     @Test
-    fun contactsPageListsNamesNotesBalancesAndHeaderAddLight() {
+    fun contactsPageListsCrmRowsWithoutNotesAndOpensDetailLight() {
         var added = false
-        var selected: ContactDto? = null
+        var opened: ContactDto? = null
         composeRule.setContent {
             EverythingTheme(darkTheme = false) {
                 EverythingApp(
                     state = demoState().copy(navStack = NavStack.Home.push(NavRoute.Contacts)),
                     actions = EverythingAppActions(
                         onAddPerson = { added = true },
-                        onSelectPerson = { selected = it },
+                        onOpenContactDetail = { opened = it },
                     ),
                 )
             }
@@ -172,21 +189,29 @@ class ContactsAndNavUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Contacts").assertIsDisplayed()
         composeRule.onNodeWithText("Jordan Lee").assertIsDisplayed()
-        composeRule.onNodeWithText("Lunch club").assertIsDisplayed()
+        composeRule.onNodeWithText("Work \u00B7 Met 3 days ago").assertIsDisplayed()
+        composeRule.onNodeWithText("JL").assertIsDisplayed()
+        composeRule.onNodeWithText("owes you ฿650").assertIsDisplayed()
         composeRule.onNodeWithText("Taylor Park").assertIsDisplayed()
-        composeRule.onNodeWithText("Shared cab").assertIsDisplayed()
+        composeRule.onNodeWithText("Friend \u00B7 Met yesterday").assertIsDisplayed()
+        composeRule.onNodeWithText("TP").assertIsDisplayed()
+        composeRule.onNodeWithText("you owe ฿250").assertIsDisplayed()
         composeRule.onNodeWithText("Morgan Cruz").assertIsDisplayed()
-        composeRule.onNodeWithText("Settled").assertIsDisplayed()
+        composeRule.onNodeWithText("MC").assertIsDisplayed()
+        composeRule.onNodeWithText("Not met yet").assertIsDisplayed()
+        // Settled people show no balance, and notes never appear in the list.
+        composeRule.onNodeWithText("Settled").assertDoesNotExist()
+        composeRule.onNodeWithText("Lunch club").assertDoesNotExist()
+        composeRule.onNodeWithText("Shared cab").assertDoesNotExist()
+        composeRule.onNodeWithText("Book swap").assertDoesNotExist()
         // Bottom bar is hidden on pushed page
         composeRule.onNodeWithContentDescription("Home").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
 
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/contacts_light.png")
-
         composeRule.onNodeWithContentDescription("Add contact").performClick()
         assertTrue(added)
         composeRule.onNodeWithText("Jordan Lee").performClick()
-        assertEquals("c1", selected?.id)
+        assertEquals("c1", opened?.id)
     }
 
     @Test

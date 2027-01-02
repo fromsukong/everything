@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -31,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,9 +129,8 @@ fun ContactPickerDialog(
         contacts.filterNot { it.id in excludedIds }
     }
 
-    AlertDialog(
+    ModalDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.sheet,
         title = {
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
         },
@@ -203,7 +202,7 @@ fun ContactPickerDialog(
                             focusedTextColor = colors.ink,
                             unfocusedTextColor = colors.ink,
                         ),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).testTag("contact_picker_new_name"),
                     )
                     TextButton(
                         onClick = { submitName(newName) },

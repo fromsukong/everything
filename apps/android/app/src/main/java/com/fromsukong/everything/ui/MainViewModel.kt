@@ -1,6 +1,7 @@
 package com.fromsukong.everything.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -52,6 +53,10 @@ import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.BankApps
 import com.fromsukong.everything.money.CaptureSelection
+import com.fromsukong.everything.money.ContactDto
+import com.fromsukong.everything.money.ContactPhotoCache
+import com.fromsukong.everything.money.ContactPhotoProcessor
+import com.fromsukong.everything.money.readContactPhotoBytes
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.currentMonthKey
 import com.fromsukong.everything.money.moneyErrorMessage
@@ -69,6 +74,7 @@ import com.fromsukong.everything.tracking.TrackingService
 import com.fromsukong.everything.tracking.TrackingStatusHelper
 import com.fromsukong.everything.tracking.UsageCollector
 import com.fromsukong.everything.widget.TimeBlockWidgetUpdater
+import java.io.File
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
@@ -108,7 +114,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     internal val holdings by lazy { HoldingsController(_uiState, viewModelScope, api, dao) }
-    internal val owes by lazy { MoneyOwesController(_uiState, viewModelScope, api, dao, ::refreshMoneyMonth) }
+    internal val photoCache by lazy { ContactPhotoCache(File(appContext.filesDir, "contact_photos")) }
+    internal val owes by lazy {
+        MoneyOwesController(
+            _uiState,
+            viewModelScope,
+            api,
+            dao,
+            ::refreshMoneyMonth,
+            photoCache,
+            ::applyTaskOverlayAndReschedule,
+        )
+    }
     internal val eventPeople by lazy { EventPeopleController(_uiState, viewModelScope, api) }
     internal val habits by lazy { HabitsController(appContext, _uiState, viewModelScope, dao) }
     internal val goals by lazy { GoalsController(_uiState, viewModelScope, dao) }
@@ -298,7 +315,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun applyTaskOverlayAndReschedule() {
         val overlaid = applyPendingOutboxToTasks(syncedTasks, pendingOutboxRows)
         val (fromDate, toDate) = blockWindowRange(_uiState.value.todayBkk)
-        val overlaidBlocks = mergeBlocksWithOutbox(syncedBlocks, BlockDateRange(fromDate, toDate), blockWindowLoader.snapshot(), pendingOutboxRows)
+        val contactNamesById = _uiState.value.moneyOwes.contacts.associate { it.id to it.name }
+        val overlaidBlocks = mergeBlocksWithOutbox(
+            syncedBlocks,
+            BlockDateRange(fromDate, toDate),
+            blockWindowLoader.snapshot(),
+            pendingOutboxRows,
+            contactNamesById,
+        )
         val openTargetId = pendingOpenTaskId
         _uiState.update { s ->
             val currentSelectedId = s.selectedTask?.id
@@ -339,6 +363,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             NavRoute.Places -> {
                 places.refresh()
                 owes.refreshContacts()
+            }
+            is NavRoute.ContactDetail -> {
+                owes.refreshContacts()
+                owes.loadContactDetail(top.contactId)
             }
             NavRoute.Time -> eventPeople.refresh()
             NavRoute.Tasks -> refreshDoneTasks()
@@ -525,6 +553,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshForRoute(_uiState.value.navStack.top)
     }
 
+    fun openContactDetail(contact: ContactDto) {
+        _uiState.update { s -> s.copy(moneyOwes = s.moneyOwes.copy(photoError = null)) }
+        navigate(NavRoute.ContactDetail(contact.id))
+    }
+
+    fun openContactOwe(contact: ContactDto, kind: String) {
+        owes.openContact(contact, initialOweMode = kind)
+    }
+
+    fun loadContactDetail(contactId: String, force: Boolean = false) {
+        owes.loadContactDetail(contactId, force)
+    }
+
+    fun logMeetingToday(contactId: String, note: String?) {
+        owes.logMeetingToday(contactId, note)
+    }
+
+    fun fetchContactPhoto(contactId: String) {
+        owes.fetchContactPhoto(contactId)
+    }
+
+    fun removeContactPhoto(contactId: String) {
+        owes.removeContactPhoto(contactId)
+    }
+
+    fun onContactPhotoPicked(contact: ContactDto, uri: Uri) {
+        owes.setPhotoError(null)
+        viewModelScope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                readContactPhotoBytes(appContext.contentResolver, uri)
+            }
+            if (raw == null) {
+                owes.setPhotoError("Couldn't read that photo.")
+                return@launch
+            }
+            val processed = withContext(Dispatchers.Default) {
+                ContactPhotoProcessor.process(raw)
+            }
+            if (processed == null) {
+                owes.setPhotoError("Couldn't process that photo.")
+                return@launch
+            }
+            owes.uploadContactPhoto(contact.id, processed)
+        }
+    }
+
     private fun refreshForRoute(route: NavRoute) {
         when (route) {
             NavRoute.Money -> {
@@ -537,6 +611,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             NavRoute.Places -> {
                 places.refresh()
                 owes.refreshContacts()
+            }
+            is NavRoute.ContactDetail -> {
+                owes.refreshContacts()
+                owes.loadContactDetail(route.contactId)
             }
             NavRoute.Time -> eventPeople.refresh()
             NavRoute.Tasks -> refreshDoneTasks()

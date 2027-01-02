@@ -1,5 +1,6 @@
 package com.fromsukong.everything.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -49,6 +50,7 @@ import com.fromsukong.everything.goals.PutGoalRequest
 import com.fromsukong.everything.habits.HabitProgressDto
 import com.fromsukong.everything.habits.PutHabitRequest
 import com.fromsukong.everything.money.ContactDto
+import com.fromsukong.everything.money.ContactPhotoCache
 import com.fromsukong.everything.money.HoldingInput
 import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
@@ -61,6 +63,7 @@ import com.fromsukong.everything.tracking.PhoneSource
 import com.fromsukong.everything.ui.components.BottomNavBar
 import com.fromsukong.everything.ui.screens.AccountScreen
 import com.fromsukong.everything.ui.screens.BodyScreen
+import com.fromsukong.everything.ui.screens.ContactDetailScreen
 import com.fromsukong.everything.ui.screens.ContactsScreen
 import com.fromsukong.everything.ui.screens.FirstRunScreen
 import com.fromsukong.everything.ui.screens.GoalsScreen
@@ -212,8 +215,15 @@ data class EverythingAppActions(
     },
     val onAddPerson: () -> Unit = {},
     val onSelectPerson: (ContactDto) -> Unit = {},
+    val onOpenContactDetail: (ContactDto) -> Unit = {},
+    val onLoadContactDetail: (String, Boolean) -> Unit = { _, _ -> },
+    val onLogMeetingToday: (String, String?) -> Unit = { _, _ -> },
+    val onFetchContactPhoto: (String) -> Unit = {},
+    val onPickContactPhoto: (ContactDto, Uri) -> Unit = { _, _ -> },
+    val onRemoveContactPhoto: (String) -> Unit = {},
+    val onOpenContactOwe: (ContactDto, String) -> Unit = { _, _ -> },
     val onDismissContactSheet: () -> Unit = {},
-    val onSaveContact: (String, String, String?) -> Unit = { _, _, _ -> },
+    val onSaveContact: (String, ContactProfileDraft) -> Unit = { _, _ -> },
     val onDeleteContact: (String) -> Unit = {},
     val onOpenQuickOwe: (String) -> Unit = {},
     val onDismissQuickOwe: () -> Unit = {},
@@ -228,6 +238,7 @@ data class EverythingAppActions(
 fun EverythingApp(
     state: MainUiState,
     actions: EverythingAppActions,
+    photoCache: ContactPhotoCache? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     val snackbarHostState = remember { SnackbarHostState() }
@@ -355,7 +366,7 @@ fun EverythingApp(
         ) { stack ->
             val route = stack.top
             stateHolder.SaveableStateProvider(route.id) {
-                NavRouteContent(route = route, state = state, actions = actions)
+                NavRouteContent(route = route, state = state, actions = actions, photoCache = photoCache)
             }
         }
         SnackbarHost(
@@ -403,6 +414,7 @@ private fun NavRouteContent(
     route: NavRoute,
     state: MainUiState,
     actions: EverythingAppActions,
+    photoCache: ContactPhotoCache? = null,
 ) {
     when (route) {
         NavRoute.Home -> RootTabScaffold(activeRoot = NavRoute.Home, actions = actions) { contentMod ->
@@ -512,8 +524,10 @@ private fun NavRouteContent(
             state = state,
             onBack = actions.onBack,
             onAddContact = actions.onAddPerson,
-            onSelectContact = actions.onSelectPerson,
+            onOpenContactDetail = actions.onOpenContactDetail,
             onRefresh = actions.onRefreshContacts,
+            onFetchContactPhoto = actions.onFetchContactPhoto,
+            photoCache = photoCache,
         )
         NavRoute.Places -> PlacesScreen(
             state = state,
@@ -525,6 +539,29 @@ private fun NavRouteContent(
             onOpenInMaps = actions.onOpenInMaps,
             onRefresh = actions.onRefreshPlaces,
         )
+        is NavRoute.ContactDetail -> {
+            val contact = state.moneyOwes.contacts.firstOrNull { it.id == route.contactId }
+            val detail = state.moneyOwes.contactDetails[route.contactId]
+            ContactDetailScreen(
+                contact = contact,
+                detail = detail,
+                today = state.todayBkk,
+                onBack = actions.onBack,
+                onEdit = { contact?.let(actions.onSelectPerson) },
+                onLoadDetail = { force -> actions.onLoadContactDetail(route.contactId, force) },
+                onLogMeeting = { note -> actions.onLogMeetingToday(route.contactId, note) },
+                onFetchPhoto = { actions.onFetchContactPhoto(route.contactId) },
+                onPickPhoto = actions.onPickContactPhoto,
+                onRemovePhoto = { actions.onRemoveContactPhoto(route.contactId) },
+                onRecordCashPayment = { contact?.let { actions.onOpenContactOwe(it, OweKind.THEY_PAID) } },
+                onTheyPaidForMe = { contact?.let { actions.onOpenContactOwe(it, OweKind.I_OWE) } },
+                photoCache = photoCache,
+                photoCacheEpoch = state.moneyOwes.photoCacheEpoch,
+                photoSupported = state.moneyOwes.photoSupported,
+                photoUploading = state.moneyOwes.photoUploadingContactId == route.contactId,
+                photoError = state.moneyOwes.photoError,
+            )
+        }
         NavRoute.Account -> RootTabScaffold(activeRoot = NavRoute.Account, actions = actions) { contentMod ->
             AccountScreen(
                 state = state,

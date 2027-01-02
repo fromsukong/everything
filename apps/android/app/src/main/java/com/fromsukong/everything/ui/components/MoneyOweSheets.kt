@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +46,8 @@ import com.fromsukong.everything.money.formatContactBalanceStatus
 import com.fromsukong.everything.money.formatSatangAsInput
 import com.fromsukong.everything.money.formatStatementDate
 import com.fromsukong.everything.money.oweKindLabel
+import com.fromsukong.everything.money.relationshipPresets
+import com.fromsukong.everything.ui.ContactProfileDraft
 import com.fromsukong.everything.ui.ContactSheetState
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.figureTextStyle
@@ -50,11 +55,12 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.abs
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MoneyContactSheetContent(
     sheet: ContactSheetState,
     today: LocalDate,
-    onSaveContact: (id: String, name: String, note: String?) -> Unit,
+    onSaveContact: (id: String, draft: ContactProfileDraft) -> Unit,
     onDeleteContact: (id: String) -> Unit,
     onSaveOwe: (clientId: String, contactId: String, kind: String, rawAmount: String, occurredOn: String, note: String?) -> Unit,
     onDeleteOwe: (oweId: String, contactId: String) -> Unit,
@@ -62,6 +68,10 @@ fun MoneyContactSheetContent(
     val colors = EverythingThemeTokens.colors
     val contact = sheet.contact
     var name by remember(sheet.draftId) { mutableStateOf(contact?.name.orEmpty()) }
+    var relationship by remember(sheet.draftId) { mutableStateOf(contact?.relationship.orEmpty()) }
+    var howMet by remember(sheet.draftId) { mutableStateOf(contact?.howMet.orEmpty()) }
+    var firstMetOn by remember(sheet.draftId) { mutableStateOf(contact?.firstMetOn) }
+    var birthday by remember(sheet.draftId) { mutableStateOf(contact?.birthday) }
     var note by remember(sheet.draftId) { mutableStateOf(contact?.note.orEmpty()) }
     var confirmRemove by remember(sheet.draftId) { mutableStateOf(false) }
     var oweFormKind by remember(sheet.draftId) { mutableStateOf(sheet.initialOweMode) }
@@ -77,6 +87,8 @@ fun MoneyContactSheetContent(
     val launchPhonePicker = rememberPhoneContactNamePicker { picked ->
         name = picked
     }
+
+    fun clean(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() }
 
     Column(
         modifier = Modifier
@@ -108,13 +120,67 @@ fun MoneyContactSheetContent(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        OweTextField(value = name, onValueChange = { name = it }, label = "Name", placeholder = "Person's name")
+        OweTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = "Name",
+            placeholder = "Person's name",
+            testTag = "contact_name_field",
+        )
         if (contact == null) {
             TextButton(onClick = launchPhonePicker) {
                 Text("From phone", color = colors.accent)
             }
         }
-        OweTextField(value = note, onValueChange = { note = it }, label = "Note (optional)", placeholder = "Optional note")
+
+        Spacer(modifier = Modifier.height(4.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            relationshipPresets.forEach { preset ->
+                val selected = relationship.trim().equals(preset, ignoreCase = true)
+                OweModeChip(preset, selected) {
+                    relationship = if (selected) "" else preset
+                }
+            }
+        }
+        OweTextField(
+            value = relationship,
+            onValueChange = { relationship = it },
+            label = "Relationship",
+            placeholder = "Friend, family, partner, work…",
+            testTag = "contact_relationship_field",
+        )
+        OweTextField(
+            value = howMet,
+            onValueChange = { howMet = it },
+            label = "How we met",
+            placeholder = "Optional",
+            testTag = "contact_how_met_field",
+        )
+        DateSelectorField(
+            label = "First met",
+            selectedIso = firstMetOn,
+            today = today,
+            optional = true,
+            onSelect = { picked -> firstMetOn = picked },
+        )
+        BirthdaySelectorField(
+            label = "Birthday",
+            selectedValue = birthday,
+            today = today,
+            onSelect = { picked -> birthday = picked },
+        )
+        OweTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = "Notes",
+            placeholder = "Optional notes",
+            singleLine = false,
+            minLines = 3,
+            testTag = "contact_notes_field",
+        )
 
         sheet.error?.let { err ->
             Spacer(modifier = Modifier.height(8.dp))
@@ -123,7 +189,19 @@ fun MoneyContactSheetContent(
 
         Spacer(modifier = Modifier.height(12.dp))
         Button(
-            onClick = { onSaveContact(contact?.id ?: sheet.draftId, name, note.ifBlank { null }) },
+            onClick = {
+                onSaveContact(
+                    contact?.id ?: sheet.draftId,
+                    ContactProfileDraft(
+                        name = name,
+                        note = clean(note),
+                        relationship = clean(relationship),
+                        howMet = clean(howMet),
+                        firstMetOn = firstMetOn?.trim()?.takeIf { it.isNotEmpty() },
+                        birthday = birthday?.trim()?.takeIf { it.isNotEmpty() },
+                    ),
+                )
+            },
             enabled = !sheet.saving,
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
             modifier = Modifier.fillMaxWidth(),
@@ -339,12 +417,15 @@ fun MoneyQuickOweSheetContent(
 }
 
 @Composable
-private fun OweTextField(
+internal fun OweTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
     placeholder: String,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    testTag: String? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     OutlinedTextField(
@@ -352,7 +433,8 @@ private fun OweTextField(
         onValueChange = onValueChange,
         label = { Text(label) },
         placeholder = { Text(placeholder) },
-        singleLine = true,
+        singleLine = singleLine,
+        minLines = minLines,
         keyboardOptions = keyboard,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = colors.accent,
@@ -362,7 +444,10 @@ private fun OweTextField(
             focusedLabelColor = colors.accent,
             unfocusedLabelColor = colors.muted,
         ),
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     )
 }
 

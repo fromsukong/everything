@@ -65,6 +65,7 @@ fun mergeBlocksWithOutbox(
     cachedRange: BlockDateRange,
     extraRanges: Map<BlockDateRange, List<PlanBlockDto>>,
     pendingOutbox: List<OutboxEntity>,
+    contactNamesById: Map<String, String> = emptyMap(),
 ): List<PlanBlockDto> {
     val combined = LinkedHashMap<String, PlanBlockDto>()
 
@@ -75,9 +76,9 @@ fun mergeBlocksWithOutbox(
         }
     }
 
-    addAll(applyPendingOutboxToBlocks(cachedBlocks, pendingOutbox, cachedRange.from, cachedRange.to))
+    addAll(applyPendingOutboxToBlocks(cachedBlocks, pendingOutbox, cachedRange.from, cachedRange.to, contactNamesById))
     for ((range, blocks) in extraRanges) {
-        addAll(applyPendingOutboxToBlocks(blocks, pendingOutbox, range.from, range.to))
+        addAll(applyPendingOutboxToBlocks(blocks, pendingOutbox, range.from, range.to, contactNamesById))
     }
 
     return combined.values.sortedWith(compareBy<PlanBlockDto> { it.startIso }.thenBy { it.id })

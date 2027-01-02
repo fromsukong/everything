@@ -5,8 +5,12 @@ import com.fromsukong.everything.calendar.CalendarEventRequestsResponse
 import com.fromsukong.everything.calendar.DeviceCalendarEventsResponse
 import com.fromsukong.everything.calendar.DeviceCalendarSyncRequest
 import com.fromsukong.everything.calendar.PutEventPeopleRequest
+import com.fromsukong.everything.money.ContactDto
+import com.fromsukong.everything.money.ContactHistoryResponse
+import com.fromsukong.everything.money.ContactMeetingRequest
 import com.fromsukong.everything.money.ContactResponse
 import com.fromsukong.everything.money.ContactsListResponse
+import com.fromsukong.everything.money.buildPutContactJson
 import com.fromsukong.everything.money.MoneyHoldingsDto
 import com.fromsukong.everything.money.MoneyJson
 import com.fromsukong.everything.money.MoneyMonthDto
@@ -496,7 +500,7 @@ class EverythingApi(
             baseUrl = config.baseUrl,
             pathSegments = listOf("v1", "contacts", id),
             bearerToken = config.bearerToken,
-            jsonBody = MoneyJson.encodeToString(payload),
+            jsonBody = buildPutContactJson(payload),
             includeErrorBody = false,
         ) { body ->
             MoneyJson.decodeFromString<ContactResponse>(body)
@@ -506,6 +510,82 @@ class EverythingApi(
         executeDelete(
             baseUrl = config.baseUrl,
             pathSegments = listOf("v1", "contacts", id),
+            bearerToken = config.bearerToken,
+            queryParams = emptyMap(),
+            includeErrorBody = false,
+        )
+
+    suspend fun deleteContactPhoto(config: ServerConfig, id: String): Result<Unit> =
+        executeDelete(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "contacts", id, "photo"),
+            bearerToken = config.bearerToken,
+            queryParams = emptyMap(),
+            includeErrorBody = false,
+        )
+
+    suspend fun fetchContactPhoto(config: ServerConfig, id: String): Result<ByteArray> =
+        executeGetBytes(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "contacts", id, "photo"),
+            bearerToken = config.bearerToken,
+            includeErrorBody = false,
+        )
+
+    suspend fun putContactPhoto(
+        config: ServerConfig,
+        id: String,
+        jpegBytes: ByteArray,
+    ): Result<ContactDto?> = withContext(Dispatchers.IO) {
+        runCatchingNonCancellation {
+            val url = buildUrl(config.baseUrl, listOf("v1", "contacts", id, "photo"), emptyMap())
+            val request = Request.Builder()
+                .url(url)
+                .put(jpegBytes.toRequestBody(JPEG_MEDIA_TYPE))
+                .header("Authorization", "Bearer ${config.bearerToken}")
+                .header("Content-Type", "image/jpeg")
+                .build()
+            executeRequest(request, includeErrorBody = false) { body -> parseTolerantContact(body) }
+        }
+    }
+
+    suspend fun fetchContactHistory(
+        config: ServerConfig,
+        id: String,
+        limit: Int = 50,
+    ): Result<ContactHistoryResponse> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "contacts", id, "history"),
+            bearerToken = config.bearerToken,
+            queryParams = mapOf("limit" to limit.toString()),
+            includeErrorBody = false,
+        ) { body ->
+            MoneyJson.decodeFromString<ContactHistoryResponse>(body)
+        }
+
+    suspend fun putContactMeeting(
+        config: ServerConfig,
+        id: String,
+        meetingId: String,
+        payload: ContactMeetingRequest,
+    ): Result<Unit> =
+        executePut(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "contacts", id, "meetings", meetingId),
+            bearerToken = config.bearerToken,
+            jsonBody = MoneyJson.encodeToString(payload),
+            includeErrorBody = false,
+        ) { Unit }
+
+    suspend fun deleteContactMeeting(
+        config: ServerConfig,
+        contactId: String,
+        meetingId: String,
+    ): Result<Unit> =
+        executeDelete(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "contacts", contactId, "meetings", meetingId),
             bearerToken = config.bearerToken,
             queryParams = emptyMap(),
             includeErrorBody = false,
@@ -680,6 +760,35 @@ class EverythingApi(
         }
     }
 
+    private suspend fun executeGetBytes(
+        baseUrl: String,
+        pathSegments: List<String>,
+        bearerToken: String?,
+        queryParams: Map<String, String> = emptyMap(),
+        includeErrorBody: Boolean = false,
+    ): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatchingNonCancellation {
+            val url = buildUrl(baseUrl, pathSegments, queryParams)
+            val requestBuilder = Request.Builder()
+                .url(url)
+                .get()
+            if (!bearerToken.isNullOrBlank()) {
+                requestBuilder.header("Authorization", "Bearer $bearerToken")
+            }
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val detail = if (includeErrorBody) {
+                        response.body?.string()?.trim()?.take(200).orEmpty().ifEmpty { response.message }
+                    } else {
+                        "request failed"
+                    }
+                    throw HttpStatusException(response.code, detail)
+                }
+                response.body?.bytes() ?: ByteArray(0)
+            }
+        }
+    }
+
     private suspend fun <T> executePut(
         baseUrl: String,
         pathSegments: List<String>,
@@ -807,6 +916,7 @@ class EverythingApi(
 
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val JPEG_MEDIA_TYPE = "image/jpeg".toMediaType()
         private const val TIMEOUT_SECONDS = 10L
 
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
@@ -815,6 +925,13 @@ class EverythingApi(
             .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
     }
+}
+
+internal fun parseTolerantContact(rawBody: String): ContactDto? {
+    val trimmed = rawBody.trim()
+    if (trimmed.isEmpty()) return null
+    runCatching { MoneyJson.decodeFromString<ContactResponse>(trimmed) }.getOrNull()?.let { return it.contact }
+    return runCatching { MoneyJson.decodeFromString<ContactDto>(trimmed) }.getOrNull()
 }
 
 internal fun buildPatchTaskJson(payload: PatchTaskOutboxPayload, expectedRev: Long): String =

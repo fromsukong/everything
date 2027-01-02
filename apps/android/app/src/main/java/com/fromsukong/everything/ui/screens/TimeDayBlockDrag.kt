@@ -116,6 +116,7 @@ internal fun DraggableTimelineBlock(
             block = block,
             projectLabel = projectLabel,
             isDragging = isInteracting,
+            showPeople = heightDp >= 44.dp,
             modifier = Modifier.matchParentSize(),
             onClick = { if (!isInteracting) currentOnClick() },
         )

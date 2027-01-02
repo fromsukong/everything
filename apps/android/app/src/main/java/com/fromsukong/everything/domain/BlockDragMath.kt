@@ -93,4 +93,5 @@ fun buildBlockDragDraft(
     startTime = range.startTime,
     durationMinutes = range.durationMinutes,
     repeat = block.repeat,
+    contactIds = block.people.map { it.contactId },
 )

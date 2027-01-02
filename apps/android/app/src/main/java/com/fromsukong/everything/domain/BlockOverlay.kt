@@ -1,6 +1,7 @@
 package com.fromsukong.everything.domain
 
 import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.BlockPersonDto
 import com.fromsukong.everything.data.CreateBlockRequest
 import com.fromsukong.everything.data.EverythingJson
 import com.fromsukong.everything.data.OutboxEntity
@@ -63,6 +64,7 @@ fun expandBlockSeriesLocal(
     skippedDates: Set<String>,
     from: LocalDate,
     to: LocalDate,
+    people: List<BlockPersonDto> = emptyList(),
 ): List<PlanBlockDto> {
     if (to.isBefore(from)) return emptyList()
     val startBkk = parseBkkDateTime(startIso)?.truncatedTo(ChronoUnit.SECONDS) ?: return emptyList()
@@ -89,6 +91,7 @@ fun expandBlockSeriesLocal(
                     date = startBkk.toLocalDate().toString(),
                     rev = rev,
                     seriesStartIso = seriesStartStr,
+                    people = people,
                 ),
             )
         } else {
@@ -122,6 +125,7 @@ fun expandBlockSeriesLocal(
                         date = dateStr,
                         rev = rev,
                         seriesStartIso = seriesStartStr,
+                        people = people,
                     ),
                 )
             }
@@ -140,6 +144,7 @@ fun applyPendingOutboxToBlocks(
     pendingEntries: List<OutboxEntity>,
     rangeFrom: LocalDate,
     rangeTo: LocalDate,
+    contactNamesById: Map<String, String> = emptyMap(),
 ): List<PlanBlockDto> {
     if (pendingEntries.isEmpty()) return baseBlocks
     val relevant = pendingEntries.filter {
@@ -157,8 +162,8 @@ fun applyPendingOutboxToBlocks(
 
     for (entry in relevant) {
         when (entry.kind) {
-            OutboxKind.CREATE_BLOCK -> applyCreate(current, entry.payloadJson, rangeFrom, rangeTo)
-            OutboxKind.PATCH_BLOCK -> applyPatch(current, entry.payloadJson, pendingSkips, rangeFrom, rangeTo)
+            OutboxKind.CREATE_BLOCK -> applyCreate(current, entry.payloadJson, rangeFrom, rangeTo, contactNamesById)
+            OutboxKind.PATCH_BLOCK -> applyPatch(current, entry.payloadJson, pendingSkips, rangeFrom, rangeTo, contactNamesById)
             OutboxKind.REMOVE_BLOCK -> {
                 val payload = runCatching {
                     EverythingJson.decodeFromString<RemoveBlockOutboxPayload>(entry.payloadJson)
@@ -178,11 +183,21 @@ fun applyPendingOutboxToBlocks(
     return current.sortedWith(compareBy<PlanBlockDto> { it.startIso }.thenBy { it.id })
 }
 
+private fun resolveOutboxPeople(
+    contactIds: List<String>,
+    contactNamesById: Map<String, String>,
+): List<BlockPersonDto> = contactIds
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
+    .distinct()
+    .map { id -> BlockPersonDto(contactId = id, name = contactNamesById[id]?.trim().orEmpty()) }
+
 private fun applyCreate(
     current: MutableList<PlanBlockDto>,
     payloadJson: String,
     rangeFrom: LocalDate,
     rangeTo: LocalDate,
+    contactNamesById: Map<String, String>,
 ) {
     val payload = runCatching {
         EverythingJson.decodeFromString<CreateBlockRequest>(payloadJson)
@@ -201,6 +216,7 @@ private fun applyCreate(
             skippedDates = emptySet(),
             from = rangeFrom,
             to = rangeTo,
+            people = resolveOutboxPeople(payload.contactIds, contactNamesById),
         ),
     )
 }
@@ -211,6 +227,7 @@ private fun applyPatch(
     pendingSkips: Map<String, Set<String>>,
     rangeFrom: LocalDate,
     rangeTo: LocalDate,
+    contactNamesById: Map<String, String>,
 ) {
     val payload = runCatching {
         EverythingJson.decodeFromString<PatchBlockOutboxPayload>(payloadJson)
@@ -224,6 +241,11 @@ private fun applyPatch(
     val newParaId = if (payload.setParaItemId) payload.paraItemId else sample.paraItemId
     val oldRepeat = parseBlockRepeatRule(sample.repeat)
     val newRepeat = if (payload.setRepeat) parseBlockRepeatRule(payload.repeat) else oldRepeat
+    val newPeople = if (payload.setContactIds) {
+        resolveOutboxPeople(payload.contactIds.orEmpty(), contactNamesById)
+    } else {
+        sample.people
+    }
 
     val oldSeriesStart = parseBkkDateTime(sample.seriesStartIso ?: sample.startIso) ?: return
     val oldOccStart = parseBkkDateTime(sample.startIso) ?: return
@@ -259,6 +281,7 @@ private fun applyPatch(
                 startIso = formatBkkIso(nextOccStart),
                 endIso = formatBkkIso(nextOccEnd),
                 seriesStartIso = newSeriesStartIso,
+                people = newPeople,
             )
         }
         return
@@ -278,6 +301,7 @@ private fun applyPatch(
             skippedDates = pendingSkips[sample.id].orEmpty(),
             from = rangeFrom,
             to = rangeTo,
+            people = newPeople,
         ),
     )
 }

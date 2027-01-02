@@ -36,6 +36,9 @@ import com.fromsukong.everything.domain.formatDisplayDate
 import com.fromsukong.everything.domain.localDateToUtcMidnightMillis
 import com.fromsukong.everything.domain.parseIsoDateOrNull
 import com.fromsukong.everything.domain.utcMidnightMillisToLocalDate
+import com.fromsukong.everything.money.formatBirthdayDisplay
+import com.fromsukong.everything.money.parseContactBirthday
+import com.fromsukong.everything.money.resolveBirthdayForYear
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import java.time.LocalDate
 import java.util.Locale
@@ -172,6 +175,94 @@ fun DateSelectorField(
                 showDialog = false
             },
             onClear = if (optional && parsed != null) {
+                {
+                    onSelect(null)
+                    showDialog = false
+                }
+            } else {
+                null
+            },
+        )
+    }
+}
+
+/**
+ * Clickable birthday field accepting `YYYY-MM-DD` or `MM-DD`. Shows the friendly day/month
+ * display and opens the existing Monday-first date picker.
+ */
+@Composable
+fun BirthdaySelectorField(
+    selectedValue: String?,
+    today: LocalDate,
+    onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Birthday",
+) {
+    val colors = EverythingThemeTokens.colors
+    var showDialog by remember { mutableStateOf(false) }
+
+    val parsed = parseContactBirthday(selectedValue)
+    val display = formatBirthdayDisplay(selectedValue)
+    val shape = RoundedCornerShape(6.dp)
+    val a11yText = if (display != null) "$label: $display" else "$label: Not set"
+
+    Column(modifier = modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.muted,
+            modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .border(1.dp, colors.line, shape)
+                .background(colors.sheet)
+                .clickable(role = Role.Button) { showDialog = true }
+                .semantics { contentDescription = a11yText }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = display ?: "Not set",
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (display != null) colors.ink else colors.muted,
+            )
+            if (parsed != null) {
+                Text(
+                    text = "Clear",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.muted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(role = Role.Button) { onSelect(null) }
+                        .semantics { contentDescription = "Clear $label" }
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            } else {
+                Text(
+                    text = "Pick",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.accent,
+                )
+            }
+        }
+    }
+
+    if (showDialog) {
+        val initialDate = parsed?.let { info ->
+            resolveBirthdayForYear(info.month, info.day, info.year ?: today.year)
+        } ?: today
+        MondayFirstDatePickerDialog(
+            initialDate = initialDate,
+            onDismiss = { showDialog = false },
+            onConfirm = { picked ->
+                onSelect(picked.toString())
+                showDialog = false
+            },
+            onClear = if (parsed != null) {
                 {
                     onSelect(null)
                     showDialog = false

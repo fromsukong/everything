@@ -209,6 +209,7 @@ internal fun draftForExistingBlock(block: PlanBlockDto): BlockDraft {
         startTime = startTime,
         durationMinutes = durationMins,
         repeat = block.repeat,
+        contactIds = block.people.map { it.contactId },
     )
 }
 
