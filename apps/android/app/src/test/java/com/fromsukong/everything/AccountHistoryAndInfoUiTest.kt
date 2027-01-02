@@ -13,12 +13,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
-import com.fromsukong.everything.career.CAREER_MASKED_PAY
 import com.fromsukong.everything.career.CareerPayDto
 import com.fromsukong.everything.career.CareerRoleDto
 import com.fromsukong.everything.career.CareerSummaryDto
 import com.fromsukong.everything.career.CareerViewDto
 import com.fromsukong.everything.career.PutCareerPayRequest
+import com.fromsukong.everything.career.PutCareerRoleRequest
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.HealthSummaryDto
 import com.fromsukong.everything.data.ParaItemDto
@@ -43,6 +43,7 @@ import com.fromsukong.everything.profile.QuarterPeriodDto
 import com.fromsukong.everything.tracking.TrackingStatus
 import com.fromsukong.everything.ui.AccountStatsUiState
 import com.fromsukong.everything.ui.CareerPaySheetState
+import com.fromsukong.everything.ui.CareerRoleSheetState
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
@@ -50,12 +51,14 @@ import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.NavRoute
 import com.fromsukong.everything.ui.NavStack
 import com.fromsukong.everything.ui.components.CareerPaySheetContent
+import com.fromsukong.everything.ui.components.CareerRoleSheetContent
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -232,30 +235,20 @@ class AccountHistoryAndInfoUiTest {
         composeRule.onNodeWithText("Steps").assertDoesNotExist()
         composeRule.onNodeWithText("Workouts").assertDoesNotExist()
 
-        // Profile, Career (masked pay by default!), History, and Settings are present.
+        // Profile, Career (pay always shown), History, and Settings are present.
         composeRule.onNodeWithText("Age 30 · Q2").assertIsDisplayed()
         composeRule.onNodeWithText("71 days left").assertIsDisplayed()
-        composeRule.onNodeWithText(CAREER_MASKED_PAY).assertIsDisplayed()
-        composeRule.onNodeWithText("฿68,000").assertDoesNotExist()
+        composeRule.onNodeWithText("฿68,000").assertIsDisplayed()
+        composeRule.onNodeWithText("฿••,•••").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Show pay").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Hide pay").assertDoesNotExist()
+        composeRule.onNodeWithText("฿74k").assertIsDisplayed()
         composeRule.onNodeWithText("+94% since first").assertIsDisplayed()
         composeRule.onNodeWithText("Read 12 books").assertExists()
         composeRule.onNodeWithText("Desk Setup").assertExists()
         composeRule.onNodeWithText("Server").assertExists()
 
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/account_history_light.png")
-
-        // Tap eye to reveal monthly pay and chart values.
-        composeRule.onNodeWithContentDescription("Show pay").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("฿68,000").assertIsDisplayed()
-        composeRule.onNodeWithText(CAREER_MASKED_PAY).assertDoesNotExist()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/account_career_revealed_light.png")
-
-        // Tap eye again to hide.
-        composeRule.onNodeWithContentDescription("Hide pay").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(CAREER_MASKED_PAY).assertIsDisplayed()
-        composeRule.onNodeWithText("฿68,000").assertDoesNotExist()
     }
 
     @Test
@@ -266,8 +259,43 @@ class AccountHistoryAndInfoUiTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(CAREER_MASKED_PAY).assertIsDisplayed()
+        composeRule.onNodeWithText("฿68,000").assertIsDisplayed()
+        composeRule.onNodeWithText("฿••,•••").assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/account_history_dark.png")
+    }
+
+    @Test
+    fun currentRoleWithFutureLastDayReadsAsCurrentAndFuturePayIsNotCurrentSalary() {
+        val futureLastDayCareer = demoCareer().let { view ->
+            view.copy(
+                roles = listOf(
+                    view.roles[0].copy(
+                        endDate = "2027-12-08",
+                        pay = listOf(
+                            CareerPayDto(id = "p3", effectiveDate = "2026-01-01", monthlySatang = 6_800_000L),
+                            CareerPayDto(id = "p4", effectiveDate = "2027-02-08", monthlySatang = 9_900_000L),
+                            CareerPayDto(id = "p2", effectiveDate = "2024-03-01", monthlySatang = 5_200_000L),
+                        ),
+                    ),
+                    view.roles[1],
+                ),
+            )
+        }
+        composeRule.setContent {
+            EverythingTheme(darkTheme = false) {
+                EverythingApp(
+                    state = demoState(career = futureLastDayCareer),
+                    actions = EverythingAppActions(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Expected last day 8 Dec 2027").assertIsDisplayed()
+        // Summary stays on the current non-future rate, not the future pay.
+        composeRule.onNodeWithText("฿68,000").assertIsDisplayed()
+        composeRule.onNodeWithText("฿99,000").assertDoesNotExist()
+        composeRule.onNodeWithText("From 8 Feb 2027").assertDoesNotExist()
+        composeRule.onNodeWithText("Mar 2024 – Present · 2 yr 10 mo").assertIsDisplayed()
     }
 
     @Test
@@ -345,6 +373,9 @@ class AccountHistoryAndInfoUiTest {
                 )
             }
         }
+        composeRule.onNodeWithText("Paid this rate from").assertIsDisplayed()
+        composeRule.onNodeWithText("Effective date").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Paid this rate from: 2 Jan 2027").assertIsDisplayed()
         composeRule.onNodeWithText("Monthly pay (baht)").performTextInput("72500.50")
         composeRule.onNodeWithText("Bonus (baht, optional)").performTextInput("15000")
         composeRule.onNodeWithText("Save pay").performClick()
@@ -353,6 +384,164 @@ class AccountHistoryAndInfoUiTest {
         assertEquals(7_250_050L, saved?.monthlySatang)
         assertEquals(1_500_000L, saved?.bonusSatang)
         assertEquals("2027-01-02", saved?.effectiveDate)
+    }
+
+    @Test
+    fun paySheetDefaultsToRoleStartWhenRoleHasNoPayYet() {
+        var saved: PutCareerPayRequest? = null
+        composeRule.setContent {
+            EverythingTheme(darkTheme = false) {
+                CareerPaySheetContent(
+                    sheet = CareerPaySheetState(
+                        roleId = "role-2",
+                        id = "pay-new",
+                        roleStartDate = "2027-02-08",
+                        roleEndDate = "2027-12-08",
+                        roleHasPay = false,
+                    ),
+                    today = LocalDate.of(2027, 1, 2),
+                    onSave = { saved = it },
+                    onDelete = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Paid this rate from: 8 Feb 2027").assertIsDisplayed()
+        composeRule.onNodeWithText("Monthly pay (baht)").performTextInput("50000")
+        composeRule.onNodeWithText("Save pay").performClick()
+        composeRule.waitForIdle()
+        assertEquals("2027-02-08", saved?.effectiveDate)
+    }
+
+    @Test
+    fun paySheetDefaultsToTodayWhenRoleAlreadyHasPayButNeverAfterLastDay() {
+        var saved: PutCareerPayRequest? = null
+        composeRule.setContent {
+            EverythingTheme(darkTheme = false) {
+                CareerPaySheetContent(
+                    sheet = CareerPaySheetState(
+                        roleId = "role-2",
+                        id = "pay-new",
+                        roleStartDate = "2022-01-01",
+                        roleEndDate = "2026-12-31",
+                        roleHasPay = true,
+                    ),
+                    today = LocalDate.of(2027, 1, 2),
+                    onSave = { saved = it },
+                    onDelete = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("Paid this rate from: 31 Dec 2026").assertIsDisplayed()
+        composeRule.onNodeWithText("Monthly pay (baht)").performTextInput("50000")
+        composeRule.onNodeWithText("Save pay").performClick()
+        composeRule.waitForIdle()
+        assertEquals("2026-12-31", saved?.effectiveDate)
+    }
+
+    @Test
+    fun addRoleSheetSendsMonthlySalaryWithRoleStartDate() {
+        var savedRole: PutCareerRoleRequest? = null
+        var savedSalary: Long? = null
+        composeRule.setContent {
+            EverythingTheme(darkTheme = false) {
+                CareerRoleSheetContent(
+                    sheet = CareerRoleSheetState(id = "role-new"),
+                    today = LocalDate.of(2027, 1, 2),
+                    onSave = { role, salary -> savedRole = role; savedSalary = salary },
+                    onDelete = {},
+                    onAddPay = {},
+                    onEditPay = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Company").performTextInput("Paperkite Co")
+        composeRule.onNodeWithText("Title").performTextInput("Product Engineer")
+        composeRule.onNodeWithText("Monthly salary").performTextInput("65000.50")
+        composeRule.onNodeWithText("Save role").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Paperkite Co", savedRole?.company)
+        assertEquals("Product Engineer", savedRole?.title)
+        assertEquals("2027-01-02", savedRole?.startDate)
+        assertEquals(6_500_050L, savedSalary)
+    }
+
+    @Test
+    fun addRoleSheetShowsRetrySalaryWhenRoleSavedButPayFailed() {
+        var retried = false
+        composeRule.setContent {
+            EverythingTheme(darkTheme = false) {
+                CareerRoleSheetContent(
+                    sheet = CareerRoleSheetState(
+                        id = "role-new",
+                        error = "Role saved, but the salary could not be saved. Retry salary.",
+                        pendingPay = PutCareerPayRequest(effectiveDate = "2027-01-02", monthlySatang = 5_000_000L),
+                    ),
+                    today = LocalDate.of(2027, 1, 2),
+                    onSave = { _, _ -> },
+                    onDelete = {},
+                    onAddPay = {},
+                    onEditPay = {},
+                    onRetryPay = { retried = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Role saved, but the salary could not be saved. Retry salary.").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry salary").performClick()
+        composeRule.waitForIdle()
+        assertTrue(retried)
+    }
+
+    @Test
+    fun roleSheetListsFuturePayAsFromDateAndNeverMasksPay() {
+        val existingRole = CareerRoleDto(
+            id = "role-2",
+            company = "Northwind Studio",
+            title = "Product Engineer",
+            startDate = "2024-03-01",
+            endDate = "2027-12-08",
+            months = 34,
+            pay = listOf(
+                CareerPayDto(id = "p2", effectiveDate = "2024-03-01", monthlySatang = 5_200_000L),
+                CareerPayDto(id = "p4", effectiveDate = "2027-02-08", monthlySatang = 7_400_000L, bonusSatang = 1_200_000L),
+            ),
+        )
+        composeRule.setContent {
+            EverythingTheme(darkTheme = false) {
+                CareerRoleSheetContent(
+                    sheet = CareerRoleSheetState(id = "role-2", existing = existingRole),
+                    today = LocalDate.of(2027, 1, 2),
+                    onSave = { _, _ -> },
+                    onDelete = {},
+                    onAddPay = {},
+                    onEditPay = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Last day (empty if still there)").assertIsDisplayed()
+        composeRule.onNodeWithText("From 8 Feb 2027").assertIsDisplayed()
+        composeRule.onAllNodesWithText("1 Mar 2024").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithText("฿74,000").assertIsDisplayed()
+        composeRule.onNodeWithText("฿52,000").assertIsDisplayed()
+        composeRule.onNodeWithText("Show").assertDoesNotExist()
+        composeRule.onNodeWithText("Hide").assertDoesNotExist()
+        composeRule.onNodeWithText("Monthly salary").assertDoesNotExist()
+    }
+
+    @Test
+    fun careerAddRoleSheetShowsFieldsAndCapturesScreenshot() {
+        composeRule.setContent {
+            EverythingTheme(darkTheme = false) {
+                EverythingApp(
+                    state = demoState().copy(careerRoleSheet = CareerRoleSheetState(id = "role-new")),
+                    actions = EverythingAppActions(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Add role").assertIsDisplayed()
+        composeRule.onNodeWithText("Last day (empty if still there)").assertIsDisplayed()
+        composeRule.onNodeWithText("Monthly salary").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/career_add_role_sheet_light.png")
     }
 
     @Test

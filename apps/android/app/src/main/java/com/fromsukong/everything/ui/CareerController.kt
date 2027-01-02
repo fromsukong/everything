@@ -25,9 +25,11 @@ data class CareerRoleSheetState(
     val existing: CareerRoleDto? = null,
     val saving: Boolean = false,
     val error: String? = null,
+    val payId: String = UUID.randomUUID().toString(),
+    val pendingPay: PutCareerPayRequest? = null,
 ) {
     override fun toString(): String =
-        "CareerRoleSheetState(id=$id, isNew=${existing == null}, saving=$saving, hasError=${error != null})"
+        "CareerRoleSheetState(id=$id, isNew=${existing == null}, saving=$saving, hasError=${error != null}, hasPendingPay=${pendingPay != null})"
 }
 
 data class CareerPaySheetState(
@@ -36,15 +38,15 @@ data class CareerPaySheetState(
     val existing: CareerPayDto? = null,
     val saving: Boolean = false,
     val error: String? = null,
+    val roleStartDate: String? = null,
+    val roleEndDate: String? = null,
+    val roleHasPay: Boolean = false,
 ) {
     override fun toString(): String =
         "CareerPaySheetState(roleId=$roleId, id=$id, isNew=${existing == null}, saving=$saving, hasError=${error != null})"
 }
 
-/**
- * Manages Career roles and pay history CRUD. Pay visibility (revealed/hidden) is never stored
- * here or persisted anywhere; it stays strictly transient inside the screen composable.
- */
+/** Manages Career roles and pay history CRUD. */
 internal class CareerController(
     private val uiState: MutableStateFlow<MainUiState>,
     private val scope: CoroutineScope,
@@ -83,8 +85,12 @@ internal class CareerController(
                     )
                     uiState.update { s ->
                         val updatedRoleSheet = s.careerRoleSheet?.let { open ->
-                            val fresh = view.roles.firstOrNull { it.id == open.id }
-                            if (fresh != null) open.copy(existing = fresh) else open
+                            if (open.pendingPay != null) {
+                                open
+                            } else {
+                                val fresh = view.roles.firstOrNull { it.id == open.id }
+                                if (fresh != null) open.copy(existing = fresh) else open
+                            }
                         }
                         s.copy(
                             career = view,
@@ -110,7 +116,11 @@ internal class CareerController(
         val id = existing?.id ?: UUID.randomUUID().toString()
         uiState.update {
             it.copy(
-                careerRoleSheet = CareerRoleSheetState(id = id, existing = existing),
+                careerRoleSheet = CareerRoleSheetState(
+                    id = id,
+                    existing = existing,
+                    payId = UUID.randomUUID().toString(),
+                ),
                 careerPaySheet = null,
             )
         }
@@ -120,34 +130,94 @@ internal class CareerController(
         uiState.update { it.copy(careerRoleSheet = null, careerPaySheet = null) }
     }
 
-    fun saveRole(request: PutCareerRoleRequest) {
+    fun saveRole(request: PutCareerRoleRequest, monthlySatang: Long? = null) {
         val state = uiState.value
         val sheet = state.careerRoleSheet ?: return
         if (!state.config.isConfigured || sheet.saving) return
+        if (sheet.pendingPay != null) {
+            retryRolePay()
+            return
+        }
         uiState.update { it.copy(careerRoleSheet = sheet.copy(saving = true, error = null)) }
         scope.launch {
-            api.putRole(state.config, sheet.id, request)
-                .onSuccess {
-                    uiState.update { s ->
-                        s.copy(
-                            careerRoleSheet = s.careerRoleSheet?.takeIf { it.id != sheet.id },
-                            transientMessage = "Role saved",
-                        )
-                    }
-                    refresh()
-                }
-                .onFailure { err ->
-                    val message = careerErrorMessage(err)
-                    uiState.update { s ->
-                        val open = s.careerRoleSheet
-                        if (open?.id == sheet.id) {
-                            s.copy(careerRoleSheet = open.copy(saving = false, error = message))
-                        } else {
-                            s.copy(transientMessage = message)
-                        }
+            val roleResult = api.putRole(state.config, sheet.id, request)
+            roleResult.onFailure { err ->
+                val message = careerErrorMessage(err)
+                uiState.update { s ->
+                    val open = s.careerRoleSheet
+                    if (open?.id == sheet.id) {
+                        s.copy(careerRoleSheet = open.copy(saving = false, error = message))
+                    } else {
+                        s.copy(transientMessage = message)
                     }
                 }
+                return@launch
+            }
+            if (sheet.existing != null || monthlySatang == null) {
+                uiState.update { s ->
+                    s.copy(
+                        careerRoleSheet = s.careerRoleSheet?.takeIf { it.id != sheet.id },
+                        transientMessage = "Role saved",
+                    )
+                }
+                refresh()
+                return@launch
+            }
+            val payRequest = PutCareerPayRequest(
+                effectiveDate = request.startDate,
+                monthlySatang = monthlySatang,
+            )
+            uiState.update { s ->
+                val open = s.careerRoleSheet
+                if (open?.id == sheet.id) {
+                    s.copy(careerRoleSheet = open.copy(pendingPay = payRequest))
+                } else {
+                    s
+                }
+            }
+            savePendingPay(state, sheet, payRequest)
         }
+    }
+
+    /** Retries only the salary attached to an already-saved role using the same pay id. */
+    fun retryRolePay() {
+        val state = uiState.value
+        val sheet = state.careerRoleSheet ?: return
+        val pending = sheet.pendingPay ?: return
+        if (!state.config.isConfigured || sheet.saving) return
+        uiState.update { it.copy(careerRoleSheet = sheet.copy(saving = true, error = null)) }
+        scope.launch {
+            savePendingPay(state, sheet, pending)
+        }
+    }
+
+    private suspend fun savePendingPay(
+        state: MainUiState,
+        sheet: CareerRoleSheetState,
+        request: PutCareerPayRequest,
+    ) {
+        api.putPay(state.config, sheet.id, sheet.payId, request)
+            .onSuccess {
+                uiState.update { s ->
+                    s.copy(
+                        careerRoleSheet = s.careerRoleSheet?.takeIf { it.id != sheet.id },
+                        transientMessage = "Role saved",
+                    )
+                }
+                refresh()
+            }
+            .onFailure {
+                val message = "Role saved, but the salary could not be saved. Retry salary."
+                uiState.update { s ->
+                    val open = s.careerRoleSheet
+                    if (open?.id == sheet.id) {
+                        s.copy(careerRoleSheet = open.copy(saving = false, error = message))
+                    } else {
+                        s.copy(transientMessage = message)
+                    }
+                }
+                refresh()
+            }
     }
 
     fun deleteRole() {
@@ -183,8 +253,18 @@ internal class CareerController(
 
     fun openPaySheet(roleId: String, existing: CareerPayDto?) {
         val id = existing?.id ?: UUID.randomUUID().toString()
+        val role = uiState.value.career?.roles?.firstOrNull { it.id == roleId }
         uiState.update {
-            it.copy(careerPaySheet = CareerPaySheetState(roleId = roleId, id = id, existing = existing))
+            it.copy(
+                careerPaySheet = CareerPaySheetState(
+                    roleId = roleId,
+                    id = id,
+                    existing = existing,
+                    roleStartDate = role?.startDate,
+                    roleEndDate = role?.endDate,
+                    roleHasPay = role?.pay?.isNotEmpty() == true,
+                ),
+            )
         }
     }
 

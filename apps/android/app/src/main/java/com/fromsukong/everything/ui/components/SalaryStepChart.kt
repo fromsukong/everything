@@ -26,14 +26,10 @@ import com.fromsukong.everything.career.SalaryStepPoint
 import com.fromsukong.everything.career.formatCompactBaht
 import com.fromsukong.everything.ui.EverythingThemeTokens
 
-/**
- * Quiet salary progression step line chart with dashed horizontal gridlines.
- * Numeric axis values are hidden until [revealed] is true.
- */
+/** Quiet salary progression step line chart with dashed horizontal gridlines and shown axis values. */
 @Composable
 fun SalaryStepChart(
     points: List<SalaryStepPoint>,
-    revealed: Boolean,
     modifier: Modifier = Modifier,
 ) {
     if (points.isEmpty()) return
@@ -46,9 +42,9 @@ fun SalaryStepChart(
     val yMid = yMin + (yMax - yMin) / 2L
     val yRange = (yMax - yMin).coerceAtLeast(1L)
 
-    val topLabel = if (revealed) formatCompactBaht(yMax) else "•••"
-    val midLabel = if (revealed) formatCompactBaht(yMid) else "•••"
-    val lowLabel = if (revealed) formatCompactBaht(yMin) else "•••"
+    val topLabel = formatCompactBaht(yMax)
+    val midLabel = formatCompactBaht(yMid)
+    val lowLabel = formatCompactBaht(yMin)
 
     val firstYear = points.first().effectiveDate.take(4)
     val lastYear = points.last().effectiveDate.take(4)
@@ -124,7 +120,7 @@ fun SalaryStepChart(
                 val leftX = 6.dp.toPx()
                 val rightX = (size.width - 6.dp.toPx()).coerceAtLeast(leftX + 1f)
                 val plotWidth = (rightX - leftX).coerceAtLeast(1f)
-                val lineColor = if (revealed) colors.accent else colors.muted.copy(alpha = 0.55f)
+                val lineColor = colors.accent
                 val stepPath = Path()
                 val dotCenters = mutableListOf<Offset>()
 

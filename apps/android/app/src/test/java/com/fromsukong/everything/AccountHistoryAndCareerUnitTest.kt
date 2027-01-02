@@ -9,11 +9,16 @@ import com.fromsukong.everything.career.PutCareerRoleRequest
 import com.fromsukong.everything.career.SalaryStepPoint
 import com.fromsukong.everything.career.buildSalaryStepPoints
 import com.fromsukong.everything.career.careerErrorMessage
+import com.fromsukong.everything.career.defaultCareerPayEffectiveDate
+import com.fromsukong.everything.career.findCurrentCareerRole
 import com.fromsukong.everything.career.formatCareerDateRange
 import com.fromsukong.everything.career.formatCareerDuration
+import com.fromsukong.everything.career.formatCareerPayDate
 import com.fromsukong.everything.career.formatChangePercent
 import com.fromsukong.everything.career.formatCompactBaht
+import com.fromsukong.everything.career.formatExpectedLastDay
 import com.fromsukong.everything.career.formatSatangForInput
+import com.fromsukong.everything.career.isCareerRoleCurrent
 import com.fromsukong.everything.career.parseCareerBahtToSatang
 import com.fromsukong.everything.data.HttpStatusException
 import com.fromsukong.everything.data.ParaItemDto
@@ -153,6 +158,14 @@ class AccountHistoryAndCareerUnitTest {
 
         assertEquals("Mar 2024 – Present", formatCareerDateRange("2024-03-01", null))
         assertEquals("Jan 2022 – Feb 2024", formatCareerDateRange("2022-01-15", "2024-02-28"))
+        assertEquals(
+            "Mar 2024 – Present",
+            formatCareerDateRange("2024-03-01", "2027-12-08", LocalDate.of(2027, 1, 2)),
+        )
+        assertEquals(
+            "Jan 2022 – Feb 2024",
+            formatCareerDateRange("2022-01-15", "2024-02-28", LocalDate.of(2027, 1, 2)),
+        )
 
         assertEquals("+42%", formatChangePercent(42L))
         assertEquals("0%", formatChangePercent(0L))
@@ -183,6 +196,74 @@ class AccountHistoryAndCareerUnitTest {
         val steps = buildSalaryStepPoints(roles)
         assertEquals(listOf("2022-01-01", "2024-03-01", "2026-01-01"), steps.map { it.effectiveDate })
         assertEquals(listOf(3_500_000L, 5_200_000L, 6_800_000L), steps.map { it.monthlySatang })
+    }
+
+    @Test
+    fun currentRoleFutureLastDayFuturePayAndPayDefaultsWork() {
+        val today = LocalDate.of(2027, 1, 2)
+        val currentWithLastDay = CareerRoleDto(
+            id = "r-future",
+            company = "Northwind Studio",
+            title = "Product Engineer",
+            startDate = "2024-03-01",
+            endDate = "2027-12-08",
+            pay = listOf(
+                CareerPayDto(id = "p-old", effectiveDate = "2024-03-01", monthlySatang = 5_200_000L),
+                CareerPayDto(id = "p-future", effectiveDate = "2027-02-08", monthlySatang = 7_400_000L),
+            ),
+        )
+        val pastRole = CareerRoleDto(
+            id = "r-past",
+            company = "Contoso Labs",
+            title = "Engineer",
+            startDate = "2022-01-01",
+            endDate = "2024-02-28",
+        )
+        val roles = listOf(pastRole, currentWithLastDay)
+
+        // Current role is found by the server rule, not by a missing end date.
+        assertFalse(isCareerRoleCurrent(pastRole, today))
+        assertTrue(isCareerRoleCurrent(currentWithLastDay, today))
+        assertEquals("r-future", findCurrentCareerRole(roles, today)?.id)
+        assertEquals("Expected last day 8 Dec 2027", formatExpectedLastDay(currentWithLastDay, today))
+        assertNull(formatExpectedLastDay(pastRole, today))
+
+        // Future pay is listed as "From ..." and the current-rate default ignores it.
+        assertEquals("From 8 Feb 2027", formatCareerPayDate("2027-02-08", today))
+        assertEquals("2 Jan 2027", formatCareerPayDate("2027-01-02", today))
+        assertEquals("1 Mar 2024", formatCareerPayDate("2024-03-01", today))
+
+        // Pay form defaults: role start when no pay yet, otherwise today, never after last day.
+        assertEquals(
+            "2024-03-01",
+            defaultCareerPayEffectiveDate(null, "2024-03-01", null, roleHasPay = false, today = today),
+        )
+        assertEquals(
+            "2027-01-02",
+            defaultCareerPayEffectiveDate(null, "2024-03-01", null, roleHasPay = true, today = today),
+        )
+        assertEquals(
+            "2024-02-28",
+            defaultCareerPayEffectiveDate(null, "2022-01-01", "2024-02-28", roleHasPay = true, today = today),
+        )
+        assertEquals(
+            "2022-01-01",
+            defaultCareerPayEffectiveDate(null, "2022-01-01", "2024-02-28", roleHasPay = false, today = today),
+        )
+        assertEquals(
+            "2026-05-01",
+            defaultCareerPayEffectiveDate(
+                CareerPayDto(id = "p1", effectiveDate = "2026-05-01", monthlySatang = 5_000_000L),
+                "2024-03-01",
+                "2027-12-08",
+                roleHasPay = true,
+                today = today,
+            ),
+        )
+        assertEquals(
+            "2027-01-02",
+            defaultCareerPayEffectiveDate(null, null, null, roleHasPay = false, today = today),
+        )
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.fromsukong.everything.career
 
 import com.fromsukong.everything.data.HttpStatusException
+import com.fromsukong.everything.domain.formatDisplayDate
+import com.fromsukong.everything.domain.parseIsoDateOrNull
 import com.fromsukong.everything.money.parseBahtToSatang
 import java.io.IOException
 import java.time.LocalDate
@@ -8,7 +10,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
-const val CAREER_MASKED_PAY = "฿••,•••"
 const val CAREER_MAX_AMOUNT_SATANG = 10_000_000_000_000L
 const val CAREER_SERVER_MISSING_MESSAGE = "Update the server to use career."
 
@@ -140,16 +141,64 @@ fun formatCareerDuration(months: Long): String {
     }
 }
 
-fun formatCareerDateRange(startDate: String, endDate: String?): String {
-    val start = runCatching { LocalDate.parse(startDate.trim().take(10)) }.getOrNull()
+fun formatCareerDateRange(startDate: String, endDate: String?, today: LocalDate? = null): String {
+    val start = parseIsoDateOrNull(startDate)
     val startLabel = start?.format(MonthYearFormatter) ?: startDate
     val endTrimmed = endDate?.trim()?.takeIf { it.isNotEmpty() }
-    val endLabel = if (endTrimmed == null) {
-        "Present"
-    } else {
-        runCatching { LocalDate.parse(endTrimmed.take(10)) }.getOrNull()?.format(MonthYearFormatter) ?: endTrimmed
+    val endParsed = parseIsoDateOrNull(endTrimmed)
+    val endLabel = when {
+        endTrimmed == null -> "Present"
+        today != null && endParsed != null && !endParsed.isBefore(today) -> "Present"
+        else -> endParsed?.format(MonthYearFormatter) ?: endTrimmed
     }
     return "$startLabel – $endLabel"
+}
+
+/** True when the role is current on [today]: no last day, or its last day is today or later. */
+fun isCareerRoleCurrent(role: CareerRoleDto, today: LocalDate): Boolean {
+    val raw = role.endDate?.trim()
+    if (raw.isNullOrEmpty()) return true
+    val end = parseIsoDateOrNull(raw) ?: return false
+    return !end.isBefore(today)
+}
+
+/** First current role (same rule as the server), or null when none is current. */
+fun findCurrentCareerRole(roles: List<CareerRoleDto>, today: LocalDate): CareerRoleDto? =
+    roles.firstOrNull { isCareerRoleCurrent(it, today) }
+
+/** "Expected last day 8 Dec 2027" for a current role with a future last day; null otherwise. */
+fun formatExpectedLastDay(role: CareerRoleDto, today: LocalDate): String? {
+    if (!isCareerRoleCurrent(role, today)) return null
+    val end = parseIsoDateOrNull(role.endDate) ?: return null
+    if (end.isBefore(today)) return null
+    return "Expected last day ${formatDisplayDate(end)}"
+}
+
+/** Lists a future pay as "From 8 Feb 2027"; past or current pay uses its date. */
+fun formatCareerPayDate(effectiveDate: String, today: LocalDate): String {
+    val parsed = parseIsoDateOrNull(effectiveDate)
+    val display = parsed?.let(::formatDisplayDate) ?: effectiveDate
+    return if (parsed != null && parsed.isAfter(today)) "From $display" else display
+}
+
+/**
+ * Default date for the pay sheet: an existing entry keeps its date; a role with no pay yet
+ * defaults to its start date; otherwise today. Never later than the role's last day.
+ */
+fun defaultCareerPayEffectiveDate(
+    existing: CareerPayDto?,
+    roleStartDate: String?,
+    roleEndDate: String?,
+    roleHasPay: Boolean,
+    today: LocalDate,
+): String {
+    val existingDate = existing?.effectiveDate?.trim()?.takeIf { it.isNotEmpty() }
+    if (existingDate != null) return existingDate
+    val start = parseIsoDateOrNull(roleStartDate)
+    val candidate = if (!roleHasPay && start != null) start else today
+    val end = parseIsoDateOrNull(roleEndDate)
+    val bounded = if (end != null && candidate.isAfter(end)) end else candidate
+    return bounded.toString()
 }
 
 fun formatChangePercent(changePercent: Long): String = when {

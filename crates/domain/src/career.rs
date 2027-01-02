@@ -128,8 +128,8 @@ pub fn days_to_months(inclusive_days: i64) -> i64 {
     (num / GREGORIAN_YEAR_DAYS_X1000) as i64
 }
 
-/// Inclusive months for a single `[start, end_or_today]` role period.
-/// Returns `0` if `start` is after the effective end date or either date cannot be parsed.
+/// Inclusive months for a single `[start, min(end_or_open, today)]` role period.
+/// Returns `0` if `start` is after the effective end date, starts in the future, or dates cannot be parsed.
 pub fn period_months(start_date: &str, end_date: Option<&str>, today: NaiveDate) -> i64 {
     let Some((start, end)) = parse_period(start_date, end_date, today) else {
         return 0;
@@ -138,8 +138,8 @@ pub fn period_months(start_date: &str, end_date: Option<&str>, today: NaiveDate)
     days_to_months(days)
 }
 
-/// Months covered by the union of role periods, counting overlaps once.
-/// Open roles (`end_date == None`) run through `today`.
+/// Months covered by the union of role periods, counting overlaps once and capping at `today`.
+/// Open roles (`end_date == None`) run through `today`; future starts count `0`.
 pub fn union_months(periods: &[(String, Option<String>)], today: NaiveDate) -> i64 {
     let mut intervals: Vec<(NaiveDate, NaiveDate)> = periods
         .iter()
@@ -175,13 +175,23 @@ fn parse_period(
 ) -> Option<(NaiveDate, NaiveDate)> {
     let start = NaiveDate::parse_from_str(start_date, "%Y-%m-%d").ok()?;
     let end = match end_date {
-        Some(raw) => NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok()?,
+        Some(raw) => NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok()?.min(today),
         None => today,
     };
     if end < start {
         return None;
     }
     Some((start, end))
+}
+
+/// A role is current when it has no end date, or its last day is today or later.
+fn role_is_current(end_date: Option<&str>, today: NaiveDate) -> bool {
+    match end_date {
+        None => true,
+        Some(raw) => NaiveDate::parse_from_str(raw, "%Y-%m-%d")
+            .map(|end| end >= today)
+            .unwrap_or(false),
+    }
 }
 
 /// Integer percent change from `first` to `current`, rounded half away from zero.
@@ -202,12 +212,12 @@ pub fn change_percent(current: Option<i64>, first: Option<i64>) -> Option<i64> {
     i64::try_from(pct).ok()
 }
 
-/// Latest non-future monthly pay belonging to any open role (`end_date == None`).
+/// Latest non-future monthly pay belonging to any current role (`end_date` absent or today/later).
 pub fn current_monthly_satang(roles: &[CareerRole], today: NaiveDate) -> Option<i64> {
     let today_str = today.format("%Y-%m-%d").to_string();
     roles
         .iter()
-        .filter(|r| r.end_date.is_none())
+        .filter(|r| role_is_current(r.end_date.as_deref(), today))
         .flat_map(|r| {
             r.pay
                 .iter()

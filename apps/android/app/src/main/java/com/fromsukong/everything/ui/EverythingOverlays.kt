@@ -289,10 +289,11 @@ internal fun EverythingOverlays(
             CareerRoleSheetContent(
                 sheet = sheet,
                 today = state.todayBkk,
-                onSave = actions.onSaveCareerRole,
+                onSave = { request, monthlySatang -> actions.onSaveCareerRole(request, monthlySatang) },
                 onDelete = actions.onDeleteCareerRole,
                 onAddPay = { actions.onAddCareerPay(sheet.id) },
                 onEditPay = { pay -> actions.onEditCareerPay(sheet.id, pay) },
+                onRetryPay = actions.onRetryCareerRolePay,
             )
         }
     }

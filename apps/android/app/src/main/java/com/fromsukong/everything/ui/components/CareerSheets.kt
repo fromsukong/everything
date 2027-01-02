@@ -33,13 +33,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fromsukong.everything.career.CAREER_MASKED_PAY
 import com.fromsukong.everything.career.CareerPayDto
 import com.fromsukong.everything.career.PutCareerPayRequest
 import com.fromsukong.everything.career.PutCareerRoleRequest
+import com.fromsukong.everything.career.defaultCareerPayEffectiveDate
+import com.fromsukong.everything.career.formatCareerPayDate
 import com.fromsukong.everything.career.formatSatangForInput
 import com.fromsukong.everything.career.parseCareerBahtToSatang
-import com.fromsukong.everything.domain.formatDisplayDateOrNull
 import com.fromsukong.everything.money.formatBaht
 import com.fromsukong.everything.ui.CareerPaySheetState
 import com.fromsukong.everything.ui.CareerRoleSheetState
@@ -50,10 +50,11 @@ import java.time.LocalDate
 fun CareerRoleSheetContent(
     sheet: CareerRoleSheetState,
     today: LocalDate,
-    onSave: (PutCareerRoleRequest) -> Unit,
+    onSave: (PutCareerRoleRequest, Long?) -> Unit,
     onDelete: () -> Unit,
     onAddPay: () -> Unit,
     onEditPay: (CareerPayDto) -> Unit,
+    onRetryPay: () -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val existing = sheet.existing
@@ -62,10 +63,10 @@ fun CareerRoleSheetContent(
     var title by remember(sheet.id) { mutableStateOf(existing?.title.orEmpty()) }
     var startDate by remember(sheet.id) { mutableStateOf(existing?.startDate?.takeIf { it.isNotBlank() } ?: today.toString()) }
     var endDate by remember(sheet.id) { mutableStateOf(existing?.endDate.orEmpty()) }
+    var monthlySalary by remember(sheet.id) { mutableStateOf("") }
     var notes by remember(sheet.id) { mutableStateOf(existing?.notes.orEmpty()) }
     var localError by remember(sheet.id) { mutableStateOf<String?>(null) }
     var confirmDelete by remember(sheet.id) { mutableStateOf(false) }
-    var showPayInSheet by remember(sheet.id) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -106,7 +107,7 @@ fun CareerRoleSheetContent(
             },
         )
         DateSelectorField(
-            label = "End date (optional)",
+            label = "Last day (empty if still there)",
             selectedIso = endDate.takeIf { it.isNotBlank() },
             today = today,
             optional = true,
@@ -115,6 +116,15 @@ fun CareerRoleSheetContent(
                 localError = null
             },
         )
+        if (existing == null) {
+            HabitOutlinedField(
+                value = monthlySalary,
+                onValueChange = { monthlySalary = it; localError = null },
+                label = "Monthly salary",
+                placeholder = "Optional, e.g. 55000",
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+        }
         HabitOutlinedField(
             value = notes,
             onValueChange = { notes = it; localError = null },
@@ -138,16 +148,6 @@ fun CareerRoleSheetContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (existing.pay.isNotEmpty()) {
-                        Text(
-                            text = if (showPayInSheet) "Hide" else "Show",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.muted,
-                            modifier = Modifier
-                                .clickable(role = Role.Button) { showPayInSheet = !showPayInSheet }
-                                .padding(vertical = 4.dp),
-                        )
-                    }
                     Text(
                         text = "+ Add pay",
                         style = MaterialTheme.typography.labelLarge,
@@ -178,7 +178,7 @@ fun CareerRoleSheetContent(
                         if (idx > 0) HairlineDivider()
                         CareerPayRow(
                             pay = pay,
-                            revealed = showPayInSheet,
+                            today = today,
                             onClick = { onEditPay(pay) },
                         )
                     }
@@ -187,7 +187,7 @@ fun CareerRoleSheetContent(
         } else {
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Save the role first to add pay changes.",
+                text = "Add more pay changes after saving.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
             )
@@ -200,17 +200,30 @@ fun CareerRoleSheetContent(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+        val hasPendingPay = sheet.pendingPay != null
         Button(
             onClick = {
+                if (hasPendingPay) {
+                    onRetryPay()
+                    return@Button
+                }
                 val cleanCompany = company.trim()
                 val cleanTitle = title.trim()
                 val cleanStart = startDate.trim()
                 val cleanEnd = endDate.trim().takeIf { it.isNotEmpty() }
+                val cleanSalary = monthlySalary.trim()
+                val salarySatang = if (existing == null && cleanSalary.isNotEmpty()) {
+                    parseCareerBahtToSatang(cleanSalary)
+                } else {
+                    null
+                }
                 when {
                     cleanCompany.isEmpty() -> localError = "Enter a company name."
                     cleanTitle.isEmpty() -> localError = "Enter a role title."
                     cleanStart.isEmpty() -> localError = "Pick a start date."
-                    cleanEnd != null && cleanEnd < cleanStart -> localError = "End date must be on or after start date."
+                    cleanEnd != null && cleanEnd < cleanStart -> localError = "Last day must be on or after start date."
+                    existing == null && cleanSalary.isNotEmpty() && salarySatang == null ->
+                        localError = "Enter a valid monthly salary."
                     else -> onSave(
                         PutCareerRoleRequest(
                             company = cleanCompany,
@@ -219,6 +232,7 @@ fun CareerRoleSheetContent(
                             endDate = cleanEnd,
                             notes = notes.trim().takeIf { it.isNotEmpty() },
                         ),
+                        salarySatang,
                     )
                 }
             },
@@ -229,7 +243,13 @@ fun CareerRoleSheetContent(
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (sheet.saving) "Saving…" else "Save role")
+            Text(
+                when {
+                    sheet.saving -> "Saving…"
+                    hasPendingPay -> "Retry salary"
+                    else -> "Save role"
+                },
+            )
         }
 
         if (existing != null) {
@@ -275,7 +295,7 @@ fun CareerRoleSheetContent(
 @Composable
 private fun CareerPayRow(
     pay: CareerPayDto,
-    revealed: Boolean,
+    today: LocalDate,
     onClick: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
@@ -289,14 +309,14 @@ private fun CareerPayRow(
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = formatDisplayDateOrNull(pay.effectiveDate) ?: pay.effectiveDate,
+                text = formatCareerPayDate(pay.effectiveDate, today),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.ink,
                 maxLines = 1,
             )
             val meta = buildList {
                 if (pay.bonusSatang != null && pay.bonusSatang > 0L) {
-                    add(if (revealed) "Bonus ${formatBaht(pay.bonusSatang)}" else "Bonus •••")
+                    add("Bonus ${formatBaht(pay.bonusSatang)}")
                 }
                 if (!pay.note.isNullOrBlank()) add(pay.note)
             }.joinToString(" · ")
@@ -312,7 +332,7 @@ private fun CareerPayRow(
         }
         Spacer(modifier = Modifier.width(10.dp))
         Text(
-            text = if (revealed) formatBaht(pay.monthlySatang) else CAREER_MASKED_PAY,
+            text = formatBaht(pay.monthlySatang),
             style = MaterialTheme.typography.labelLarge,
             color = colors.ink,
             maxLines = 1,
@@ -331,7 +351,15 @@ fun CareerPaySheetContent(
     val existing = sheet.existing
 
     var effectiveDate by remember(sheet.id) {
-        mutableStateOf(existing?.effectiveDate?.takeIf { it.isNotBlank() } ?: today.toString())
+        mutableStateOf(
+            defaultCareerPayEffectiveDate(
+                existing = existing,
+                roleStartDate = sheet.roleStartDate,
+                roleEndDate = sheet.roleEndDate,
+                roleHasPay = sheet.roleHasPay,
+                today = today,
+            ),
+        )
     }
     var monthlyBaht by remember(sheet.id) {
         mutableStateOf(existing?.let { formatSatangForInput(it.monthlySatang) }.orEmpty())
@@ -359,7 +387,7 @@ fun CareerPaySheetContent(
         Spacer(modifier = Modifier.height(12.dp))
 
         DateSelectorField(
-            label = "Effective date",
+            label = "Paid this rate from",
             selectedIso = effectiveDate,
             today = today,
             onSelect = { picked ->
@@ -403,7 +431,7 @@ fun CareerPaySheetContent(
                 val bonusTrimmed = bonusBaht.trim()
                 val bonusSatang = if (bonusTrimmed.isEmpty()) null else parseCareerBahtToSatang(bonusTrimmed)
                 when {
-                    effectiveDate.isBlank() -> localError = "Pick an effective date."
+                    effectiveDate.isBlank() -> localError = "Pick a date."
                     monthlySatang == null -> localError = "Enter a valid monthly amount."
                     bonusTrimmed.isNotEmpty() && bonusSatang == null -> localError = "Enter a valid bonus amount."
                     else -> onSave(

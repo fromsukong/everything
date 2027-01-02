@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -40,13 +39,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fromsukong.everything.career.CAREER_MASKED_PAY
 import com.fromsukong.everything.career.CareerRoleDto
 import com.fromsukong.everything.career.CareerViewDto
 import com.fromsukong.everything.career.buildSalaryStepPoints
+import com.fromsukong.everything.career.findCurrentCareerRole
 import com.fromsukong.everything.career.formatCareerDateRange
 import com.fromsukong.everything.career.formatCareerDuration
 import com.fromsukong.everything.career.formatChangePercent
+import com.fromsukong.everything.career.formatExpectedLastDay
 import com.fromsukong.everything.domain.AccountHistoryEntry
 import com.fromsukong.everything.domain.buildAccountHistory
 import com.fromsukong.everything.domain.calendarsStatusLine
@@ -88,8 +88,6 @@ fun AccountScreen(
     val today = state.todayBkk
     val isConfigured = state.config.isConfigured
     var showBirthDatePicker by remember { mutableStateOf(false) }
-    // Pay visibility is strictly transient in-memory UI state and never persisted.
-    var payRevealed by remember { mutableStateOf(false) }
 
     val history = remember(state.goals, state.paraItems) {
         buildAccountHistory(state.goals, state.paraItems)
@@ -151,8 +149,7 @@ fun AccountScreen(
                 loading = state.careerLoading,
                 error = state.careerError,
                 isConfigured = isConfigured,
-                payRevealed = payRevealed,
-                onTogglePayRevealed = { payRevealed = !payRevealed },
+                today = today,
                 onAddRole = onAddCareerRole,
                 onOpenRole = onOpenCareerRole,
                 onRetry = onRefreshCareer,
@@ -377,8 +374,7 @@ private fun CareerCard(
     loading: Boolean,
     error: String?,
     isConfigured: Boolean,
-    payRevealed: Boolean,
-    onTogglePayRevealed: () -> Unit,
+    today: LocalDate,
     onAddRole: () -> Unit,
     onOpenRole: (CareerRoleDto) -> Unit,
     onRetry: () -> Unit,
@@ -447,13 +443,17 @@ private fun CareerCard(
             }
         }
         else -> {
-            val currentRole = career.roles.firstOrNull { it.endDate.isNullOrBlank() } ?: career.roles.first()
-            val summary = career.summary
-            val payText = when {
-                !payRevealed -> CAREER_MASKED_PAY
-                summary.currentMonthlySatang != null -> formatBaht(summary.currentMonthlySatang)
-                else -> "—"
+            val currentRole = remember(career.roles, today) {
+                findCurrentCareerRole(career.roles, today) ?: career.roles.first()
             }
+            val currentRoleId = remember(career.roles, today) {
+                findCurrentCareerRole(career.roles, today)?.id
+            }
+            val expectedLastDay = remember(currentRole, today) {
+                formatExpectedLastDay(currentRole, today)
+            }
+            val summary = career.summary
+            val payText = summary.currentMonthlySatang?.let(::formatBaht) ?: "—"
             val stepPoints = remember(career.roles) { buildSalaryStepPoints(career.roles) }
 
             AccountCard {
@@ -478,6 +478,14 @@ private fun CareerCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (expectedLastDay != null) {
+                            Text(
+                                text = expectedLastDay,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     if (summary.totalMonths > 0L) {
                         Spacer(modifier = Modifier.width(10.dp))
@@ -490,36 +498,21 @@ private fun CareerCard(
                     }
                 }
 
-                // Monthly pay (masked until eye tapped) + change since first pay
+                // Monthly pay + change since first pay
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = payText,
-                            style = figureTextStyle(
-                                payText,
-                                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                            ),
-                            color = colors.ink,
-                            maxLines = 1,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .semantics {
-                                    contentDescription = if (payRevealed) "Hide pay" else "Show pay"
-                                }
-                                .clickable(role = Role.Button, onClick = onTogglePayRevealed),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            EyeGlyph(revealed = payRevealed, color = colors.muted)
-                        }
-                    }
+                    Text(
+                        text = payText,
+                        style = figureTextStyle(
+                            payText,
+                            MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                        ),
+                        color = colors.ink,
+                        maxLines = 1,
+                    )
                     summary.changePercent?.let { pct ->
                         Text(
                             text = "${formatChangePercent(pct)} since first",
@@ -530,11 +523,10 @@ private fun CareerCard(
                     }
                 }
 
-                // Salary step chart (quiet, dashed gridlines, values hidden until revealed)
+                // Salary step chart (quiet, dashed gridlines)
                 if (stepPoints.isNotEmpty()) {
                     SalaryStepChart(
                         points = stepPoints,
-                        revealed = payRevealed,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -556,6 +548,8 @@ private fun CareerCard(
                             role = role,
                             isFirst = index == 0,
                             isLast = index == career.roles.lastIndex,
+                            isCurrent = role.id == currentRoleId,
+                            today = today,
                             onClick = { onOpenRole(role) },
                         )
                     }
@@ -570,10 +564,12 @@ private fun RoleTimelineRow(
     role: CareerRoleDto,
     isFirst: Boolean,
     isLast: Boolean,
+    isCurrent: Boolean,
+    today: LocalDate,
     onClick: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
-    val dotColor = if (isFirst && role.endDate.isNullOrBlank()) colors.accent else colors.muted
+    val dotColor = if (isCurrent) colors.accent else colors.muted
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -629,7 +625,7 @@ private fun RoleTimelineRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${formatCareerDateRange(role.startDate, role.endDate)} · ${formatCareerDuration(role.months)}",
+                text = "${formatCareerDateRange(role.startDate, role.endDate, today)} · ${formatCareerDuration(role.months)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.muted,
                 maxLines = 1,
@@ -677,45 +673,6 @@ private fun HistoryRow(entry: AccountHistoryEntry) {
         }
     }
     HairlineDivider()
-}
-
-@Composable
-private fun EyeGlyph(
-    revealed: Boolean,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier.size(18.dp)) {
-        val stroke = 1.6.dp.toPx()
-        val w = size.width
-        val h = size.height
-        val eyePath = Path().apply {
-            moveTo(w * 0.08f, h * 0.50f)
-            quadraticTo(w * 0.50f, h * 0.14f, w * 0.92f, h * 0.50f)
-            quadraticTo(w * 0.50f, h * 0.86f, w * 0.08f, h * 0.50f)
-            close()
-        }
-        drawPath(
-            path = eyePath,
-            color = color,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-        drawCircle(
-            color = color,
-            radius = h * 0.14f,
-            center = Offset(w * 0.50f, h * 0.50f),
-            style = Stroke(width = stroke),
-        )
-        if (!revealed) {
-            drawLine(
-                color = color,
-                start = Offset(w * 0.18f, h * 0.82f),
-                end = Offset(w * 0.82f, h * 0.18f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
 }
 
 @Composable

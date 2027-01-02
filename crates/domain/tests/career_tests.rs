@@ -161,6 +161,66 @@ fn build_view_sorts_and_excludes_future_and_closed_for_current_pay() {
 }
 
 #[test]
+fn future_last_day_roles_stay_current_and_periods_stop_at_today() {
+    let today = d("2026-06-30");
+    // Last day in the future: current role, future pay ignored, months capped at today.
+    let view = build_career_view(
+        vec![role(
+            "r-leaving",
+            "Harborline Studio",
+            "Platform Engineer",
+            "2025-01-01",
+            Some("2027-12-08"),
+            vec![
+                pay("p-join", "2025-01-01", 4_000_000),
+                pay("p-raise", "2026-02-01", 5_000_000),
+                pay("p-future", "2027-02-01", 6_500_000),
+            ],
+        )],
+        today,
+    );
+    assert_eq!(view.summary.current_monthly_satang, Some(5_000_000));
+    assert_eq!(view.summary.first_monthly_satang, Some(4_000_000));
+    assert_eq!(view.summary.change_percent, Some(25));
+    assert_eq!(view.roles[0].months, 18);
+    assert_eq!(view.summary.total_months, 18);
+
+    // Last day today is still current; last day yesterday is not.
+    let boundary = build_career_view(
+        vec![
+            role(
+                "r-last-today",
+                "Quill & Co",
+                "Designer",
+                "2024-01-01",
+                Some("2026-06-30"),
+                vec![pay("p-today", "2024-01-01", 4_100_000)],
+            ),
+            role(
+                "r-last-yesterday",
+                "Cedar Works",
+                "Analyst",
+                "2023-01-01",
+                Some("2026-06-29"),
+                vec![pay("p-past", "2026-06-01", 9_900_000)],
+            ),
+        ],
+        today,
+    );
+    assert_eq!(boundary.summary.current_monthly_satang, Some(4_100_000));
+
+    // Future starts count zero; union also clips future ends at today.
+    assert_eq!(period_months("2027-01-01", Some("2027-12-08"), today), 0);
+    assert_eq!(period_months("2027-01-01", None, today), 0);
+    let periods = vec![
+        ("2025-01-01".to_string(), Some("2027-12-08".to_string())),
+        ("2025-06-01".to_string(), Some("2027-12-08".to_string())),
+        ("2027-01-01".to_string(), Some("2027-12-08".to_string())),
+    ];
+    assert_eq!(union_months(&periods, today), 18);
+}
+
+#[test]
 fn closed_only_roles_have_no_current_pay_and_debug_redacts_secrets() {
     let today = d("2026-06-30");
     let view = build_career_view(
