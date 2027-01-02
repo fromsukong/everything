@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.fromsukong.everything.calendar.writableCalendarsForSpace
+import com.fromsukong.everything.domain.GROCERY_TASK_TITLE
+import com.fromsukong.everything.domain.findGroceryTask
 import com.fromsukong.everything.domain.isTaskClosed
 import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.domain.spaceDisplayLabel
@@ -222,6 +224,12 @@ internal fun EverythingOverlays(
                 selectedSpaceId = state.quickCaptureSpaceId,
                 spaces = state.activeProjects,
                 today = state.todayBkk,
+                shared = state.quickCaptureShared,
+                groceryListTitle = findGroceryTask(
+                    state.allTasks.filterNot { it.id in state.optimisticallyCompletedIds },
+                )?.title ?: GROCERY_TASK_TITLE,
+                error = state.quickCaptureError,
+                onSubmitGrocery = actions.onSubmitGrocery,
                 onKindChange = actions.onCaptureKindChange,
                 onSpaceChange = actions.onCaptureSpaceChange,
                 onSubmitTask = actions.onSubmitTask,

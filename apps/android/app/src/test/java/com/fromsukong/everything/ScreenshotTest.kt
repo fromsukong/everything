@@ -268,6 +268,25 @@ class ScreenshotTest {
         ),
     )
 
+    private val sharedMessage = "10:01\tNok\tนมสด\n10:02\tNok\tไข่ไก่ 10 ฟอง\n10:02\tNok\t- oat milk\n10:03\tNok\tผักบุ้ง"
+
+    private fun sharedCapture(name: String, kind: CaptureKind) = capture(
+        name,
+        dark = false,
+        state = baseState().copy(
+            showQuickCaptureSheet = true,
+            quickCaptureKind = kind,
+            quickCaptureInitialText = sharedMessage,
+            quickCaptureShared = true,
+        ),
+    )
+
+    @Test
+    fun quickCaptureShared() = sharedCapture("quick_capture_shared", CaptureKind.TASK)
+
+    @Test
+    fun quickCaptureGrocery() = sharedCapture("quick_capture_grocery", CaptureKind.GROCERY)
+
     @Test
     fun taskDetailChecklist() = capture(
         "task_detail_checklist",

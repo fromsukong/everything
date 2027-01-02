@@ -60,6 +60,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,6 +100,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var syncedBlocks: List<PlanBlockDto> = emptyList()
     private var pendingOutboxRows: List<OutboxEntity> = emptyList()
     private var pendingOpenTaskId: String? = null
+    private var grocerySaveJob: Job? = null
 
     private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -564,8 +566,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshMoneyMonth()
         }
     }
-    fun openCapture(initialText: String = "", kind: CaptureKind = CaptureKind.TASK) {
-        _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureSpaceId = it.effectiveSpace.projectIdOrNull, showAppsSheet = false) }
+    fun openCapture(initialText: String = "", kind: CaptureKind = CaptureKind.TASK, shared: Boolean = false) {
+        _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureShared = shared, quickCaptureError = null, quickCaptureSpaceId = it.effectiveSpace.projectIdOrNull, showAppsSheet = false) }
     }
     fun closeCapture() { _uiState.update { it.copy(showQuickCaptureSheet = false, quickCaptureInitialText = "") } }
     fun setCaptureKind(kind: CaptureKind) { _uiState.update { it.copy(quickCaptureKind = kind) } }
@@ -728,6 +730,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun captureTask(rawText: String, spaceId: String?): Boolean =
         captureTask(NewTaskInput(rawText = rawText, spaceId = spaceId))
+
+    fun saveGroceryList(lines: List<String>) {
+        if (grocerySaveJob?.isActive == true) return
+        grocerySaveJob = viewModelScope.launch {
+            val result = enqueueGroceryList(dao, appContext, _uiState.value.config.isConfigured, lines)
+            _uiState.update { it.afterGrocerySave(result) }
+            if (result is GrocerySaveResult.Saved) syncNow()
+        }
+    }
 
     fun rescheduleTask(
         taskId: String,

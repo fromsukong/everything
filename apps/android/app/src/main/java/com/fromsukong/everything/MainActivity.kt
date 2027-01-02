@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity() {
                         onCaptureSpaceChange = viewModel::setCaptureSpace,
                         onSubmitTask = viewModel::captureTask,
                         onSubmitWeight = viewModel::logManualWeight,
+                        onSubmitGrocery = viewModel::saveGroceryList,
                         onCompleteTask = viewModel::requestCompleteTask,
                         onRescheduleTask = viewModel::rescheduleTask,
                         onPatchTask = viewModel::patchTask,
@@ -249,11 +250,13 @@ class MainActivity : ComponentActivity() {
             }
             Intent.ACTION_SEND -> {
                 if (intent.type?.startsWith("text/") == true) {
-                    val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                    // Some apps share styled text, which getStringExtra would drop.
+                    val sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+                        ?.toString()
                         ?.trim()
                         ?.takeIf { it.isNotEmpty() }
                         ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
-                    viewModel.openCapture(initialText = sharedText, kind = CaptureKind.TASK)
+                    viewModel.openCapture(initialText = sharedText, kind = CaptureKind.TASK, shared = true)
                 }
             }
         }

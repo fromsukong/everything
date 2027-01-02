@@ -59,6 +59,7 @@ enum class TimeTab(val label: String) {
 
 enum class CaptureKind(val label: String) {
     TASK("Task"),
+    GROCERY("Grocery list"),
     WEIGHT("Weight"),
 }
 
@@ -133,6 +134,9 @@ data class MainUiState(
     val quickCaptureInitialText: String = "",
     val quickCaptureKind: CaptureKind = CaptureKind.TASK,
     val quickCaptureSpaceId: String? = null,
+    /** Text shared from another app, which can become a task or grocery items. */
+    val quickCaptureShared: Boolean = false,
+    val quickCaptureError: String? = null,
     val showKeyCalendarsSheet: Boolean = false,
     val showMoneyBankPicker: Boolean = false,
     val moneyAccessGranted: Boolean = false,

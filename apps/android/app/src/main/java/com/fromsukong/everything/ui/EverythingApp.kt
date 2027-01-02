@@ -77,6 +77,7 @@ data class EverythingAppActions(
     val onCaptureSpaceChange: (String?) -> Unit = {},
     val onSubmitTask: (NewTaskInput) -> Boolean = { false },
     val onSubmitWeight: (String) -> Boolean = { false },
+    val onSubmitGrocery: (List<String>) -> Unit = {},
     val onCompleteTask: (TaskDto) -> Unit = {},
     val onRescheduleTask: (String, String, Boolean, String?) -> Unit = { _, _, _, _ -> },
     val onPatchTask: (PatchTaskOutboxPayload) -> Unit = {},

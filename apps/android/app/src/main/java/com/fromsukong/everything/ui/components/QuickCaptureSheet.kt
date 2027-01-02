@@ -48,10 +48,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.domain.GROCERY_TASK_TITLE
 import com.fromsukong.everything.domain.findDateToken
 import com.fromsukong.everything.domain.formatRelativeDateLabel
 import com.fromsukong.everything.domain.parseChecklistDraft
 import com.fromsukong.everything.domain.parseQuickCaptureDate
+import com.fromsukong.everything.domain.parseSharedGroceryText
 import com.fromsukong.everything.ui.CaptureKind
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.NewTaskInput
@@ -70,6 +72,10 @@ fun QuickCaptureSheetContent(
     onSpaceChange: (String?) -> Unit,
     onSubmitTask: (NewTaskInput) -> Boolean,
     onSubmitWeight: (rawWeight: String) -> Boolean,
+    shared: Boolean = false,
+    groceryListTitle: String = GROCERY_TASK_TITLE,
+    error: String? = null,
+    onSubmitGrocery: (List<String>) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     var draft by remember(initialText) { mutableStateOf(initialText) }
@@ -79,6 +85,9 @@ fun QuickCaptureSheetContent(
     var dueDate by remember { mutableStateOf<String?>(null) }
     var repeat by remember { mutableStateOf<String?>(null) }
     var notify by remember { mutableStateOf(true) }
+    var groceryDraft by remember(initialText) {
+        mutableStateOf(parseSharedGroceryText(initialText).joinToString("\n"))
+    }
 
     val selectedSpace = selectedSpaceId?.let { id -> spaces.firstOrNull { it.id == id } }
     val parsedChecklist = remember(draft, kind) {
@@ -101,6 +110,11 @@ fun QuickCaptureSheetContent(
 
     val submit: () -> Unit = {
         val ok = when (kind) {
+            // The sheet closes once the items are queued; until then the list stays as typed.
+            CaptureKind.GROCERY -> {
+                onSubmitGrocery(groceryDraft.lines())
+                false
+            }
             CaptureKind.TASK -> onSubmitTask(
                 NewTaskInput(
                     rawText = draft,
@@ -137,96 +151,105 @@ fun QuickCaptureSheetContent(
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
         ) {
-            BasicTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                textStyle = MaterialTheme.typography.titleLarge.copy(
-                    color = colors.ink,
-                    fontSize = 20.sp,
-                    lineHeight = 28.sp,
-                ),
-                cursorBrush = SolidColor(colors.accent),
-                visualTransformation = dateTransformation,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = if (kind == CaptureKind.WEIGHT) KeyboardType.Decimal else KeyboardType.Text,
-                    imeAction = if (kind == CaptureKind.WEIGHT) ImeAction.Done else ImeAction.Default,
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (kind == CaptureKind.WEIGHT) submit()
-                    },
-                ),
-                decorationBox = { innerTextField ->
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        if (draft.isEmpty()) {
-                            Text(
-                                text = if (kind == CaptureKind.TASK) {
-                                    "Add a task… (or name: a, b, c)"
-                                } else {
-                                    "Weight in kg (e.g. 71.8)"
-                                },
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    color = colors.muted,
-                                    fontSize = 20.sp,
-                                    lineHeight = 28.sp,
-                                ),
-                            )
+            if (kind == CaptureKind.GROCERY) {
+                GroceryListEditor(
+                    draft = groceryDraft,
+                    onDraftChange = { groceryDraft = it },
+                    listTitle = groceryListTitle,
+                    error = error,
+                )
+            } else {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    textStyle = MaterialTheme.typography.titleLarge.copy(
+                        color = colors.ink,
+                        fontSize = 20.sp,
+                        lineHeight = 28.sp,
+                    ),
+                    cursorBrush = SolidColor(colors.accent),
+                    visualTransformation = dateTransformation,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (kind == CaptureKind.WEIGHT) KeyboardType.Decimal else KeyboardType.Text,
+                        imeAction = if (kind == CaptureKind.WEIGHT) ImeAction.Done else ImeAction.Default,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (kind == CaptureKind.WEIGHT) submit()
+                        },
+                    ),
+                    decorationBox = { innerTextField ->
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    text = if (kind == CaptureKind.TASK) {
+                                        "Add a task… (or name: a, b, c)"
+                                    } else {
+                                        "Weight in kg (e.g. 71.8)"
+                                    },
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        color = colors.muted,
+                                        fontSize = 20.sp,
+                                        lineHeight = 28.sp,
+                                    ),
+                                )
+                            }
+                            innerTextField()
                         }
-                        innerTextField()
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-            )
-
-            if (parsedChecklist != null) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.bg)
-                        .border(1.dp, colors.line, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        .padding(vertical = 4.dp),
+                )
+
+                if (parsedChecklist != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.bg)
+                            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = parsedPreviewTitle?.cleanTitle?.ifBlank { parsedChecklist.title } ?: parsedChecklist.title,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        val previewSuffix = parsedPreviewTitle?.dueDate?.let { " · ${formatRelativeDateLabel(it, today)}" }.orEmpty()
-                        Text(
-                            text = "${parsedChecklist.items.size} items$previewSuffix",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.accent,
-                        )
-                    }
-                    parsedChecklist.items.forEach { item ->
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .border(1.2.dp, colors.muted, CircleShape),
-                            )
                             Text(
-                                text = item,
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = parsedPreviewTitle?.cleanTitle?.ifBlank { parsedChecklist.title } ?: parsedChecklist.title,
+                                style = MaterialTheme.typography.labelLarge,
                                 color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            val previewSuffix = parsedPreviewTitle?.dueDate?.let { " · ${formatRelativeDateLabel(it, today)}" }.orEmpty()
+                            Text(
+                                text = "${parsedChecklist.items.size} items$previewSuffix",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.accent,
+                            )
+                        }
+                        parsedChecklist.items.forEach { item ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .border(1.2.dp, colors.muted, CircleShape),
+                                )
+                                Text(
+                                    text = item,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.ink,
+                                )
+                            }
                         }
                     }
                 }
@@ -236,7 +259,12 @@ fun QuickCaptureSheetContent(
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CaptureKind.entries.forEach { option ->
+            val options = if (shared) {
+                listOf(CaptureKind.TASK, CaptureKind.GROCERY)
+            } else {
+                listOf(CaptureKind.TASK, CaptureKind.WEIGHT)
+            }
+            options.forEach { option ->
                 val active = option == kind
                 val shape = RoundedCornerShape(10.dp)
                 Box(
@@ -359,7 +387,7 @@ fun QuickCaptureSheetContent(
             AddSquareButton(
                 onClick = submit,
                 isUpArrow = true,
-                enabled = draft.isNotBlank(),
+                enabled = if (kind == CaptureKind.GROCERY) groceryDraft.isNotBlank() else draft.isNotBlank(),
                 contentDescriptionText = "Save capture",
             )
         }
