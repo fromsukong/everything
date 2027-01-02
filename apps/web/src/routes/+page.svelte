@@ -165,7 +165,11 @@
     });
   }
 
-  async function refreshRange(activeConfig: ServerConfig | null = config, includeMeta = true): Promise<void> {
+  async function refreshRange(
+    activeConfig: ServerConfig | null = config,
+    includeMeta = true,
+    quiet = false,
+  ): Promise<void> {
     if (!activeConfig) {
       connectionState = 'unconfigured';
       return;
@@ -189,6 +193,8 @@
         ]);
 
     const results = await calls;
+    // The view moved on while this was loading; the newer request owns the screen.
+    if (lastFetchedRange !== rangeKey) return;
     const blocksRes = results[0];
     const eventsRes = results[1];
     let anyOk = false;
@@ -200,7 +206,9 @@
       allNet = false;
     } else if (blocksRes?.status === 'rejected') {
       if (!(blocksRes.reason instanceof ApiError && blocksRes.reason.isNetwork)) allNet = false;
-      showError(blocksRes.reason instanceof ApiError ? blocksRes.reason.message : 'Failed to load blocks.');
+      if (!quiet) {
+        showError(blocksRes.reason instanceof ApiError ? blocksRes.reason.message : 'Failed to load blocks.');
+      }
     }
     if (eventsRes?.status === 'fulfilled') {
       calendars = eventsRes.value.calendars;
@@ -526,6 +534,16 @@
       nowMinutes = nowBkkMinutes();
     }, 60_000);
 
+    // The phone uploads its calendar on its own schedule, so keep reading while open.
+    const reload = () => {
+      if (config && !document.hidden && !popover && !draggedTask) {
+        void refreshRange(config, true, true);
+      }
+    };
+    const reloadTimer = globalThis.setInterval(reload, 60_000);
+    globalThis.addEventListener('focus', reload);
+    document.addEventListener('visibilitychange', reload);
+
     void (async () => {
       const saved = loadConfig();
       const active = saved ?? (await loadTauriConfig());
@@ -539,6 +557,9 @@
 
     return () => {
       globalThis.clearInterval(clockTimer);
+      globalThis.clearInterval(reloadTimer);
+      globalThis.removeEventListener('focus', reload);
+      document.removeEventListener('visibilitychange', reload);
       if (bannerTimer !== null) globalThis.clearTimeout(bannerTimer);
     };
   });

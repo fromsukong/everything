@@ -39,7 +39,7 @@
 <header class="topbar">
   <div class="left">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true">e</div>
+      <img class="brand-mark" src="/favicon.svg" alt="" />
       <span class="brand-name">everything</span>
     </div>
 
@@ -163,13 +163,6 @@
   .brand-mark {
     width: 30px;
     height: 30px;
-    border-radius: 8px;
-    background: var(--accent);
-    color: var(--surface);
-    font-weight: 700;
-    font-size: 16px;
-    display: grid;
-    place-items: center;
     flex-shrink: 0;
   }
 
