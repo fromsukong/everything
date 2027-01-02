@@ -6,11 +6,14 @@ import androidx.compose.ui.Modifier
 import com.fromsukong.everything.calendar.writableCalendarsForSpace
 import com.fromsukong.everything.domain.isTaskClosed
 import com.fromsukong.everything.domain.partitionTasksForSpace
+import com.fromsukong.everything.domain.spaceDisplayLabel
 import com.fromsukong.everything.ui.components.AppsSheetContent
 import com.fromsukong.everything.ui.components.BlockSheetContent
 import com.fromsukong.everything.ui.components.EventSheetContent
 import com.fromsukong.everything.ui.components.KeyCalendarsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBankAppsSheetContent
+import com.fromsukong.everything.ui.components.MoneyBudgetSheetContent
+import com.fromsukong.everything.ui.components.MoneyTransactionSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
 import com.fromsukong.everything.ui.components.SheetOverlayFrame
 import com.fromsukong.everything.ui.components.SpacesSheetContent
@@ -156,6 +159,39 @@ internal fun EverythingOverlays(
                 apps = state.moneyApps,
                 onToggle = actions.onToggleMoneyBankApp,
                 onDone = actions.onDismissMoneyBankPicker,
+            )
+        }
+    }
+
+    if (state.showMoneyBudgetSheet) {
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissMoneyBudget,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            MoneyBudgetSheetContent(
+                spaceLabel = spaceDisplayLabel(state.effectiveSpace, state.paraItems),
+                currentBudgetSatang = state.moneyMonth?.budgetSatang,
+                isSaving = state.moneySheetSaving,
+                errorMessage = state.moneySheetError,
+                onSave = actions.onSaveMoneyBudget,
+                onRemove = actions.onRemoveMoneyBudget,
+            )
+        }
+    }
+
+    state.selectedMoneyTx?.let { tx ->
+        SheetOverlayFrame(
+            onDismiss = { actions.onSelectMoneyTx(null) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            MoneyTransactionSheetContent(
+                tx = tx,
+                projects = state.activeProjects,
+                isSaving = state.moneySheetSaving,
+                errorMessage = state.moneySheetError,
+                onSave = { spaceParam, treatment, always ->
+                    actions.onSaveMoneyTx(tx, spaceParam, treatment, always)
+                },
             )
         }
     }

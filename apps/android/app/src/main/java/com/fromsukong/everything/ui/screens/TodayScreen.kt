@@ -2,6 +2,7 @@ package com.fromsukong.everything.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import com.fromsukong.everything.domain.taskSpaceLabel
 import com.fromsukong.everything.domain.todayIntervalsFromSchedule
 import com.fromsukong.everything.domain.weightSevenDayDelta
 import com.fromsukong.everything.health.HealthAvailability
+import com.fromsukong.everything.money.formatTodayMoneySummary
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.TimeMode
@@ -328,14 +330,35 @@ fun TodayScreen(
         )
 
         SectionHeader(title = "MONEY")
+        val todayMoney = formatTodayMoneySummary(state.moneyMonth)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpenMoney)
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("No statement yet", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+            if (todayMoney != null) {
+                Text(
+                    text = todayMoney.primary,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (todayMoney.isOverBudget) colors.warn else colors.ink,
+                )
+                todayMoney.subtitle?.let { sub ->
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                }
+            } else {
+                Text(
+                    text = "No activity yet",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                )
+            }
         }
         HairlineDivider()
         Spacer(modifier = Modifier.height(24.dp))

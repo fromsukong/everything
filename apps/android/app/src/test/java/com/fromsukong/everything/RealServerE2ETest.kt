@@ -173,6 +173,18 @@ class RealServerE2ETest {
         val replayed = api.fetchMoneySummary(configStore.load()).getOrThrow()
         assertEquals(after.notificationCount, replayed.notificationCount)
         assertEquals(after.statementCount, replayed.statementCount)
+
+        // Money month + budget round-trip (online-only).
+        val cfg = configStore.load()
+        api.putMoneyBudget(cfg, "personal", 2_000_000).getOrThrow()
+        val monthView = api.fetchMoneyMonth(cfg, "2027-01", "personal").getOrThrow()
+        assertEquals("2027-01", monthView.month)
+        assertEquals("personal", monthView.space)
+        assertEquals(2_000_000L, monthView.budgetSatang)
+        assertEquals(6, monthView.history.size)
+        api.putMoneyBudget(cfg, "personal", 0L).getOrThrow()
+        val cleared = api.fetchMoneyMonth(cfg, "2027-01", "personal").getOrThrow()
+        assertNull(cleared.budgetSatang)
     }
 
     @Test

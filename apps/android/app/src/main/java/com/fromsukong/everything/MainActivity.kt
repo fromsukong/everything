@@ -188,6 +188,15 @@ class MainActivity : ComponentActivity() {
                         onDismissMoneyBankPicker = { viewModel.setMoneyBankPickerVisible(false) },
                         onToggleMoneyBankApp = viewModel::toggleMoneyBankApp,
                         onImportStatement = { statementPickerLauncher.launch(arrayOf("application/pdf")) },
+                        onMoneyPrevMonth = { viewModel.shiftMoneyMonth(-1) },
+                        onMoneyNextMonth = { viewModel.shiftMoneyMonth(1) },
+                        onMoneySelectMonth = { viewModel.refreshMoneyMonth(it) },
+                        onOpenMoneyBudget = viewModel::openMoneyBudgetSheet,
+                        onDismissMoneyBudget = viewModel::closeMoneyBudgetSheet,
+                        onSaveMoneyBudget = viewModel::saveMoneyBudget,
+                        onRemoveMoneyBudget = { viewModel.saveMoneyBudget("0") },
+                        onSelectMoneyTx = viewModel::selectMoneyTx,
+                        onSaveMoneyTx = viewModel::saveMoneyTxDecision,
                         onClearTransientMessage = viewModel::clearTransientMessage,
                     )
                 }

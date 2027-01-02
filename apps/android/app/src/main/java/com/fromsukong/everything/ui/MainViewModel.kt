@@ -48,6 +48,11 @@ import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.BankApps
 import com.fromsukong.everything.money.CaptureSelection
+import com.fromsukong.everything.money.MoneyMonthTxDto
+import com.fromsukong.everything.money.currentMonthKey
+import com.fromsukong.everything.money.moneyErrorMessage
+import com.fromsukong.everything.money.shiftMonthKey
+import com.fromsukong.everything.money.spaceToMoneyParam
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.reminders.ReminderStore
 import com.fromsukong.everything.sync.SyncWorker
@@ -85,6 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val captureSelection = CaptureSelection(appContext)
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
+    private val moneyMonthSeq = AtomicLong(0L)
     private val keyCalendarLock = Any()
     private val undoSeq = AtomicLong(1L)
     private val notifPermSeq = AtomicLong(1L)
@@ -111,6 +117,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch(Dispatchers.IO) { syncCalendarsIfNeeded() }
         }
         calendarSyncObserver.register()
+        viewModelScope.launch {
+            val cached = loadCachedMoneyMonth(dao, _uiState.value.effectiveSpace)
+            if (cached != null && _uiState.value.moneyMonth == null) {
+                _uiState.update { it.copy(moneyMonth = cached, moneyMonthKey = it.moneyMonthKey ?: cached.month) }
+            }
+        }
     }
 
     private fun initialState(): MainUiState {
@@ -237,7 +249,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshCalendars()
         refreshMoneyStatus()
         refreshNotificationStatus()
-        if (_uiState.value.activeDestination == AppDestination.MONEY) refreshMoneySummary()
+        if (_uiState.value.activeDestination == AppDestination.MONEY || _uiState.value.activeDestination == AppDestination.TODAY) {
+            refreshMoneySummary()
+        }
     }
 
     fun refreshNotificationStatus() {
@@ -494,8 +508,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(moneySummary = summary) }
             }
         }
+        refreshMoneyMonth()
     }
-    fun selectSpace(space: SpaceSelection) { uiPrefs.setSelectedSpace(space); _uiState.update { it.copy(selectedSpace = space, showSpacesSheet = false) } }
+    fun refreshMoneyMonth(targetMonth: String? = null) {
+        val s = _uiState.value
+        val space = s.effectiveSpace
+        val monthKey = targetMonth ?: s.moneyMonthKey ?: currentMonthKey(s.todayBkk)
+        val seq = moneyMonthSeq.incrementAndGet()
+        _uiState.update { it.copy(moneyMonthKey = monthKey, moneyLoading = s.config.isConfigured) }
+        if (!s.config.isConfigured) return
+        viewModelScope.launch {
+            fetchAndCacheMoneyMonth(api, dao, s.config, space, monthKey)
+                .onSuccess { dto -> if (moneyMonthSeq.get() == seq) _uiState.update { it.copy(moneyMonth = dto, moneyMonthKey = monthKey, moneyLoading = false, moneyError = null) } }
+                .onFailure { err -> if (moneyMonthSeq.get() == seq) _uiState.update { it.copy(moneyLoading = false, moneyError = moneyErrorMessage(err)) } }
+        }
+    }
+    fun shiftMoneyMonth(delta: Long) {
+        val cur = _uiState.value.moneyMonthKey ?: currentMonthKey(_uiState.value.todayBkk)
+        refreshMoneyMonth(shiftMonthKey(cur, delta))
+    }
+    fun openMoneyBudgetSheet() { _uiState.update { it.copy(showMoneyBudgetSheet = true, moneySheetError = null) } }
+    fun closeMoneyBudgetSheet() { _uiState.update { it.copy(showMoneyBudgetSheet = false, moneySheetError = null) } }
+    fun selectMoneyTx(tx: MoneyMonthTxDto?) { _uiState.update { it.copy(selectedMoneyTx = tx, moneySheetError = null) } }
+    fun saveMoneyBudget(rawAmount: String) {
+        val s = _uiState.value
+        if (!s.config.isConfigured || s.moneySheetSaving) return
+        val spaceParam = spaceToMoneyParam(s.effectiveSpace)
+        _uiState.update { it.copy(moneySheetSaving = true, moneySheetError = null) }
+        viewModelScope.launch {
+            submitMoneyBudget(api, s.config, spaceParam, rawAmount)
+                .onSuccess { _uiState.update { it.copy(moneySheetSaving = false, showMoneyBudgetSheet = false, transientMessage = "Budget saved") }; refreshMoneyMonth() }
+                .onFailure { err -> _uiState.update { it.copy(moneySheetSaving = false, moneySheetError = err.message.takeIf { err is IllegalArgumentException } ?: moneyErrorMessage(err)) } }
+        }
+    }
+    fun saveMoneyTxDecision(tx: MoneyMonthTxDto, spaceParam: String, treatment: String, alwaysForPayee: Boolean) {
+        val s = _uiState.value
+        if (!s.config.isConfigured || s.moneySheetSaving) return
+        _uiState.update { it.copy(moneySheetSaving = true, moneySheetError = null) }
+        viewModelScope.launch {
+            submitMoneyTxDecision(api, s.config, tx, spaceParam, treatment, alwaysForPayee)
+                .onSuccess { _uiState.update { it.copy(moneySheetSaving = false, selectedMoneyTx = null, transientMessage = if (alwaysForPayee) "Rule saved" else "Updated") }; refreshMoneyMonth() }
+                .onFailure { err -> _uiState.update { it.copy(moneySheetSaving = false, moneySheetError = moneyErrorMessage(err)) } }
+        }
+    }
+    fun selectSpace(space: SpaceSelection) {
+        uiPrefs.setSelectedSpace(space)
+        _uiState.update { it.copy(selectedSpace = space, showSpacesSheet = false, moneyError = null) }
+        viewModelScope.launch {
+            val cached = loadCachedMoneyMonth(dao, space)
+            _uiState.update { it.copy(moneyMonth = cached) }
+            refreshMoneyMonth()
+        }
+    }
     fun openCapture(initialText: String = "", kind: CaptureKind = CaptureKind.TASK) {
         _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureSpaceId = it.effectiveSpace.projectIdOrNull, showAppsSheet = false) }
     }

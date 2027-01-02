@@ -2,10 +2,15 @@ package com.fromsukong.everything.data
 
 import com.fromsukong.everything.calendar.DeviceCalendarEventsResponse
 import com.fromsukong.everything.calendar.DeviceCalendarSyncRequest
+import com.fromsukong.everything.money.MoneyJson
+import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyStatementJson
 import com.fromsukong.everything.money.MoneyStatementRequest
 import com.fromsukong.everything.money.MoneySummaryDto
 import com.fromsukong.everything.money.PostMoneyNotificationsRequest
+import com.fromsukong.everything.money.SetMoneyBudgetRequest
+import com.fromsukong.everything.money.SetMoneyRuleRequest
+import com.fromsukong.everything.money.SetMoneyTxOverrideRequest
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -393,6 +398,59 @@ class EverythingApi(
             EverythingJson.decodeFromString<DeviceCalendarEventsResponse>(body)
         }
 
+    suspend fun fetchMoneyMonth(
+        config: ServerConfig,
+        month: String,
+        space: String,
+    ): Result<MoneyMonthDto> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "month"),
+            bearerToken = config.bearerToken,
+            queryParams = mapOf("month" to month, "space" to space),
+            includeErrorBody = false,
+        ) { body ->
+            MoneyJson.decodeFromString<MoneyMonthDto>(body)
+        }
+
+    suspend fun putMoneyBudget(
+        config: ServerConfig,
+        space: String,
+        amountSatang: Long,
+    ): Result<Unit> =
+        executePut(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "budgets", space),
+            bearerToken = config.bearerToken,
+            jsonBody = MoneyJson.encodeToString(SetMoneyBudgetRequest(amountSatang = amountSatang)),
+            includeErrorBody = false,
+        ) { Unit }
+
+    suspend fun putMoneyRule(
+        config: ServerConfig,
+        payload: SetMoneyRuleRequest,
+    ): Result<Unit> =
+        executePut(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "rules"),
+            bearerToken = config.bearerToken,
+            jsonBody = MoneyJson.encodeToString(payload),
+            includeErrorBody = false,
+        ) { Unit }
+
+    suspend fun putMoneyTxOverride(
+        config: ServerConfig,
+        txId: String,
+        payload: SetMoneyTxOverrideRequest,
+    ): Result<Unit> =
+        executePut(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "money", "transactions", txId),
+            bearerToken = config.bearerToken,
+            jsonBody = MoneyJson.encodeToString(payload),
+            includeErrorBody = false,
+        ) { Unit }
+
     suspend fun postWeight(
         config: ServerConfig,
         payload: WeightLogRequest,
@@ -423,6 +481,7 @@ class EverythingApi(
         pathSegments: List<String>,
         bearerToken: String?,
         queryParams: Map<String, String> = emptyMap(),
+        includeErrorBody: Boolean = true,
         parser: (String) -> T,
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatchingNonCancellation {
@@ -433,7 +492,28 @@ class EverythingApi(
             if (!bearerToken.isNullOrBlank()) {
                 requestBuilder.header("Authorization", "Bearer $bearerToken")
             }
-            executeRequest(requestBuilder.build(), parser = parser)
+            executeRequest(requestBuilder.build(), includeErrorBody = includeErrorBody, parser = parser)
+        }
+    }
+
+    private suspend fun <T> executePut(
+        baseUrl: String,
+        pathSegments: List<String>,
+        bearerToken: String,
+        jsonBody: String,
+        includeErrorBody: Boolean = false,
+        parser: (String) -> T,
+    ): Result<T> = withContext(Dispatchers.IO) {
+        runCatchingNonCancellation {
+            val url = buildUrl(baseUrl, pathSegments, emptyMap())
+            val body = jsonBody.toRequestBody(JSON_MEDIA_TYPE)
+            val request = Request.Builder()
+                .url(url)
+                .put(body)
+                .header("Authorization", "Bearer $bearerToken")
+                .header("Content-Type", "application/json")
+                .build()
+            executeRequest(request, includeErrorBody = includeErrorBody, parser = parser)
         }
     }
 

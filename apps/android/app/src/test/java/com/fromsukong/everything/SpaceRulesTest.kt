@@ -162,29 +162,17 @@ class SpaceRulesTest {
     }
 
     @Test
-    fun moneyAndBodyIgnoreAndHideSpaceSwitcher() {
+    fun moneyFollowsAndShowsSpaceSwitcher() {
         val baseState = MainUiState(
             config = ServerConfig(baseUrl = "https://example.invalid", bearerToken = "demo", deviceId = "demo"),
             paraItems = paraItems,
             selectedSpace = SpaceSelection.Project("proj-a"),
-            today = TodayResponse(
-                todayDateBkk = "2027-01-01",
-                health = HealthSummaryDto(
-                    targetSleepMinutes = 480,
-                    latestSleep = SleepNightDto(sleepDate = "2027-01-01", durationMinutes = 465),
-                    sleepNights = listOf(SleepNightDto(sleepDate = "2027-01-01", durationMinutes = 465)),
-                    latestWeight = WeightEntryDto(id = "w-1", valueNum = 70.4, measuredAt = "2027-01-01T00:30:00Z"),
-                    weightHistory = listOf(WeightEntryDto(id = "w-1", valueNum = 70.4, measuredAt = "2027-01-01T00:30:00Z")),
-                ),
-            ),
-            healthAvailability = HealthAvailability.AVAILABLE,
-            healthPermissionsGranted = true,
             moneyAccessGranted = true,
             moneyApps = listOf(BankAppEntry("com.example.bank", "Example Bank", suggested = true, enabled = true)),
             moneySummary = MoneySummaryDto(notificationCount = 5, statementCount = 1),
         )
 
-        // Money screen shows full summary and hides space switcher chip
+        // Money screen shows header space switcher and follows the selected project space
         composeRule.setContent {
             EverythingTheme {
                 EverythingApp(
@@ -195,10 +183,7 @@ class SpaceRulesTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Money").assertIsDisplayed()
-        composeRule.onNodeWithText("Watching 1 app").assertIsDisplayed()
-        composeRule.onNodeWithText("5").assertIsDisplayed()
-        composeRule.onNodeWithText("Project A").assertDoesNotExist()
-        composeRule.onNodeWithText("Personal").assertDoesNotExist()
+        composeRule.onNodeWithText("Project A").assertIsDisplayed()
     }
 
     @Test

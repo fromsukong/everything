@@ -22,6 +22,7 @@ import com.fromsukong.everything.data.WeightEntryDto
 import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.health.HealthAvailability
+import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.BlockSheetMode
 import com.fromsukong.everything.ui.BlockSheetState
@@ -179,6 +180,15 @@ class ScreenshotTest {
         keyCalendarIds = setOf(1L, 3L, 4L),
         calendarSpaceIds = demoCalendarSpaces,
         hasPromptedKeyCalendars = true,
+        moneyMonthKey = "2027-01",
+        moneyMonth = MoneyMonthDto(
+            month = "2027-01",
+            space = "personal",
+            budgetSatang = 2_500_000,
+            spentSatang = 680_000,
+            leftSatang = 1_820_000,
+            statementThrough = "2026-12-31",
+        ),
         nowInstant = now,
     )
 

@@ -6,6 +6,9 @@ pub mod kplus_details;
 mod kplus_header;
 pub mod models;
 pub mod money;
+pub mod money_ledger;
+pub mod money_ledger_types;
+pub mod money_notif;
 pub mod repeat;
 
 pub use blocks::{
@@ -34,6 +37,15 @@ pub use models::{
 pub use money::{
     MoneyAccountSummary, MoneyMonthSummary, MoneyNotification, MoneyPayeeSummary, MoneyStatement,
     MoneyStatementMeta, MoneySummary, MoneyTransactionView,
+};
+pub use money_ledger::{compute_money_month, last_six_months};
+pub use money_ledger_types::{
+    LedgerContext, LedgerInputTx, MoneyHistoryPoint, MoneyMonthPayee, MoneyMonthTx, MoneyMonthView,
+    PayeeRule, TxOverride, TxTreatment,
+};
+pub use money_notif::{
+    AlertTransaction, KPLUS_PACKAGE, MAKE_ACCOUNT_TAIL, MAKE_PACKAGE, normalize_payee,
+    parse_money_notification,
 };
 pub use repeat::{
     RepeatRule, advance_date, days_in_month, is_leap_year, next_occurrence, parse_hhmm,

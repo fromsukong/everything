@@ -18,6 +18,8 @@ import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.health.HealthPermissionState
 import com.fromsukong.everything.money.BankAppEntry
+import com.fromsukong.everything.money.MoneyMonthDto
+import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.MoneySummaryDto
 import java.time.Instant
 import java.time.LocalDate
@@ -126,6 +128,14 @@ data class MainUiState(
     val moneyAccessGranted: Boolean = false,
     val moneyApps: List<BankAppEntry> = emptyList(),
     val moneySummary: MoneySummaryDto? = null,
+    val moneyMonthKey: String? = null,
+    val moneyMonth: MoneyMonthDto? = null,
+    val moneyLoading: Boolean = false,
+    val moneyError: String? = null,
+    val moneySheetSaving: Boolean = false,
+    val moneySheetError: String? = null,
+    val selectedMoneyTx: MoneyMonthTxDto? = null,
+    val showMoneyBudgetSheet: Boolean = false,
     val showSettingsScreen: Boolean = false,
     val selectedTask: TaskDto? = null,
     val isTestingConnection: Boolean = false,

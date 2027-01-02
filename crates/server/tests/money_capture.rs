@@ -44,7 +44,7 @@ fn v5_migration_from_v4_creates_money_tables_and_preserves_existing_data()
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 9);
+    assert_eq!(ver, 10);
     let task_count: i64 = conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?;
     assert_eq!(task_count, 1);
 
@@ -58,9 +58,12 @@ fn v5_migration_from_v4_creates_money_tables_and_preserves_existing_data()
     assert_eq!(
         tables,
         vec![
+            "money_budgets",
             "money_notifications",
+            "money_payee_rules",
             "money_statements",
-            "money_transactions"
+            "money_transactions",
+            "money_tx_overrides",
         ]
     );
     Ok(())
