@@ -108,6 +108,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val holdings by lazy { HoldingsController(_uiState, viewModelScope, api, dao) }
     internal val owes by lazy { MoneyOwesController(_uiState, viewModelScope, api, dao, ::refreshMoneyMonth) }
     internal val eventPeople by lazy { EventPeopleController(_uiState, viewModelScope, api) }
+    internal val habits by lazy { HabitsController(appContext, _uiState, viewModelScope, dao) }
+    internal val goals by lazy { GoalsController(_uiState, viewModelScope, dao) }
     private val captureSelection = CaptureSelection(appContext)
     private val reminderStore = ReminderStore(appContext)
     private val moneySelectionMutex = Mutex()
@@ -115,6 +117,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val keyCalendarLock = Any()
     private val undoSeq = AtomicLong(1L)
     private val notifPermSeq = AtomicLong(1L)
+    private val trackingScrollSeq = AtomicLong(1L)
     private var syncedTasks: List<TaskDto> = emptyList()
     private var syncedBlocks: List<PlanBlockDto> = emptyList()
     private var pendingOutboxRows: List<OutboxEntity> = emptyList()
@@ -145,6 +148,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         calendarSyncObserver.register()
         holdings.loadCached()
         owes.loadCached()
+        habits.loadCached()
+        goals.loadCached()
         viewModelScope.launch {
             val cached = loadCachedMoneyMonth(dao, _uiState.value.effectiveSpace)
             if (cached != null && _uiState.value.moneyMonth == null) {
@@ -302,6 +307,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.activeDestination == AppDestination.TIME) {
             eventPeople.refresh()
         }
+        if (_uiState.value.activeDestination == AppDestination.HABITS) habits.refresh()
+        if (_uiState.value.activeDestination == AppDestination.GOALS) goals.refresh()
     }
 
     fun refreshNotificationStatus() {
@@ -472,6 +479,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (destination == AppDestination.TIME) {
             eventPeople.refresh()
+        }
+        if (destination == AppDestination.HABITS) {
+            habits.refresh()
+        }
+        if (destination == AppDestination.GOALS) {
+            goals.refresh()
+            if (_uiState.value.habits.isEmpty()) habits.refresh()
         }
     }
 
@@ -702,7 +716,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCaptureSpace(spaceId: String?) { _uiState.update { it.copy(quickCaptureSpaceId = spaceId) } }
     fun selectTask(task: TaskDto?) { _uiState.update { it.copy(selectedTask = task) } }
     fun openSettings() { _uiState.update { it.copy(showSettingsScreen = true, connectionTestStatus = null, calendarSend = it.calendarSend as? CalendarSendState.Sending) } }
-    fun closeSettings() { _uiState.update { it.copy(showSettingsScreen = false, connectionTestStatus = null) } }
+    fun openSettingsToTracking() {
+        _uiState.update {
+            it.copy(
+                showSettingsScreen = true,
+                scrollToTrackingNonce = trackingScrollSeq.incrementAndGet(),
+                connectionTestStatus = null,
+                calendarSend = it.calendarSend as? CalendarSendState.Sending,
+            )
+        }
+    }
+    fun closeSettings() { _uiState.update { it.copy(showSettingsScreen = false, scrollToTrackingNonce = 0L, connectionTestStatus = null) } }
     fun clearTransientMessage() { _uiState.update { it.copy(transientMessage = null) } }
 
     fun testConnection(rawBaseUrl: String) {

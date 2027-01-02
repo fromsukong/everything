@@ -311,6 +311,7 @@ internal fun QuietActionRow(
     label: String,
     action: String?,
     onClick: () -> Unit,
+    maxLines: Int = 1,
 ) {
     val colors = EverythingThemeTokens.colors
     Row(
@@ -325,7 +326,7 @@ internal fun QuietActionRow(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.muted,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )

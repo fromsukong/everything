@@ -41,6 +41,8 @@ sealed interface HomeTarget {
 enum class HomeActionIcon {
     TIME,
     TASKS,
+    HABITS,
+    GOALS,
     BODY,
     MONEY,
     PROJECTS,
@@ -61,6 +63,8 @@ data class HomeQuickAction(
 val HomeQuickActions: List<HomeQuickAction> = listOf(
     HomeQuickAction("time", "Time", HomeActionIcon.TIME, HomeTarget.Destination(AppDestination.TIME)),
     HomeQuickAction("tasks", "Tasks", HomeActionIcon.TASKS, HomeTarget.Destination(AppDestination.TASKS)),
+    HomeQuickAction("habits", "Habits", HomeActionIcon.HABITS, HomeTarget.Destination(AppDestination.HABITS)),
+    HomeQuickAction("goals", "Goals", HomeActionIcon.GOALS, HomeTarget.Destination(AppDestination.GOALS)),
     HomeQuickAction("body", "Body", HomeActionIcon.BODY, HomeTarget.Destination(AppDestination.BODY)),
     HomeQuickAction("money", "Money", HomeActionIcon.MONEY, HomeTarget.Destination(AppDestination.MONEY)),
     HomeQuickAction("projects", "Projects", HomeActionIcon.PROJECTS, HomeTarget.Destination(AppDestination.PARA)),
@@ -162,6 +166,22 @@ private fun HomeQuickActionGlyph(
                     lineTo(w * 0.72f, h * 0.36f)
                 }
                 drawPath(path = path, color = color, style = stroke)
+            }
+            HomeActionIcon.HABITS -> {
+                val cell = (minOf(w, h) - pad * 2f - 3.dp.toPx()) / 2f
+                val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                val gap = 3.dp.toPx()
+                drawRoundRect(color, Offset(pad, pad), Size(cell, cell), corner, style = stroke)
+                drawRoundRect(color, Offset(pad + cell + gap, pad), Size(cell, cell), corner)
+                drawRoundRect(color, Offset(pad, pad + cell + gap), Size(cell, cell), corner)
+                drawRoundRect(color, Offset(pad + cell + gap, pad + cell + gap), Size(cell, cell), corner, style = stroke)
+            }
+            HomeActionIcon.GOALS -> {
+                val center = Offset(w / 2f, h / 2f)
+                val outer = (minOf(w, h) - pad * 2f) / 2f
+                drawCircle(color = color, radius = outer, center = center, style = stroke)
+                drawCircle(color = color, radius = outer * 0.52f, center = center, style = stroke)
+                drawCircle(color = color, radius = strokeWidth * 0.9f, center = center)
             }
             HomeActionIcon.BODY -> {
                 val path = Path().apply {

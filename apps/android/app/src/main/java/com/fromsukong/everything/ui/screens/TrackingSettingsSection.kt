@@ -33,9 +33,10 @@ internal fun TrackingSettingsSection(
     onOpenNotificationAccess: () -> Unit,
     onRequestPostNotifications: () -> Unit,
     onRequestSource: (PhoneSource) -> Unit,
+    headerModifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
-    SectionHeader(title = "TRACKING")
+    SectionHeader(title = "TRACKING", modifier = headerModifier)
 
     Row(
         modifier = Modifier

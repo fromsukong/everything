@@ -16,6 +16,8 @@ import com.fromsukong.everything.domain.activeProjectIdsOf
 import com.fromsukong.everything.domain.activeProjectsOf
 import com.fromsukong.everything.domain.resolveStoredSpace
 import com.fromsukong.everything.domain.spaceColorArgbFor
+import com.fromsukong.everything.goals.GoalDto
+import com.fromsukong.everything.habits.HabitProgressDto
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.health.HealthPermissionState
@@ -33,6 +35,8 @@ enum class AppDestination(val id: String, val label: String) {
     TODAY("today", "Today"),
     TASKS("tasks", "Tasks"),
     TIME("time", "Time"),
+    HABITS("habits", "Habits"),
+    GOALS("goals", "Goals"),
     BODY("body", "Body"),
     MONEY("money", "Money"),
     PARA("para", "PARA"),
@@ -157,6 +161,16 @@ data class MainUiState(
     val moneyOwes: MoneyOwesUiState = MoneyOwesUiState(),
     val eventPeople: EventPeopleUiState = EventPeopleUiState(),
     val showSettingsScreen: Boolean = false,
+    val scrollToTrackingNonce: Long = 0L,
+    val habits: List<HabitProgressDto> = emptyList(),
+    val habitsLoading: Boolean = false,
+    val habitsError: String? = null,
+    val habitSheet: HabitSheetState? = null,
+    val nfcLinkSheet: NfcLinkSheetState? = null,
+    val goals: List<GoalDto> = emptyList(),
+    val goalsLoading: Boolean = false,
+    val goalsError: String? = null,
+    val goalSheet: GoalSheetState? = null,
     val selectedTask: TaskDto? = null,
     val isTestingConnection: Boolean = false,
     val connectionTestStatus: String? = null,

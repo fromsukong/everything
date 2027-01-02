@@ -82,6 +82,7 @@ fun TodayScreen(
     onRequestCalendarPermission: () -> Unit,
     onOpenKeyCalendars: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onOpenTrackingSettings: () -> Unit = onOpenSettings,
     onCompleteTask: (TaskDto) -> Unit,
     onSelectTask: (TaskDto) -> Unit,
     onRequestHealthPermissions: () -> Unit,
@@ -233,6 +234,15 @@ fun TodayScreen(
                 deadCount = state.deadOutboxCount,
                 onRetry = onRetryFailedSync,
                 onDiscard = onDiscardFailedSync,
+            )
+        }
+
+        if (state.config.isConfigured && !state.trackingStatus.enabled) {
+            QuietActionRow(
+                label = "Activity tracking is off. Habits and sleep need it.",
+                action = "Turn on",
+                onClick = onOpenTrackingSettings,
+                maxLines = 2,
             )
         }
 

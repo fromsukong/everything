@@ -1,7 +1,11 @@
 package com.fromsukong.everything.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +44,7 @@ import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.SectionHeader
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(
     state: MainUiState,
@@ -68,6 +73,12 @@ fun SettingsScreen(
     var bearerToken by remember(state.config.bearerToken) { mutableStateOf(state.config.bearerToken) }
     var deviceId by remember(state.config.deviceId) { mutableStateOf(state.config.deviceId) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    val trackingBringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(state.scrollToTrackingNonce) {
+        if (state.scrollToTrackingNonce > 0L) {
+            trackingBringIntoView.bringIntoView()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -133,6 +144,7 @@ fun SettingsScreen(
             onOpenNotificationAccess = onOpenNotificationAccess,
             onRequestPostNotifications = onRequestNotificationPermission,
             onRequestSource = onRequestPhoneSource,
+            headerModifier = Modifier.bringIntoViewRequester(trackingBringIntoView),
         )
 
         if (!state.notificationPermissionGranted) {

@@ -23,6 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fromsukong.everything.habits.NfcAvailability
+import com.fromsukong.everything.habits.checkNfcAvailability
+import com.fromsukong.everything.habits.disableNfcReader
+import com.fromsukong.everything.habits.enableNfcReader
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.StatementImportActivity
 import com.fromsukong.everything.reminders.ReminderScheduler
@@ -241,7 +245,51 @@ class MainActivity : ComponentActivity() {
                         onSetCalendarSpace = viewModel::setCalendarSpace,
                         onSyncCalendarsNow = viewModel::syncCalendarsNow,
                         onOpenSettings = viewModel::openSettings,
+                        onOpenTrackingSettings = viewModel::openSettingsToTracking,
                         onCloseSettings = viewModel::closeSettings,
+                        onRefreshHabits = { viewModel.habits.refresh() },
+                        onNewHabit = { viewModel.habits.openSheet(null) },
+                        onEditHabit = { viewModel.habits.openSheet(it) },
+                        onDismissHabitSheet = { viewModel.habits.closeSheet() },
+                        onSaveHabit = { viewModel.habits.save(it) },
+                        onDeleteHabit = { viewModel.habits.delete() },
+                        onLinkHabitTag = { habit ->
+                            viewModel.habits.openNfcLink(habit)
+                            when (checkNfcAvailability(this@MainActivity)) {
+                                NfcAvailability.DISABLED -> viewModel.habits.setNfcDisabledError()
+                                NfcAvailability.UNAVAILABLE -> viewModel.habits.setNfcUnavailableError()
+                                NfcAvailability.AVAILABLE -> enableNfcReader(this@MainActivity) { tag ->
+                                    runOnUiThread { viewModel.habits.onTagDiscoveredInForeground(tag) }
+                                }
+                            }
+                        },
+                        onDismissNfcLink = { viewModel.habits.closeNfcLink() },
+                        onOpenNfcSettings = {
+                            runCatching { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
+                                .onFailure { openAppDetailsSettings() }
+                        },
+                        onRetryNfcLink = {
+                            when (checkNfcAvailability(this@MainActivity)) {
+                                NfcAvailability.DISABLED -> viewModel.habits.setNfcDisabledError()
+                                NfcAvailability.UNAVAILABLE -> viewModel.habits.setNfcUnavailableError()
+                                NfcAvailability.AVAILABLE -> {
+                                    viewModel.habits.resetNfcScan()
+                                    enableNfcReader(this@MainActivity) { tag ->
+                                        runOnUiThread { viewModel.habits.onTagDiscoveredInForeground(tag) }
+                                    }
+                                }
+                            }
+                        },
+                        onRefreshGoals = { viewModel.goals.refresh() },
+                        onNewGoal = { viewModel.goals.openSheet(null) },
+                        onEditGoal = { viewModel.goals.openSheet(it) },
+                        onDismissGoalSheet = { viewModel.goals.closeSheet() },
+                        onSaveGoal = { viewModel.goals.save(it) },
+                        onDeleteGoal = { viewModel.goals.delete() },
+                        onToggleGoalStep = { goal, stepId -> viewModel.goals.toggleStep(goal, stepId) },
+                        onCompleteGoal = { viewModel.goals.complete(it) },
+                        onDropGoal = { viewModel.goals.drop(it) },
+                        onReopenGoal = { viewModel.goals.reopen(it) },
                         onTestConnection = viewModel::testConnection,
                         onSaveServer = viewModel::saveSettings,
                         onClearCredentials = viewModel::clearCredentials,
@@ -346,6 +394,26 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshOnResume()
+        // Keeps UID fallback active while the app is open and handles returning from NFC settings.
+        val availability = enableNfcReader(this) { tag ->
+            runOnUiThread { viewModel.habits.onTagDiscoveredInForeground(tag) }
+        }
+        val linkSheet = viewModel.uiState.value.nfcLinkSheet
+        if (linkSheet != null) {
+            when (availability) {
+                NfcAvailability.DISABLED -> viewModel.habits.setNfcDisabledError()
+                NfcAvailability.UNAVAILABLE -> viewModel.habits.setNfcUnavailableError()
+                NfcAvailability.AVAILABLE -> {
+                    val err = linkSheet.status as? com.fromsukong.everything.habits.NfcLinkStatus.Error
+                    if (err?.openNfcSettings == true) viewModel.habits.resetNfcScan()
+                }
+            }
+        }
+    }
+
+    override fun onPause() {
+        disableNfcReader(this)
+        super.onPause()
     }
 
     override fun onStop() {

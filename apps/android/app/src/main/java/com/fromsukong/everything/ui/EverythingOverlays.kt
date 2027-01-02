@@ -12,6 +12,8 @@ import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.domain.spaceDisplayLabel
 import com.fromsukong.everything.ui.components.BlockSheetContent
 import com.fromsukong.everything.ui.components.EventSheetContent
+import com.fromsukong.everything.ui.components.GoalSheetContent
+import com.fromsukong.everything.ui.components.HabitSheetContent
 import com.fromsukong.everything.ui.components.KeyCalendarsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBankAppsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBudgetSheetContent
@@ -19,6 +21,7 @@ import com.fromsukong.everything.ui.components.MoneyContactSheetContent
 import com.fromsukong.everything.ui.components.MoneyHoldingSheetContent
 import com.fromsukong.everything.ui.components.MoneyQuickOweSheetContent
 import com.fromsukong.everything.ui.components.MoneyTransactionSheetContent
+import com.fromsukong.everything.ui.components.NfcLinkSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
 import com.fromsukong.everything.ui.components.SheetOverlayFrame
 import com.fromsukong.everything.ui.components.SpacesSheetContent
@@ -245,6 +248,47 @@ internal fun EverythingOverlays(
                 onSave = { cid, personId, kind, amt, date, note ->
                     actions.onSaveStandaloneOwe(cid, personId, kind, amt, date, note, true)
                 },
+            )
+        }
+    }
+
+    state.habitSheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissHabitSheet,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            HabitSheetContent(
+                sheet = sheet,
+                onSave = actions.onSaveHabit,
+                onDelete = actions.onDeleteHabit,
+            )
+        }
+    }
+
+    state.nfcLinkSheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissNfcLink,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            NfcLinkSheetContent(
+                sheet = sheet,
+                onOpenNfcSettings = actions.onOpenNfcSettings,
+                onTryAgain = actions.onRetryNfcLink,
+                onDone = actions.onDismissNfcLink,
+            )
+        }
+    }
+
+    state.goalSheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissGoalSheet,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            GoalSheetContent(
+                sheet = sheet,
+                habits = state.habits,
+                onSave = actions.onSaveGoal,
+                onDelete = actions.onDeleteGoal,
             )
         }
     }

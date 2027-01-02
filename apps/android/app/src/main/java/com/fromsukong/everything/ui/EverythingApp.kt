@@ -31,6 +31,10 @@ import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.DragTimeRange
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.money.ContactDto
+import com.fromsukong.everything.goals.GoalDto
+import com.fromsukong.everything.goals.PutGoalRequest
+import com.fromsukong.everything.habits.HabitProgressDto
+import com.fromsukong.everything.habits.PutHabitRequest
 import com.fromsukong.everything.money.HoldingInput
 import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
@@ -41,6 +45,8 @@ import java.time.LocalTime
 import com.fromsukong.everything.ui.components.AddSquareButton
 import com.fromsukong.everything.ui.screens.BodyScreen
 import com.fromsukong.everything.ui.screens.FirstRunScreen
+import com.fromsukong.everything.ui.screens.GoalsScreen
+import com.fromsukong.everything.ui.screens.HabitsScreen
 import com.fromsukong.everything.ui.screens.MoneyScreen
 import com.fromsukong.everything.ui.screens.ParaScreen
 import com.fromsukong.everything.ui.screens.SettingsScreen
@@ -97,7 +103,28 @@ data class EverythingAppActions(
     val onSetCalendarSpace: (Long, String?) -> Unit = { _, _ -> },
     val onSyncCalendarsNow: () -> Unit = {},
     val onOpenSettings: () -> Unit = {},
+    val onOpenTrackingSettings: () -> Unit = {},
     val onCloseSettings: () -> Unit = {},
+    val onRefreshHabits: () -> Unit = {},
+    val onNewHabit: () -> Unit = {},
+    val onEditHabit: (HabitProgressDto) -> Unit = {},
+    val onDismissHabitSheet: () -> Unit = {},
+    val onSaveHabit: (PutHabitRequest) -> Unit = {},
+    val onDeleteHabit: () -> Unit = {},
+    val onLinkHabitTag: (HabitProgressDto) -> Unit = {},
+    val onDismissNfcLink: () -> Unit = {},
+    val onOpenNfcSettings: () -> Unit = {},
+    val onRetryNfcLink: () -> Unit = {},
+    val onRefreshGoals: () -> Unit = {},
+    val onNewGoal: () -> Unit = {},
+    val onEditGoal: (GoalDto) -> Unit = {},
+    val onDismissGoalSheet: () -> Unit = {},
+    val onSaveGoal: (PutGoalRequest) -> Unit = {},
+    val onDeleteGoal: () -> Unit = {},
+    val onToggleGoalStep: (GoalDto, String) -> Unit = { _, _ -> },
+    val onCompleteGoal: (GoalDto) -> Unit = {},
+    val onDropGoal: (GoalDto) -> Unit = {},
+    val onReopenGoal: (GoalDto) -> Unit = {},
     val onTestConnection: (String) -> Unit = {},
     val onSaveServer: (String, String, String) -> String? = { _, _, _ -> null },
     val onClearCredentials: () -> Unit = {},
@@ -184,6 +211,9 @@ fun EverythingApp(
         state.holdingSheet != null ||
         state.moneyOwes.contactSheet != null ||
         state.moneyOwes.showQuickOweSheet ||
+        state.habitSheet != null ||
+        state.nfcLinkSheet != null ||
+        state.goalSheet != null ||
         state.blockSheet != null ||
         state.eventSheet != null ||
         state.selectedTask != null ||
@@ -202,6 +232,9 @@ fun EverythingApp(
             state.holdingSheet != null -> actions.onDismissHolding()
             state.moneyOwes.showQuickOweSheet -> actions.onDismissQuickOwe()
             state.moneyOwes.contactSheet != null -> actions.onDismissContactSheet()
+            state.nfcLinkSheet != null -> actions.onDismissNfcLink()
+            state.habitSheet != null -> actions.onDismissHabitSheet()
+            state.goalSheet != null -> actions.onDismissGoalSheet()
             state.blockSheet != null -> actions.onDismissBlockSheet()
             state.eventSheet != null -> actions.onDismissEventSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
@@ -303,6 +336,7 @@ private fun ActiveDestinationContent(
             onRequestCalendarPermission = actions.onRequestCalendarPermission,
             onOpenKeyCalendars = actions.onOpenKeyCalendars,
             onOpenSettings = actions.onOpenSettings,
+            onOpenTrackingSettings = actions.onOpenTrackingSettings,
             onCompleteTask = actions.onCompleteTask,
             onSelectTask = { actions.onSelectTask(it) },
             onRequestHealthPermissions = actions.onRequestHealthPermissions,
@@ -331,6 +365,25 @@ private fun ActiveDestinationContent(
             onBlockClick = actions.onOpenExistingBlock,
             onBlockMoveOrResize = actions.onBlockMoveOrResize,
             onEmptySlotClick = actions.onOpenNewBlock,
+        )
+        AppDestination.HABITS -> HabitsScreen(
+            state = state,
+            onBack = goHome,
+            onNewHabit = actions.onNewHabit,
+            onEditHabit = actions.onEditHabit,
+            onLinkTag = actions.onLinkHabitTag,
+            onRefresh = actions.onRefreshHabits,
+        )
+        AppDestination.GOALS -> GoalsScreen(
+            state = state,
+            onBack = goHome,
+            onNewGoal = actions.onNewGoal,
+            onEditGoal = actions.onEditGoal,
+            onToggleStep = actions.onToggleGoalStep,
+            onCompleteGoal = actions.onCompleteGoal,
+            onDropGoal = actions.onDropGoal,
+            onReopenGoal = actions.onReopenGoal,
+            onRefresh = actions.onRefreshGoals,
         )
         AppDestination.BODY -> BodyScreen(
             state = state,
