@@ -67,6 +67,25 @@ pub fn parse_hhmm(raw: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+/// Parses and returns a strict 24-hour `HH:MM` time string, also allowing `"24:00"`.
+pub fn parse_hhmm_or_24(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed == "24:00" {
+        return Ok("24:00".to_string());
+    }
+    parse_hhmm(trimmed)
+}
+
+/// Parses a strict `#RRGGBB` color hex string and returns it uppercased.
+pub fn parse_hex_color(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() != 7 || bytes[0] != b'#' || !bytes[1..].iter().all(u8::is_ascii_hexdigit) {
+        return Err("color must be #RRGGBB".to_string());
+    }
+    Ok(trimmed.to_ascii_uppercase())
+}
+
 pub fn is_leap_year(year: i32) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }

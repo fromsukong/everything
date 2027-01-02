@@ -23,7 +23,7 @@ struct Tokens {
 async fn server() -> Result<(SocketAddr, Tokens), Box<dyn std::error::Error>> {
     let conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     let (_, both) = issue_token(
         &conn,
         "both",
@@ -98,7 +98,19 @@ async fn profile_scopes_and_privacy_safe_validation() -> TestResult {
     let (st, body) = call(addr, "GET", "/v1/profile", &t.read_health, None).await?;
     assert_eq!(st, 200);
     let empty: Value = serde_json::from_str(&body)?;
-    assert_eq!(empty, json!({ "birthDate": null, "periods": null }));
+    assert_eq!(
+        empty,
+        json!({
+            "birthDate": null,
+            "periods": null,
+            "name": null,
+            "phone": null,
+            "email": null,
+            "location": null,
+            "hasPhoto": false,
+            "photoUpdatedAt": null
+        })
+    );
 
     // PUT requires write:plan BEFORE parsing body (malformed JSON returns 403, not 400).
     let (st, body) = call(
@@ -114,7 +126,6 @@ async fn profile_scopes_and_privacy_safe_validation() -> TestResult {
 
     // Validation errors reject invalid/out-of-range dates without echoing input.
     for payload in [
-        json!({}).to_string(),
         json!({ "birthDate": "1899-12-31" }).to_string(),
         json!({ "birthDate": tomorrow.clone() }).to_string(),
         json!({ "birthDate": "2001-02-29" }).to_string(),
@@ -209,7 +220,16 @@ async fn profile_put_is_idempotent_and_clears_with_null() -> TestResult {
     assert_eq!(st, 200);
     assert_eq!(
         serde_json::from_str::<Value>(&body)?,
-        json!({ "birthDate": null, "periods": null })
+        json!({
+            "birthDate": null,
+            "periods": null,
+            "name": null,
+            "phone": null,
+            "email": null,
+            "location": null,
+            "hasPhoto": false,
+            "photoUpdatedAt": null
+        })
     );
     Ok(())
 }
@@ -220,7 +240,7 @@ fn upgrades_from_v18_to_v19_and_enforces_single_row() -> TestResult {
     conn.execute_batch("PRAGMA user_version = 18;")?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 21);
+    assert_eq!(ver, 22);
     let err = conn.execute(
         "INSERT INTO profile (id, birth_date, updated_at) VALUES (2, '2000-03-15', '2027-01-01T00:00:00Z')",
         [],

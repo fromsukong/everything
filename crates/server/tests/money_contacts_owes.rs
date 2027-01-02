@@ -40,7 +40,7 @@ fn v14_migration_is_idempotent_and_creates_tables() -> Result<(), Box<dyn std::e
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 21);
+    assert_eq!(ver, 22);
     let count: i64 = conn.query_row(
         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('contacts', 'money_owes')",
         [],

@@ -1,6 +1,7 @@
 use crate::error::AppError;
-use crate::features::blocks::people_repo;
 use crate::features::blocks::repo::{BLOCK_COLS, ensure_refs_exist, map_block_row};
+use crate::features::blocks::validate::check_repeat_until;
+use crate::features::blocks::{people_repo, place_repo};
 use everything_domain::{BlockRepeatRule, PlanBlock, normalize_block_bounds};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::HashSet;
@@ -13,7 +14,9 @@ pub struct BlockPatch {
     pub start_iso: Option<String>,
     pub end_iso: Option<String>,
     pub repeat: Option<Option<BlockRepeatRule>>,
+    pub repeat_until: Option<Option<String>>,
     pub contact_ids: Option<Option<Vec<String>>>,
+    pub place_id: Option<Option<String>>,
 }
 
 #[derive(Debug)]
@@ -36,7 +39,7 @@ pub fn patch(
     now_iso: &str,
 ) -> Result<PlanBlock, AppError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let Some(mut current) = tx
+    let Some((mut current, current_place_id)) = tx
         .query_row(
             &format!(
                 "SELECT {BLOCK_COLS} FROM plan_blocks WHERE id = ?1 AND deleted_at IS NULL LIMIT 1"
@@ -50,6 +53,7 @@ pub fn patch(
         return Err(AppError::NotFound(format!("block not found: {id}")));
     };
     current.people = people_repo::load_block_people(&tx, &current.id)?;
+    current.place = place_repo::load_block_place(&tx, current_place_id.as_deref())?;
     let desired_people = match &fields.contact_ids {
         None => None,
         Some(None) => Some(Vec::new()),
@@ -72,18 +76,38 @@ pub fn patch(
         .para_item_id
         .as_ref()
         .map_or(current.para_item_id.as_deref(), Option::as_deref);
+    let place_id = fields
+        .place_id
+        .as_ref()
+        .map_or(current_place_id.as_deref(), Option::as_deref);
     let raw_start = fields.start_iso.as_deref().unwrap_or(&current.start_iso);
     let raw_end = fields.end_iso.as_deref().unwrap_or(&current.end_iso);
     let (start_iso, end_iso) =
         normalize_block_bounds(raw_start, raw_end).map_err(AppError::BadRequest)?;
     let repeat = fields.repeat.unwrap_or(current.repeat);
+    let repeat_until = if fields.repeat == Some(None) {
+        if matches!(fields.repeat_until, Some(Some(_))) {
+            return Err(AppError::BadRequest(
+                "repeatUntil requires a repeating block".to_string(),
+            ));
+        }
+        None
+    } else {
+        fields
+            .repeat_until
+            .as_ref()
+            .map_or(current.repeat_until.as_deref(), Option::as_deref)
+    };
+    check_repeat_until(&start_iso, repeat, repeat_until)?;
 
     let changed = title != current.title
         || task_id != current.task_id.as_deref()
         || para_item_id != current.para_item_id.as_deref()
+        || place_id != current_place_id.as_deref()
         || start_iso != current.start_iso
         || end_iso != current.end_iso
         || repeat != current.repeat
+        || repeat_until != current.repeat_until.as_deref()
         || people_changed;
     if !changed {
         tx.commit()?;
@@ -93,12 +117,16 @@ pub fn patch(
     let check_task = task_id.filter(|_| task_id != current.task_id.as_deref());
     let check_para = para_item_id.filter(|_| para_item_id != current.para_item_id.as_deref());
     ensure_refs_exist(&tx, check_task, check_para)?;
+    if place_id != current_place_id.as_deref() {
+        place_repo::ensure_place_exists(&tx, place_id)?;
+    }
 
     tx.execute(
         "UPDATE plan_blocks
          SET title = ?1, task_id = ?2, para_item_id = ?3, start_iso = ?4,
-             end_iso = ?5, repeat_rule = ?6, rev = rev + 1, updated_at = ?7
-         WHERE id = ?8 AND deleted_at IS NULL",
+             end_iso = ?5, repeat_rule = ?6, repeat_until = ?7, place_id = ?8,
+             rev = rev + 1, updated_at = ?9
+         WHERE id = ?10 AND deleted_at IS NULL",
         params![
             title,
             task_id,
@@ -106,6 +134,8 @@ pub fn patch(
             start_iso,
             end_iso,
             repeat.map(BlockRepeatRule::as_str),
+            repeat_until,
+            place_id,
             now_iso,
             id,
         ],
@@ -120,6 +150,7 @@ pub fn patch(
     } else {
         current.people
     };
+    let place = place_repo::load_block_place(&tx, place_id)?;
     let updated = PlanBlock {
         id: current.id,
         title: title.to_string(),
@@ -128,9 +159,11 @@ pub fn patch(
         start_iso,
         end_iso,
         repeat,
+        repeat_until: repeat_until.map(ToOwned::to_owned),
         rev: current.rev + 1,
         updated_at: now_iso.to_string(),
         people,
+        place,
     };
     tx.commit()?;
     Ok(updated)

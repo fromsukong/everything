@@ -209,10 +209,20 @@ fn debug_output_redacts_birth_date_and_period_dates() {
     let view = ProfileView {
         birth_date: Some("2000-03-15".to_string()),
         periods: compute_life_periods(d("2000-03-15"), d("2026-06-20")),
+        name: Some("Alex Example".to_string()),
+        phone: Some("0800000000".to_string()),
+        email: Some("alex@example.test".to_string()),
+        location: Some("Sample City".to_string()),
+        has_photo: false,
+        photo_updated_at: None,
     };
     let dbg = format!("{view:?}");
     assert!(!dbg.contains("2000-03-15"));
     assert!(!dbg.contains("2026-03-15"));
     assert!(!dbg.contains("2026-06-15"));
+    assert!(!dbg.contains("Alex Example"));
+    assert!(!dbg.contains("0800000000"));
+    assert!(!dbg.contains("alex@example.test"));
+    assert!(!dbg.contains("Sample City"));
     assert!(dbg.contains("<redacted>"));
 }

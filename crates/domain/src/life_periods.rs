@@ -84,6 +84,18 @@ impl fmt::Debug for LifePeriods {
 pub struct ProfileView {
     pub birth_date: Option<String>,
     pub periods: Option<LifePeriods>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub has_photo: bool,
+    #[serde(default)]
+    pub photo_updated_at: Option<String>,
 }
 
 impl fmt::Debug for ProfileView {
@@ -94,6 +106,12 @@ impl fmt::Debug for ProfileView {
                 &self.birth_date.as_ref().map(|_| "<redacted>"),
             )
             .field("periods", &self.periods)
+            .field("name", &self.name.as_ref().map(|_| "<redacted>"))
+            .field("phone", &self.phone.as_ref().map(|_| "<redacted>"))
+            .field("email", &self.email.as_ref().map(|_| "<redacted>"))
+            .field("location", &self.location.as_ref().map(|_| "<redacted>"))
+            .field("has_photo", &self.has_photo)
+            .field("photo_updated_at", &self.photo_updated_at)
             .finish()
     }
 }

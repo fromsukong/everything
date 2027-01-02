@@ -24,12 +24,14 @@ fn series(
         start_iso: start_iso.to_string(),
         end_iso: end_iso.to_string(),
         repeat,
+        repeat_until: None,
         rev: 1,
         skipped_dates: skips
             .iter()
             .map(|s| (*s).to_string())
             .collect::<HashSet<_>>(),
         people: Vec::new(),
+        place: None,
         removed_at: None,
     }
 }
@@ -205,5 +207,29 @@ fn range_edges_exact_midnight_and_62_day_limit_and_sort() -> Result<(), String> 
     assert!(expand_blocks(&[early], from, to_63).is_err());
     // to < from rejected.
     assert!(expand_blocks(&[], d("2027-01-02")?, d("2027-01-01")?).is_err());
+    Ok(())
+}
+
+#[test]
+fn repeat_until_cuts_after_date_but_keeps_overnight_started_on_repeat_until() -> Result<(), String>
+{
+    let mut night = series(
+        "overnight",
+        "2027-01-10T23:00:00+07:00",
+        "2027-01-11T01:00:00+07:00",
+        Some(BlockRepeatRule::Daily),
+        &[],
+    );
+    night.repeat_until = Some("2027-01-12".to_string());
+    let occs = expand_block_series(&night, d("2027-01-10")?, d("2027-01-15")?)?;
+    assert_eq!(occs.len(), 3);
+    assert_eq!(occs[2].date, "2027-01-12");
+    assert_eq!(occs[2].end_iso, "2027-01-13T01:00:00+07:00");
+    // Viewing 2027-01-13 still shows the tail of the 2027-01-12 overnight block, nothing starting on 13.
+    let tail = expand_block_series(&night, d("2027-01-13")?, d("2027-01-13")?)?;
+    assert_eq!(tail.len(), 1);
+    assert_eq!(tail[0].date, "2027-01-12");
+    // Viewing 2027-01-14+ is empty.
+    assert!(expand_block_series(&night, d("2027-01-14")?, d("2027-01-15")?)?.is_empty());
     Ok(())
 }

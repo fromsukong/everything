@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::features::profile::photo_routes;
 use crate::features::profile::service;
 use crate::features::profile::validate::parse_put_body;
 use crate::middleware::auth::VerifiedToken;
@@ -10,7 +11,9 @@ use axum::{Json, Router};
 use everything_domain::ProfileView;
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/profile", get(get_profile).put(put_profile))
+    Router::new()
+        .route("/profile", get(get_profile).put(put_profile))
+        .merge(photo_routes::router())
 }
 
 async fn get_profile(
@@ -25,7 +28,7 @@ async fn put_profile(
     Extension(token): Extension<VerifiedToken>,
     body: Bytes,
 ) -> Result<Json<ProfileView>, AppError> {
-    // Check scope before parsing body so unauthorized callers get 403 and errors never echo birthDate.
+    // Check scope before parsing body so unauthorized callers get 403 and errors never echo fields.
     service::require_write_scope(&token)?;
     let today = service::today_bkk()?;
     let input = parse_put_body(&body, today)?;

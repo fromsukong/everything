@@ -138,6 +138,7 @@ pub async fn run_extra_tool(
                     last_activity_at: opt_str(&args, "lastActivityAt"),
                     start_date: opt_nullable_str(&args, "startDate")?,
                     target_date: opt_nullable_str(&args, "targetDate")?,
+                    color: None,
                 },
             )
             .await

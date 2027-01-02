@@ -5,9 +5,12 @@ use crate::features::para::mapper::{
 use everything_domain::{ParaItem, ParaStatus, ParaType};
 use rusqlite::{Connection, OptionalExtension, params};
 
-const PARA_COLS: &str = "id, slug, title, type, original_type, status, parent_id, role, \
-    drive_folder_id, github_repos_json, obsidian_path, review_cadence_days, last_activity_at, \
-    last_reviewed_at, start_date, target_date, created_at, updated_at";
+const PARA_COLS: &str = "p.id, p.slug, p.title, p.type, p.original_type, p.status, p.parent_id, \
+    p.role, p.drive_folder_id, p.github_repos_json, p.obsidian_path, p.review_cadence_days, \
+    p.last_activity_at, p.last_reviewed_at, p.start_date, p.target_date, p.created_at, \
+    p.updated_at, p.color, pi.updated_at";
+const PARA_FROM: &str = "para_items p \
+    LEFT JOIN para_images pi ON pi.para_item_id = p.id AND pi.deleted_at IS NULL";
 
 #[derive(Debug)]
 pub struct UpsertParaRow<'a> {
@@ -26,11 +29,12 @@ pub struct UpsertParaRow<'a> {
     pub last_activity_at: Option<&'a str>,
     pub start_date: Option<Option<&'a str>>,
     pub target_date: Option<Option<&'a str>>,
+    pub color: Option<Option<&'a str>>,
 }
 
 pub fn list(conn: &Connection, limit: i64) -> Result<Vec<ParaItem>, AppError> {
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT {PARA_COLS} FROM para_items WHERE deleted_at IS NULL ORDER BY type, title LIMIT ?1"
+        "SELECT {PARA_COLS} FROM {PARA_FROM} WHERE p.deleted_at IS NULL ORDER BY p.type, p.title LIMIT ?1"
     ))?;
     let rows = stmt.query_map(params![limit], map_row)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
@@ -38,7 +42,7 @@ pub fn list(conn: &Connection, limit: i64) -> Result<Vec<ParaItem>, AppError> {
 
 pub fn get_by_id(conn: &Connection, id: &str) -> Result<Option<ParaItem>, AppError> {
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT {PARA_COLS} FROM para_items WHERE id = ?1 AND deleted_at IS NULL LIMIT 1"
+        "SELECT {PARA_COLS} FROM {PARA_FROM} WHERE p.id = ?1 AND p.deleted_at IS NULL LIMIT 1"
     ))?;
     stmt.query_row(params![id], map_row)
         .optional()
@@ -61,6 +65,7 @@ pub fn upsert(
         deleted_at: Option<String>,
         start_date: Option<String>,
         target_date: Option<String>,
+        color: Option<String>,
     }
     let map_existing = |r: &rusqlite::Row<'_>| -> rusqlite::Result<ExistingPara> {
         Ok(ExistingPara {
@@ -68,18 +73,19 @@ pub fn upsert(
             deleted_at: r.get(1)?,
             start_date: r.get(2)?,
             target_date: r.get(3)?,
+            color: r.get(4)?,
         })
     };
     let existing = if item.match_by_slug {
         tx.query_row(
-            "SELECT id, deleted_at, start_date, target_date FROM para_items WHERE slug = ?1",
+            "SELECT id, deleted_at, start_date, target_date, color FROM para_items WHERE slug = ?1",
             params![item.slug],
             map_existing,
         )
         .optional()?
     } else {
         tx.query_row(
-            "SELECT id, deleted_at, start_date, target_date FROM para_items WHERE id = ?1",
+            "SELECT id, deleted_at, start_date, target_date, color FROM para_items WHERE id = ?1",
             params![item.id],
             map_existing,
         )
@@ -91,27 +97,18 @@ pub fn upsert(
         None => {
             let (start_date, target_date) =
                 resolve_period(item.start_date, item.target_date, None, None)?;
+            let color = item.color.flatten();
             tx.execute(
                 "INSERT INTO para_items (id, slug, title, type, original_type, status, parent_id,
                     role, drive_folder_id, github_repos_json, obsidian_path, review_cadence_days,
-                    last_activity_at, last_reviewed_at, start_date, target_date, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, NULL, ?13, ?14, ?15, ?15)",
+                    last_activity_at, last_reviewed_at, start_date, target_date, color, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, NULL, ?13, ?14, ?15, ?16, ?16)",
                 params![
-                    item.id,
-                    item.slug,
-                    item.title,
-                    kind,
-                    status.unwrap_or("active"),
-                    item.parent_id,
-                    item.role,
-                    item.drive_folder_id,
-                    repos_json.as_deref().unwrap_or("[]"),
-                    item.obsidian_path,
-                    item.review_cadence_days.unwrap_or(14),
-                    item.last_activity_at,
-                    start_date,
-                    target_date,
-                    now_iso,
+                    item.id, item.slug, item.title, kind, status.unwrap_or("active"),
+                    item.parent_id, item.role, item.drive_folder_id,
+                    repos_json.as_deref().unwrap_or("[]"), item.obsidian_path,
+                    item.review_cadence_days.unwrap_or(14), item.last_activity_at,
+                    start_date, target_date, color, now_iso,
                 ],
             )
             .map_err(map_constraint)?;
@@ -128,6 +125,7 @@ pub fn upsert(
             deleted_at: None,
             start_date: existing_start,
             target_date: existing_target,
+            color: existing_color,
         }) => {
             let (start_date, target_date) = resolve_period(
                 item.start_date,
@@ -135,6 +133,7 @@ pub fn upsert(
                 existing_start.as_deref(),
                 existing_target.as_deref(),
             )?;
+            let color = item.color.unwrap_or(existing_color.as_deref());
             tx.execute(
                 "UPDATE para_items SET slug = ?2, title = ?3, type = ?4,
                     status = COALESCE(?5, status), parent_id = COALESCE(?6, parent_id),
@@ -143,7 +142,7 @@ pub fn upsert(
                     obsidian_path = COALESCE(?10, obsidian_path),
                     review_cadence_days = COALESCE(?11, review_cadence_days),
                     last_activity_at = COALESCE(?12, last_activity_at),
-                    start_date = ?13, target_date = ?14, updated_at = ?15
+                    start_date = ?13, target_date = ?14, color = ?15, updated_at = ?16
                  WHERE id = ?1 AND deleted_at IS NULL",
                 params![
                     existing_id,
@@ -160,6 +159,7 @@ pub fn upsert(
                     item.last_activity_at,
                     start_date,
                     target_date,
+                    color,
                     now_iso,
                 ],
             )
@@ -168,7 +168,7 @@ pub fn upsert(
         }
     };
     let saved = tx.query_row(
-        &format!("SELECT {PARA_COLS} FROM para_items WHERE id = ?1"),
+        &format!("SELECT {PARA_COLS} FROM {PARA_FROM} WHERE p.id = ?1"),
         params![target_id],
         map_row,
     )?;

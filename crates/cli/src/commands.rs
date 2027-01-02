@@ -3,7 +3,9 @@ use everything_client::{
     EverythingClient, default_config_path, load_partial_config, redact_token, save_config_token,
     save_config_url,
 };
-use everything_domain::{ParaItem, ParaStatus, ParaType, Task, TaskStatus, parse_iso_date};
+use everything_domain::{
+    ParaItem, ParaStatus, ParaType, Task, TaskStatus, parse_hex_color, parse_iso_date,
+};
 use serde_json::{Value, json};
 use std::io::Read;
 use std::process::ExitCode;
@@ -419,6 +421,7 @@ fn format_para_line(item: &ParaItem) -> String {
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_para_upsert_body(
     slug: &str,
     title: &str,
@@ -427,9 +430,14 @@ fn build_para_upsert_body(
     start: Option<&str>,
     target: Option<&str>,
     clear_period: bool,
+    color: Option<&str>,
+    clear_color: bool,
 ) -> Result<Value, String> {
     if clear_period && (start.is_some() || target.is_some()) {
         return Err("--clear-period cannot be combined with --start or --target".to_string());
+    }
+    if clear_color && color.is_some() {
+        return Err("--clear-color cannot be combined with --color".to_string());
     }
     let mut body = json!({
         "slug": slug,
@@ -466,6 +474,13 @@ fn build_para_upsert_body(
             obj.insert("targetDate".to_string(), json!(t));
         }
     }
+    if clear_color {
+        obj.insert("color".to_string(), Value::Null);
+    } else if let Some(raw_color) = color {
+        let normalized =
+            parse_hex_color(raw_color).map_err(|msg| format!("invalid --color: {msg}"))?;
+        obj.insert("color".to_string(), json!(normalized));
+    }
     Ok(body)
 }
 
@@ -501,8 +516,20 @@ pub(crate) fn cmd_para_add(
     start: Option<&str>,
     target: Option<&str>,
     clear_period: bool,
+    color: Option<&str>,
+    clear_color: bool,
 ) -> ExitCode {
-    let body = match build_para_upsert_body(slug, title, kind, repos, start, target, clear_period) {
+    let body = match build_para_upsert_body(
+        slug,
+        title,
+        kind,
+        repos,
+        start,
+        target,
+        clear_period,
+        color,
+        clear_color,
+    ) {
         Ok(val) => val,
         Err(err) => return emit_error(json_mode, err),
     };
@@ -704,6 +731,9 @@ mod tests {
             target_date: target.map(str::to_string),
             created_at: None,
             updated_at: "2027-01-01T00:00:00Z".to_string(),
+            color: None,
+            has_image: false,
+            image_updated_at: None,
         }
     }
 
@@ -729,9 +759,20 @@ mod tests {
 
     #[test]
     fn build_para_upsert_body_handles_set_keep_clear_and_validation() -> Result<(), String> {
-        let kept = build_para_upsert_body("demo", "Demo", "project", &[], None, None, false)?;
+        let kept = build_para_upsert_body(
+            "demo",
+            "Demo",
+            "project",
+            &[],
+            None,
+            None,
+            false,
+            None,
+            false,
+        )?;
         assert!(kept.get("startDate").is_none());
         assert!(kept.get("targetDate").is_none());
+        assert!(kept.get("color").is_none());
 
         let set_both = build_para_upsert_body(
             "demo",
@@ -741,9 +782,12 @@ mod tests {
             Some("2027-01-01"),
             Some("2027-02-01"),
             false,
+            Some("#1a2b3c"),
+            false,
         )?;
         assert_eq!(set_both["startDate"], "2027-01-01");
         assert_eq!(set_both["targetDate"], "2027-02-01");
+        assert_eq!(set_both["color"], "#1A2B3C");
 
         let set_one = build_para_upsert_body(
             "demo",
@@ -753,13 +797,17 @@ mod tests {
             Some("2027-01-01"),
             None,
             false,
+            None,
+            false,
         )?;
         assert_eq!(set_one["startDate"], "2027-01-01");
         assert!(set_one.get("targetDate").is_none());
 
-        let cleared = build_para_upsert_body("demo", "Demo", "project", &[], None, None, true)?;
+        let cleared =
+            build_para_upsert_body("demo", "Demo", "project", &[], None, None, true, None, true)?;
         assert!(cleared["startDate"].is_null());
         assert!(cleared["targetDate"].is_null());
+        assert!(cleared["color"].is_null());
         assert!(
             cleared
                 .as_object()
@@ -770,10 +818,21 @@ mod tests {
                 .as_object()
                 .is_some_and(|m| m.contains_key("targetDate"))
         );
+        assert!(cleared.as_object().is_some_and(|m| m.contains_key("color")));
 
         assert!(
-            build_para_upsert_body("demo", "Demo", "project", &[], Some("bad"), None, false)
-                .is_err()
+            build_para_upsert_body(
+                "demo",
+                "Demo",
+                "project",
+                &[],
+                Some("bad"),
+                None,
+                false,
+                None,
+                false
+            )
+            .is_err()
         );
         assert!(
             build_para_upsert_body(
@@ -783,6 +842,8 @@ mod tests {
                 &[],
                 Some("2027-03-01"),
                 Some("2027-02-01"),
+                false,
+                None,
                 false
             )
             .is_err()
@@ -795,6 +856,36 @@ mod tests {
                 &[],
                 Some("2027-01-01"),
                 None,
+                true,
+                None,
+                false
+            )
+            .is_err()
+        );
+        assert!(
+            build_para_upsert_body(
+                "demo",
+                "Demo",
+                "project",
+                &[],
+                None,
+                None,
+                false,
+                Some("red"),
+                false
+            )
+            .is_err()
+        );
+        assert!(
+            build_para_upsert_body(
+                "demo",
+                "Demo",
+                "project",
+                &[],
+                None,
+                None,
+                false,
+                Some("#112233"),
                 true
             )
             .is_err()

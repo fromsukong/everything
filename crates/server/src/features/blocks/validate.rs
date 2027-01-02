@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use everything_domain::BlockRepeatRule;
+use everything_domain::{BlockRepeatRule, parse_iso_date};
 use std::collections::HashSet;
 
 #[derive(Debug)]
@@ -11,7 +11,9 @@ pub struct CreateBlockInput {
     pub start_iso: String,
     pub end_iso: String,
     pub repeat: Option<BlockRepeatRule>,
+    pub repeat_until: Option<String>,
     pub contact_ids: Option<Vec<String>>,
+    pub place_id: Option<String>,
 }
 
 #[derive(Debug)]
@@ -22,7 +24,9 @@ pub struct PatchBlockInput {
     pub start_iso: Option<String>,
     pub end_iso: Option<String>,
     pub repeat: Option<Option<BlockRepeatRule>>,
+    pub repeat_until: Option<Option<String>>,
     pub contact_ids: Option<Option<Vec<String>>>,
+    pub place_id: Option<Option<String>>,
 }
 
 pub(super) fn validate_id(raw: &str, field: &str) -> Result<String, AppError> {
@@ -42,7 +46,46 @@ pub(super) fn validate_opt_id(
     raw: Option<String>,
     field: &str,
 ) -> Result<Option<String>, AppError> {
-    raw.map(|v| validate_id(&v, field)).transpose()
+    match raw {
+        None => Ok(None),
+        Some(v) if v.trim().is_empty() => Ok(None),
+        Some(v) => validate_id(&v, field).map(Some),
+    }
+}
+
+pub(super) fn validate_opt_date(
+    raw: Option<String>,
+    field: &str,
+) -> Result<Option<String>, AppError> {
+    match raw {
+        None => Ok(None),
+        Some(v) if v.trim().is_empty() => Ok(None),
+        Some(v) => parse_iso_date(&v)
+            .map(|d| Some(d.format("%Y-%m-%d").to_string()))
+            .map_err(|msg| AppError::BadRequest(format!("{field}: {msg}"))),
+    }
+}
+
+pub(super) fn check_repeat_until(
+    start_iso: &str,
+    repeat: Option<BlockRepeatRule>,
+    repeat_until: Option<&str>,
+) -> Result<(), AppError> {
+    let Some(until) = repeat_until else {
+        return Ok(());
+    };
+    if repeat.is_none() {
+        return Err(AppError::BadRequest(
+            "repeatUntil requires a repeating block".to_string(),
+        ));
+    }
+    let start_date = start_iso.get(..10).unwrap_or("");
+    if until < start_date {
+        return Err(AppError::BadRequest(
+            "repeatUntil must be on or after the series start date".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 pub(super) fn validate_title(raw: &str) -> Result<String, AppError> {

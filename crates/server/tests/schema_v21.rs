@@ -209,7 +209,7 @@ fn v21_migration_preserves_rows_and_adds_constraints() -> TestResult {
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
 
     // Existing contacts survive with new nullable columns.
     let contact = read_contact(&conn, "c-keep")?;

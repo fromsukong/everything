@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::features::para::image_routes;
 use crate::features::para::service::{self, UpsertParaInput};
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
@@ -42,6 +43,8 @@ struct UpsertBody {
     start_date: Option<Option<String>>,
     #[serde(default, deserialize_with = "double_option")]
     target_date: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    color: Option<Option<String>>,
 }
 
 pub fn router() -> Router<AppState> {
@@ -50,6 +53,7 @@ pub fn router() -> Router<AppState> {
         .route("/para/{id}", get(get_one))
         .route("/para/{id}/archive", post(archive))
         .route("/para/{id}/review", post(review))
+        .merge(image_routes::router())
 }
 
 async fn list(
@@ -95,6 +99,7 @@ async fn upsert(
             last_activity_at: body.last_activity_at,
             start_date: body.start_date,
             target_date: body.target_date,
+            color: body.color,
         },
     )
     .await?;

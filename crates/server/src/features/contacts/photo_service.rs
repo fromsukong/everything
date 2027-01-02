@@ -2,26 +2,12 @@ use crate::error::AppError;
 use crate::features::contacts::photo_repo::{self, StoredPhoto};
 use crate::features::contacts::repo;
 use crate::features::contacts::validate::{MAX_ID_CHARS, validate_required};
+pub use crate::features::images::detect_mime;
 use crate::state::AppState;
 use chrono::{SecondsFormat, Utc};
 
 fn now_iso() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
-}
-
-pub fn detect_mime(bytes: &[u8]) -> Result<&'static str, AppError> {
-    if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
-        return Ok("image/jpeg");
-    }
-    if bytes.len() >= 8 && bytes[..8] == [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A] {
-        return Ok("image/png");
-    }
-    if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        return Ok("image/webp");
-    }
-    Err(AppError::BadRequest(
-        "photo must be image/jpeg, image/png, or image/webp".to_string(),
-    ))
 }
 
 pub async fn put_photo(

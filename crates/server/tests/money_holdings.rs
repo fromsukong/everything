@@ -176,7 +176,7 @@ fn v12_migration_applies_from_v10() -> TestResult {
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 21);
+    assert_eq!(version, 22);
     let columns: i64 = conn.query_row(
         "SELECT COUNT(*) FROM pragma_table_info('holdings')",
         [],

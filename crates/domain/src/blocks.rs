@@ -49,7 +49,29 @@ impl std::fmt::Debug for BlockPerson {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockPlace {
+    pub id: String,
+    pub name: String,
+    pub maps_url: Option<String>,
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
+}
+
+impl std::fmt::Debug for BlockPlace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BlockPlace")
+            .field("id", &self.id)
+            .field("name", &"<redacted>")
+            .field("maps_url", &self.maps_url.as_ref().map(|_| "<redacted>"))
+            .field("lat", &self.lat.as_ref().map(|_| "<redacted>"))
+            .field("lng", &self.lng.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanBlockOccurrence {
     pub id: String,
@@ -59,10 +81,14 @@ pub struct PlanBlockOccurrence {
     pub start_iso: String,
     pub end_iso: String,
     pub repeat: Option<BlockRepeatRule>,
+    #[serde(default)]
+    pub repeat_until: Option<String>,
     pub date: String,
     pub rev: i64,
     pub series_start_iso: String,
     pub people: Vec<BlockPerson>,
+    #[serde(default)]
+    pub place: Option<BlockPlace>,
 }
 
 #[derive(Debug, Clone)]
@@ -74,9 +100,11 @@ pub struct PlanBlockSeries {
     pub start_iso: String,
     pub end_iso: String,
     pub repeat: Option<BlockRepeatRule>,
+    pub repeat_until: Option<String>,
     pub rev: i64,
     pub skipped_dates: HashSet<String>,
     pub people: Vec<BlockPerson>,
+    pub place: Option<BlockPlace>,
     pub removed_at: Option<String>,
 }
 
@@ -188,15 +216,21 @@ pub fn expand_block_series(
                 start_iso: start_str.clone(),
                 end_iso: format_bkk_iso(end_bkk)?,
                 repeat: None,
+                repeat_until: None,
                 date: start_bkk.format("%Y-%m-%d").to_string(),
                 rev: block.rev,
                 series_start_iso: start_str,
                 people: block.people.clone(),
+                place: block.place.clone(),
             }]);
         }
         return Ok(Vec::new());
     };
 
+    let effective_to = match block.repeat_until.as_deref() {
+        Some(raw) => to.min(crate::repeat::parse_iso_date(raw)?),
+        None => to,
+    };
     let series_start_str = format_bkk_iso(start_bkk)?;
     let first_date = start_bkk.date_naive();
     let start_time = start_bkk.time();
@@ -205,13 +239,13 @@ pub fn expand_block_series(
         .checked_sub_signed(Duration::days(1))
         .unwrap_or(from)
         .max(first_date);
-    if scan_from > to {
+    if scan_from > effective_to {
         return Ok(Vec::new());
     }
 
     let mut out = Vec::new();
     let mut cursor = scan_from;
-    while cursor <= to {
+    while cursor <= effective_to {
         let date_str = cursor.format("%Y-%m-%d").to_string();
         if rule_matches(rule, first_date, cursor) && !block.skipped_dates.contains(&date_str) {
             let occ_naive = NaiveDateTime::new(cursor, start_time);
@@ -229,10 +263,12 @@ pub fn expand_block_series(
                     start_iso: format_bkk_iso(occ_start)?,
                     end_iso: format_bkk_iso(occ_end)?,
                     repeat: Some(rule),
+                    repeat_until: block.repeat_until.clone(),
                     date: date_str,
                     rev: block.rev,
                     series_start_iso: series_start_str.clone(),
                     people: block.people.clone(),
+                    place: block.place.clone(),
                 });
             }
         }

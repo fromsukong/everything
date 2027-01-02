@@ -33,7 +33,7 @@ mod timeline_evidence;
 mod timeline_signals;
 
 pub use blocks::{
-    BlockPerson, BlockRepeatRule, MAX_BLOCK_DURATION_SECS, MAX_BLOCK_RANGE_DAYS,
+    BlockPerson, BlockPlace, BlockRepeatRule, MAX_BLOCK_DURATION_SECS, MAX_BLOCK_RANGE_DAYS,
     PlanBlockOccurrence, PlanBlockSeries, bkk_offset, expand_block_series, expand_blocks,
     format_bkk_iso, normalize_bkk_iso, normalize_block_bounds,
 };
@@ -105,8 +105,8 @@ pub use money_owe::{
 };
 pub use money_remap::{drop_alerts_with_remap, resolve_effective_overrides};
 pub use repeat::{
-    RepeatRule, advance_date, days_in_month, is_leap_year, next_occurrence, parse_hhmm,
-    parse_iso_date,
+    RepeatRule, advance_date, days_in_month, is_leap_year, next_occurrence, parse_hex_color,
+    parse_hhmm, parse_hhmm_or_24, parse_iso_date,
 };
 pub use sleep_phone::{
     SleepEvent, SleepSignal, estimate_sleep_night, merge_sleep_with_phone, sleep_window_ms,

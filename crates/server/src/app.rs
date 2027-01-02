@@ -1,7 +1,4 @@
-use crate::features::{
-    activity, blocks, calendar, career, contacts, goals, habits, health, mcp, money, para, profile,
-    tasks, timeline, today,
-};
+use crate::features::{self, health, mcp};
 use crate::middleware::auth::require_auth;
 use crate::state::AppState;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
@@ -30,22 +27,7 @@ pub fn build_router(state: AppState) -> Router {
     let auth = from_fn_with_state(state.clone(), require_auth);
     let cors = build_cors(&state.allowed_origins);
 
-    let v1 = Router::new()
-        .merge(activity::routes::router())
-        .merge(blocks::routes::router())
-        .merge(contacts::routes::router())
-        .merge(para::routes::router())
-        .merge(calendar::routes::router())
-        .merge(career::routes::router())
-        .merge(tasks::routes::router())
-        .merge(timeline::routes::router())
-        .merge(goals::routes::router())
-        .merge(habits::routes::router())
-        .merge(health::routes::v1_router())
-        .merge(money::routes::router())
-        .merge(profile::routes::router())
-        .merge(today::routes::router())
-        .route_layer(auth.clone());
+    let v1 = features::v1_router().route_layer(auth.clone());
 
     let mcp_router = mcp::routes::router().route_layer(auth);
 

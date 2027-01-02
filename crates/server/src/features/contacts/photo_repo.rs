@@ -1,22 +1,6 @@
 use crate::error::AppError;
+pub use crate::features::images::StoredImage as StoredPhoto;
 use rusqlite::{Connection, OptionalExtension, params};
-use std::fmt;
-
-pub struct StoredPhoto {
-    pub mime: String,
-    pub bytes: Vec<u8>,
-    pub updated_at: String,
-}
-
-impl fmt::Debug for StoredPhoto {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("StoredPhoto")
-            .field("mime", &self.mime)
-            .field("byte_len", &self.bytes.len())
-            .field("updated_at", &self.updated_at)
-            .finish()
-    }
-}
 
 pub fn upsert_photo(
     conn: &Connection,

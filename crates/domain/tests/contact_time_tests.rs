@@ -41,9 +41,11 @@ fn block_series(
         start_iso: start_iso.to_string(),
         end_iso: end_iso.to_string(),
         repeat,
+        repeat_until: None,
         rev: 2,
         skipped_dates: skips.iter().map(|s| (*s).to_string()).collect(),
         people,
+        place: None,
         removed_at: removed_at.map(ToOwned::to_owned),
     }
 }

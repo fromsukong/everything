@@ -68,7 +68,7 @@ pub fn load_block_series(
         &today.format("%Y-%m-%d").to_string(),
     )?;
     let mut stmt = conn.prepare_cached(
-        "SELECT id, title, task_id, para_item_id, start_iso, end_iso, repeat_rule, rev, deleted_at
+        "SELECT id, title, task_id, para_item_id, start_iso, end_iso, repeat_rule, repeat_until, rev, deleted_at
          FROM plan_blocks
          WHERE deleted_at IS NULL OR repeat_rule IS NOT NULL
          ORDER BY start_iso ASC, id ASC",
@@ -82,14 +82,25 @@ pub fn load_block_series(
             r.get::<_, String>(4)?,
             r.get::<_, String>(5)?,
             r.get::<_, Option<String>>(6)?,
-            r.get::<_, i64>(7)?,
-            r.get::<_, Option<String>>(8)?,
+            r.get::<_, Option<String>>(7)?,
+            r.get::<_, i64>(8)?,
+            r.get::<_, Option<String>>(9)?,
         ))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (id, title, task_id, para_item_id, start_iso, end_iso, repeat_raw, rev, removed_at) =
-            row?;
+        let (
+            id,
+            title,
+            task_id,
+            para_item_id,
+            start_iso,
+            end_iso,
+            repeat_raw,
+            repeat_until,
+            rev,
+            removed_at,
+        ) = row?;
         let repeat = match repeat_raw.as_deref() {
             Some(raw) => Some(
                 BlockRepeatRule::parse_str(raw)
@@ -110,9 +121,11 @@ pub fn load_block_series(
             start_iso,
             end_iso,
             repeat,
+            repeat_until,
             rev,
             skipped_dates,
             people: people.remove(&id).unwrap_or_default(),
+            place: None,
             removed_at,
         });
     }

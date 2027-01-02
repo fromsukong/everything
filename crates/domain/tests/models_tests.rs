@@ -344,6 +344,9 @@ fn para_item_period_serde_omits_none_and_parses_legacy() -> Result<(), serde_jso
         target_date: None,
         created_at: None,
         updated_at: "2027-01-01T00:00:00Z".to_string(),
+        color: None,
+        has_image: false,
+        image_updated_at: None,
     };
     let plain_val = serde_json::to_value(&plain)?;
     assert!(plain_val.get("startDate").is_none());

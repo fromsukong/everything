@@ -4,7 +4,8 @@ use crate::features::blocks::repo;
 use crate::features::blocks::skip_repo::{self, SkipOutcome};
 pub use crate::features::blocks::validate::{CreateBlockInput, PatchBlockInput};
 use crate::features::blocks::validate::{
-    validate_contact_ids, validate_id, validate_opt_id, validate_title,
+    check_repeat_until, validate_contact_ids, validate_id, validate_opt_date, validate_opt_id,
+    validate_title,
 };
 use crate::state::AppState;
 use chrono::{Duration, Utc};
@@ -69,6 +70,9 @@ pub async fn create_block(
     let para_item_id = validate_opt_id(input.para_item_id, "paraItemId")?;
     let (start_iso, end_iso) =
         normalize_block_bounds(&input.start_iso, &input.end_iso).map_err(AppError::BadRequest)?;
+    let repeat_until = validate_opt_date(input.repeat_until, "repeatUntil")?;
+    check_repeat_until(&start_iso, input.repeat, repeat_until.as_deref())?;
+    let place_id = validate_opt_id(input.place_id, "placeId")?;
     let contact_ids = input
         .contact_ids
         .as_deref()
@@ -84,12 +88,14 @@ pub async fn create_block(
         start_iso,
         end_iso,
         repeat: input.repeat,
+        repeat_until,
         rev: 0,
         updated_at: now_iso,
         people: Vec::new(),
+        place: None,
     };
     state
-        .write(move |conn| repo::insert_or_get(conn, &block, &contact_ids))
+        .write(move |conn| repo::insert_or_get(conn, &block, &contact_ids, place_id.as_deref()))
         .await
 }
 
@@ -118,6 +124,14 @@ pub async fn patch_block(
         .map(|raw| normalize_bkk_iso(&raw))
         .transpose()
         .map_err(|msg| AppError::BadRequest(format!("endIso: {msg}")))?;
+    let repeat_until = input
+        .repeat_until
+        .map(|opt| validate_opt_date(opt, "repeatUntil"))
+        .transpose()?;
+    let place_id = input
+        .place_id
+        .map(|opt| validate_opt_id(opt, "placeId"))
+        .transpose()?;
     let contact_ids = input
         .contact_ids
         .map(|opt| opt.map(|v| validate_contact_ids(&v)).transpose())
@@ -129,7 +143,9 @@ pub async fn patch_block(
         start_iso,
         end_iso,
         repeat: input.repeat,
+        repeat_until,
         contact_ids,
+        place_id,
     };
     let now_iso = Utc::now().to_rfc3339();
     state

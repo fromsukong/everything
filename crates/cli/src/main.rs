@@ -230,6 +230,12 @@ enum ParaCommands {
         /// Clear both start and target dates.
         #[arg(long)]
         clear_period: bool,
+        /// Optional colour (#RRGGBB).
+        #[arg(long, conflicts_with = "clear_color")]
+        color: Option<String>,
+        /// Clear colour.
+        #[arg(long)]
+        clear_color: bool,
     },
     /// Mark a PARA item as reviewed.
     Review { id: String },
@@ -342,6 +348,8 @@ fn main() -> ExitCode {
                 start,
                 target,
                 clear_period,
+                color,
+                clear_color,
             } => commands::cmd_para_add(
                 json,
                 &slug,
@@ -351,6 +359,8 @@ fn main() -> ExitCode {
                 start.as_deref(),
                 target.as_deref(),
                 clear_period,
+                color.as_deref(),
+                clear_color,
             ),
             ParaCommands::Review { id } => commands::cmd_para_review(json, &id),
             ParaCommands::Archive { id } => commands::cmd_para_archive(json, &id),

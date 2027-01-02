@@ -2,7 +2,7 @@ use crate::error::AppError;
 use crate::features::para::repo::{self, UpsertParaRow};
 use crate::state::AppState;
 use chrono::Utc;
-use everything_domain::{ParaItem, ParaStatus, ParaType, parse_iso_date};
+use everything_domain::{ParaItem, ParaStatus, ParaType, parse_hex_color, parse_iso_date};
 use uuid::Uuid;
 
 #[derive(Debug)]
@@ -21,6 +21,23 @@ pub struct UpsertParaInput {
     pub last_activity_at: Option<String>,
     pub start_date: Option<Option<String>>,
     pub target_date: Option<Option<String>>,
+    pub color: Option<Option<String>>,
+}
+
+fn normalize_color_patch(raw: Option<Option<String>>) -> Result<Option<Option<String>>, AppError> {
+    match raw {
+        None => Ok(None),
+        Some(None) => Ok(Some(None)),
+        Some(Some(value)) => {
+            if value.trim().is_empty() {
+                Ok(Some(None))
+            } else {
+                parse_hex_color(&value)
+                    .map(|c| Some(Some(c)))
+                    .map_err(AppError::BadRequest)
+            }
+        }
+    }
 }
 
 fn normalize_date_patch(
@@ -95,6 +112,7 @@ pub async fn upsert_item(
     };
     let start_date = normalize_date_patch(input.start_date, "startDate")?;
     let target_date = normalize_date_patch(input.target_date, "targetDate")?;
+    let color = normalize_color_patch(input.color)?;
     let generated_id = Uuid::new_v4().to_string();
     let now_iso = Utc::now().to_rfc3339();
     state
@@ -115,6 +133,7 @@ pub async fn upsert_item(
                 last_activity_at: input.last_activity_at.as_deref(),
                 start_date: start_date.as_ref().map(Option::as_deref),
                 target_date: target_date.as_ref().map(Option::as_deref),
+                color: color.as_ref().map(Option::as_deref),
             };
             repo::upsert(conn, &row, &now_iso)
         })

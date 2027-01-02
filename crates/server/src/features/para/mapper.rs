@@ -57,6 +57,8 @@ pub(super) fn map_row(r: &Row<'_>) -> Result<ParaItem, rusqlite::Error> {
         Some(raw) => Some(parse_type(raw, 4)?),
         None => None,
     };
+    let image_updated_at: Option<String> = r.get(19)?;
+    let has_image = image_updated_at.is_some();
     Ok(ParaItem {
         id: r.get(0)?,
         slug: r.get(1)?,
@@ -76,6 +78,9 @@ pub(super) fn map_row(r: &Row<'_>) -> Result<ParaItem, rusqlite::Error> {
         target_date: r.get(15)?,
         created_at: r.get(16)?,
         updated_at: r.get(17)?,
+        color: r.get(18)?,
+        has_image,
+        image_updated_at,
     })
 }
 

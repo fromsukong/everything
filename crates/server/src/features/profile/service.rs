@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::features::profile::repo;
+use crate::features::profile::repo::{self, ProfileRecord};
 use crate::features::profile::validate::ValidatedProfileInput;
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
@@ -20,8 +20,8 @@ pub fn require_write_scope(token: &VerifiedToken) -> Result<(), AppError> {
     token.require_scope(TokenScope::WritePlan, "write:plan")
 }
 
-fn build_view(birth_date: Option<String>, today: NaiveDate) -> Result<ProfileView, AppError> {
-    let periods = match birth_date.as_deref() {
+fn build_view(rec: ProfileRecord, today: NaiveDate) -> Result<ProfileView, AppError> {
+    let periods = match rec.birth_date.as_deref() {
         Some(raw) => {
             let parsed = NaiveDate::parse_from_str(raw, "%Y-%m-%d")
                 .map_err(|_| AppError::Internal("stored birth date is invalid".to_string()))?;
@@ -29,17 +29,24 @@ fn build_view(birth_date: Option<String>, today: NaiveDate) -> Result<ProfileVie
         }
         None => None,
     };
+    let has_photo = rec.photo_updated_at.is_some();
     Ok(ProfileView {
-        birth_date,
+        birth_date: rec.birth_date,
         periods,
+        name: rec.name,
+        phone: rec.phone,
+        email: rec.email,
+        location: rec.location,
+        has_photo,
+        photo_updated_at: rec.photo_updated_at,
     })
 }
 
 pub async fn get_profile(state: &AppState, token: &VerifiedToken) -> Result<ProfileView, AppError> {
     require_read_scope(token)?;
     let today = today_bkk()?;
-    let birth_date = state.read(repo::get_birth_date).await?;
-    build_view(birth_date, today)
+    let rec = state.read(repo::get_profile).await?;
+    build_view(rec, today)
 }
 
 pub async fn put_profile(
@@ -50,10 +57,8 @@ pub async fn put_profile(
     require_write_scope(token)?;
     let today = today_bkk()?;
     let now_iso = Utc::now().to_rfc3339();
-    let stored = input.birth_date;
-    let to_write = stored.clone();
-    state
-        .write(move |conn| repo::upsert_birth_date(conn, to_write.as_deref(), &now_iso))
+    let rec = state
+        .write(move |conn| repo::upsert_profile(conn, &input, &now_iso))
         .await?;
-    build_view(stored, today)
+    build_view(rec, today)
 }

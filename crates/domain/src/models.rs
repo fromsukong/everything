@@ -51,6 +51,12 @@ pub struct ParaItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     pub updated_at: String,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub has_image: bool,
+    #[serde(default)]
+    pub image_updated_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -167,7 +173,7 @@ pub struct ExternalTaskUpsert {
     pub para_item_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanBlock {
     pub id: String,
@@ -178,10 +184,14 @@ pub struct PlanBlock {
     pub end_iso: String,
     #[serde(default)]
     pub repeat: Option<BlockRepeatRule>,
+    #[serde(default)]
+    pub repeat_until: Option<String>,
     pub rev: i64,
     pub updated_at: String,
     #[serde(default)]
     pub people: Vec<crate::blocks::BlockPerson>,
+    #[serde(default)]
+    pub place: Option<crate::blocks::BlockPlace>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
