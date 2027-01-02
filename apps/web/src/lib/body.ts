@@ -16,6 +16,7 @@ export interface SleepNight {
   sleepDate: string;
   durationMinutes: number;
   napMinutes: number;
+  source?: string;
 }
 
 export interface WeightEntry {
@@ -37,6 +38,7 @@ export interface SleepRow {
   date: string;
   duration: string;
   nap: string | null;
+  estimated: boolean;
   /** Share of the target, 0..1, for the bar. */
   fraction: number;
   reachedTarget: boolean;
@@ -95,11 +97,13 @@ function parseList<T>(raw: unknown, parse: (item: unknown) => T | null): T[] | n
 
 function parseNight(raw: unknown): SleepNight | null {
   if (!isRecord(raw)) return null;
-  const { sleepDate, durationMinutes, napMinutes } = raw;
+  const { sleepDate, durationMinutes, napMinutes, source } = raw;
   if (typeof sleepDate !== 'string' || !isInteger(durationMinutes) || !isInteger(napMinutes)) {
     return null;
   }
-  return { sleepDate, durationMinutes, napMinutes };
+  return typeof source === 'string'
+    ? { sleepDate, durationMinutes, napMinutes, source }
+    : { sleepDate, durationMinutes, napMinutes };
 }
 
 function parseWeight(raw: unknown): WeightEntry | null {
@@ -148,6 +152,7 @@ export function sleepRows(nights: readonly SleepNight[], targetMinutes: number):
     date: night.sleepDate.trim() || '—',
     duration: formatDuration(night.durationMinutes),
     nap: formatNapBadge(night.napMinutes),
+    estimated: night.source === 'phone',
     fraction: Math.min(1, Math.max(0, night.durationMinutes / target)),
     reachedTarget: night.durationMinutes >= target,
   }));

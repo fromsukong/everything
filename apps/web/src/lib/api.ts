@@ -12,6 +12,13 @@ import { type ActualBlock, parseTimeline } from './actual';
 import { formatIsoDateKey } from './bkk';
 import { type BodySummary, parseBodySummary } from './body';
 import type { WeightLogBody } from './body-actions';
+import {
+  type Habit,
+  HABITS_DAYS,
+  type UpsertHabitBody,
+  parseHabitResponse,
+  parseHabitsResponse,
+} from './habits';
 import { type ServerConfig, isAllowedServerUrl, normalizeBaseUrl } from './config';
 import { type MoneyMonth, parseMoneyMonth } from './money';
 import type { MoneyOverrideBody, MoneyRuleBody } from './money-actions';
@@ -494,6 +501,33 @@ export function createApiClient(config: ServerConfig) {
       if (!isRecord(payload) || !isRecord(payload.metric)) {
         throw new ApiError(200, 'Unexpected response from POST /v1/health/weight.');
       }
+    },
+
+    async listHabits(days = HABITS_DAYS): Promise<Habit[]> {
+      const payload = await request(`/v1/habits?days=${encodeURIComponent(String(days))}`, {
+        method: 'GET',
+      });
+      const habits = parseHabitsResponse(payload);
+      if (!habits) {
+        throw new ApiError(200, 'Unexpected response from GET /v1/habits.');
+      }
+      return habits;
+    },
+
+    async putHabit(id: string, body: UpsertHabitBody): Promise<Habit> {
+      const payload = await request(`/v1/habits/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
+      const habit = parseHabitResponse(payload);
+      if (!habit) {
+        throw new ApiError(200, 'Unexpected response from PUT /v1/habits.');
+      }
+      return habit;
+    },
+
+    async deleteHabit(id: string): Promise<void> {
+      await request(`/v1/habits/${encodeURIComponent(id)}`, { method: 'DELETE' });
     },
 
     async getMoneyMonth(month: string, space: string): Promise<MoneyMonth> {

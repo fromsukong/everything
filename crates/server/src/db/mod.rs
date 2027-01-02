@@ -5,6 +5,7 @@ pub mod schema_v11;
 pub mod schema_v12;
 pub mod schema_v13;
 pub mod schema_v14;
+pub mod schema_v15;
 pub mod schema_v3;
 pub mod schema_v4;
 pub mod schema_v5;

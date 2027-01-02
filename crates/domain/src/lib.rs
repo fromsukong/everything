@@ -1,5 +1,7 @@
 pub mod blocks;
 pub mod drive_guard;
+mod habit_types;
+pub mod habits;
 pub mod health;
 pub mod holdings;
 pub mod kplus;
@@ -14,6 +16,8 @@ pub mod money_owe;
 mod money_pairing;
 pub mod money_remap;
 pub mod repeat;
+pub mod sleep_phone;
+mod sleep_phone_events;
 pub mod timeline;
 mod timeline_apps;
 mod timeline_events;
@@ -27,6 +31,10 @@ pub use blocks::{
 };
 
 pub use drive_guard::{DriveNodeMetadata, is_allowed_drive_node, is_denied_drive_entry};
+pub use habits::{
+    DayState, HabitDay, HabitDefinition, HabitEvidence, HabitKind, HabitParams, HabitProgress,
+    StreakUnit, bed_before_cutoff_ms, evaluate_habit,
+};
 pub use health::{
     BodyMetric, HealthSummary, SleepNight, SleepSession, derive_sleep_night_for_session,
     derive_sleep_nights,
@@ -69,6 +77,9 @@ pub use money_remap::{drop_alerts_with_remap, resolve_effective_overrides};
 pub use repeat::{
     RepeatRule, advance_date, days_in_month, is_leap_year, next_occurrence, parse_hhmm,
     parse_iso_date,
+};
+pub use sleep_phone::{
+    SleepEvent, SleepSignal, estimate_sleep_night, merge_sleep_with_phone, sleep_window_ms,
 };
 pub use timeline::{
     PlannedItem, PlannedSource, TimelineBlock, TimelineCategory, TimelineInput, derive_timeline,

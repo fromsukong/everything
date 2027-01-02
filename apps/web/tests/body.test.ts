@@ -39,8 +39,15 @@ function weight(patch: Partial<WeightEntry> = {}): WeightEntry {
 }
 
 describe('navigation', () => {
-  test('lists Body after Tasks', () => {
-    expect(NAV_ITEMS.map((item) => item.label)).toEqual(['Calendar', 'Tasks', 'Body', 'Money', 'Projects']);
+  test('lists Body after Tasks and Habits after Body', () => {
+    expect(NAV_ITEMS.map((item) => item.label)).toEqual([
+      'Calendar',
+      'Tasks',
+      'Body',
+      'Habits',
+      'Money',
+      'Projects',
+    ]);
   });
 });
 
@@ -103,11 +110,24 @@ describe('sleep display', () => {
       date: '2026-12-31',
       duration: '10h',
       nap: null,
+      estimated: false,
       fraction: 1,
       reachedTarget: true,
     });
     expect(rows[1]?.fraction).toBe(0.5);
     expect(rows[1]?.reachedTarget).toBe(false);
+  });
+
+  test('marks phone-estimated nights as estimated', () => {
+    const [phone, recorded] = sleepRows(
+      [
+        { sleepDate: '2027-01-02', durationMinutes: 450, napMinutes: 0, source: 'phone' },
+        { sleepDate: '2027-01-01', durationMinutes: 480, napMinutes: 0, source: 'health_connect' },
+      ],
+      480,
+    );
+    expect(phone?.estimated).toBe(true);
+    expect(recorded?.estimated).toBe(false);
   });
 
   test('falls back to eight hours and a dash', () => {

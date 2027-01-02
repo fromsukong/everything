@@ -20,6 +20,7 @@
           <span class="sleep tabular">
             <span>{row.duration}</span>
             {#if row.nap}<span class="nap">{row.nap}</span>{/if}
+            {#if row.estimated}<span class="estimated">estimated from phone</span>{/if}
           </span>
           <span class="track" aria-hidden="true">
             <span
@@ -49,7 +50,8 @@
     gap: 2px;
   }
 
-  .nap {
+  .nap,
+  .estimated {
     font-size: 12px;
     color: var(--text-muted);
   }
