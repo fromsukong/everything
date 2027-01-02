@@ -114,6 +114,8 @@ class NotificationCaptureService : NotificationListenerService() {
     }
 
     private fun handleTrackedNotification(snapshot: NotificationSnapshot, category: String?) {
+        // A reconnect redelivers what is still showing, including what arrived while tracking was off.
+        if (snapshot.postTime in 1 until trackingPrefs.getResumedAtMs()) return
         val event = TrackingRules.buildNotificationEvent(
             snapshot = snapshot,
             ownPackage = this.packageName,

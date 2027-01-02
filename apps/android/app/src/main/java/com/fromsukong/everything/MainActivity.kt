@@ -83,8 +83,8 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestMultiplePermissions(),
                 ) { result ->
                     viewModel.onLocationPermissionResult()
+                    // "Approximate" alone is not enough for recording.
                     val fgGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                        result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
                         TrackingStatusHelper.hasForegroundLocation(this@MainActivity)
                     if (fgGranted) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&

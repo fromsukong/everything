@@ -28,13 +28,10 @@ data class TrackingStatus(
 }
 
 object TrackingStatusHelper {
-    fun hasForegroundLocation(context: Context): Boolean {
-        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+    /** Precise location. Android's "Approximate" choice grants only coarse, which does not count. */
+    fun hasForegroundLocation(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        return fine || coarse
-    }
 
     fun hasBackgroundLocation(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true

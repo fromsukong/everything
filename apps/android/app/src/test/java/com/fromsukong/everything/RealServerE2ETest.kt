@@ -49,9 +49,11 @@ import kotlinx.serialization.encodeToString
 import okhttp3.OkHttpClient
 import com.fromsukong.everything.data.TrackedEventEntity
 import com.fromsukong.everything.tracking.ActivityUploader
+import com.fromsukong.everything.tracking.NotificationDeduper
 import com.fromsukong.everything.tracking.RawUsageEvent
 import com.fromsukong.everything.tracking.TrackingPrefs
 import com.fromsukong.everything.tracking.TrackingRules
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -570,7 +572,51 @@ class RealServerE2ETest {
         assertEquals(false, result.failed)
         assertEquals(4, result.uploadedCount)
         assertTrue(dao.listOldest(10).isEmpty())
-        val date = TrackingRules.formatOccurredAtBkk(nowMs).take(10)
+        val stored = activityEventsOn(nowMs).associateBy { it.getValue("id").jsonPrimitive.content }
+        assertTrue(stored.keys.containsAll(rows.map { it.id }))
+        val sentLocation = stored.getValue(rows[0].id).getValue("data").jsonObject
+        assertEquals("13.5", sentLocation.getValue("lat").jsonPrimitive.content)
+    }
+
+    @Test
+    fun activityKeepsMillisecondOrderAndAShowingNotificationIsStoredOnce() = runTest {
+        configStore.save(testUrl, testToken, deviceId)
+        val dao = db.trackedEventDao()
+        val prefs = TrackingPrefs(context)
+        val nowMs = System.currentTimeMillis()
+        val run = UUID.randomUUID().toString()
+        // The ids sort opposite to time, so only millisecond timestamps give the right order.
+        val first = TrackedEventEntity(
+            "z-first-$run", TrackingRules.KIND_SCREEN, nowMs + 1, TrackingRules.buildScreenPayload("on"),
+        )
+        val second = TrackedEventEntity(
+            "a-second-$run", TrackingRules.KIND_SCREEN, nowMs + 2, TrackingRules.buildScreenPayload("off"),
+        )
+        dao.recordAll(listOf(first, second))
+        assertEquals(false, ActivityUploader.uploadPending(api, configStore.load(), dao, prefs).failed)
+
+        val shown = NotificationSnapshot(
+            "com.example.chat", "key-$run", 0, nowMs, nowMs, "Example $run", null, null, "Example body",
+        )
+        // Uploaded, then delivered again by a restarted listener.
+        repeat(2) {
+            val event = TrackingRules.buildNotificationEvent(
+                shown, "com.fromsukong.everything", null, { "Chat" }, NotificationDeduper(),
+            )
+            dao.record(requireNotNull(event))
+            assertEquals(false, ActivityUploader.uploadPending(api, configStore.load(), dao, prefs).failed)
+        }
+
+        val stored = activityEventsOn(nowMs)
+        val ids = stored.map { it.getValue("id").jsonPrimitive.content }
+        assertTrue(ids.containsAll(listOf(first.id, second.id)))
+        assertTrue(ids.indexOf(first.id) < ids.indexOf(second.id))
+        val titles = stored.mapNotNull { it.getValue("data").jsonObject["title"]?.jsonPrimitive?.content }
+        assertEquals(1, titles.count { it == "Example $run" })
+    }
+
+    private fun activityEventsOn(timeMs: Long): List<JsonObject> {
+        val date = TrackingRules.formatOccurredAtBkk(timeMs).take(10)
         val request = Request.Builder()
             .url("$testUrl/v1/activity/events?date=$date")
             .header("Authorization", "Bearer $testToken")
@@ -579,11 +625,7 @@ class RealServerE2ETest {
             assertEquals(200, response.code)
             requireNotNull(response.body).string()
         }
-        val stored = EverythingJson.parseToJsonElement(body).jsonObject.getValue("events").jsonArray
+        return EverythingJson.parseToJsonElement(body).jsonObject.getValue("events").jsonArray
             .map { it.jsonObject }
-            .associateBy { it.getValue("id").jsonPrimitive.content }
-        assertTrue(stored.keys.containsAll(rows.map { it.id }))
-        val sentLocation = stored.getValue(rows[0].id).getValue("data").jsonObject
-        assertEquals("13.5", sentLocation.getValue("lat").jsonPrimitive.content)
     }
 }

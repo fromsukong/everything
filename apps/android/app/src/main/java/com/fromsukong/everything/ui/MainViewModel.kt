@@ -56,6 +56,7 @@ import com.fromsukong.everything.money.spaceToMoneyParam
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.reminders.ReminderStore
 import com.fromsukong.everything.sync.SyncWorker
+import com.fromsukong.everything.tracking.ActivityUploader
 import com.fromsukong.everything.tracking.TrackingPrefs
 import com.fromsukong.everything.tracking.TrackingService
 import com.fromsukong.everything.tracking.TrackingStatusHelper
@@ -170,7 +171,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             trackedEventDao.observeCount().collect { count ->
-                _uiState.update { it.copy(trackingStatus = it.trackingStatus.copy(waitingCount = count)) }
+                // The upload worker changes the count, and with it the last-sent status.
+                _uiState.update {
+                    it.copy(
+                        trackingStatus = it.trackingStatus.copy(
+                            waitingCount = count,
+                            lastSentAtMs = trackingPrefs.getLastSentAtMs(),
+                            serverNotReady = trackingPrefs.isServerNotReady(),
+                        ),
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -268,6 +278,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshCalendars()
         refreshMoneyStatus()
         refreshNotificationStatus()
+        // Location may have just been allowed from system settings.
+        TrackingService.startIfEnabled(appContext)
         refreshTrackingStatus()
         if (_uiState.value.activeDestination == AppDestination.MONEY || _uiState.value.activeDestination == AppDestination.TODAY) {
             refreshMoneySummary()
@@ -662,6 +674,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (cleanedToken.isEmpty()) return "Scoped bearer token is required."
         configStore.save(cleanedUrl, cleanedToken, rawDeviceId)
         calendarSyncStore.clearBackoff()
+        // A new server or token deserves a try now, not after the 403/404 back-off.
+        trackingPrefs.setServerNotReady(false)
+        runCatching { ActivityUploader.enqueueNow(appContext) }
+        refreshTrackingStatus()
         _uiState.update {
             it.copy(
                 config = configStore.load(),

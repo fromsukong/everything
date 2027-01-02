@@ -115,12 +115,24 @@ object TrackingRules {
     const val NOTIFICATION_DEDUPE_WINDOW_MS = 60_000L
     const val USAGE_LOOKBACK_MS = 7L * 24L * 60L * 60L * 1000L
     const val ACTIVITY_UPLOAD_THROTTLE_MS = 15L * 60L * 1000L
+    const val MAX_BATCHES_PER_RUN = 5
+    const val NOT_READY_BACKOFF_MS = 60L * 60L * 1000L
 
     private const val OTP_MASK = "••••"
-    private val OTP_KEYWORD_REGEX = Regex("(?i)(otp|code|verification|รหัส)")
-    private val OTP_DIGIT_RUN_REGEX = Regex("(?<!\\d)\\d{4,8}(?!\\d)")
+    private val OTP_KEYWORD_REGEX = Regex(
+        "(?i)(otp|code|verif|one[- ]?time|password|(?<![a-z])pin(?![a-z])|รหัส|เลขยืนยัน|โอทีพี|พิน)",
+    )
+
+    // 4-8 digits, or two groups ("123-456", "1234 5678"). A further group of 3+ digits on either
+    // side means a longer number, such as a phone number. Digits that continue across a decimal
+    // point or thousands separator are an amount and stay.
+    private val OTP_DIGITS_REGEX = Regex(
+        "(?<!\\d)(?<!\\d[.,])" +
+            "(?:(?<!\\d{3}[- \u00a0])(?:\\d{3}[- \u00a0]\\d{3}|\\d{4}[- \u00a0]\\d{4})(?![- \u00a0]\\d{3})|\\d{4,8})" +
+            "(?![.,]?\\d)",
+    )
     private val OCCURRED_AT_FORMATTER: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx").withZone(BangkokZone)
+        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSxxx").withZone(BangkokZone)
 
     fun formatOccurredAtBkk(epochMs: Long): String =
         OCCURRED_AT_FORMATTER.format(Instant.ofEpochMilli(epochMs))
@@ -131,8 +143,16 @@ object TrackingRules {
     fun redactOtp(title: String, text: String): Pair<String, String> {
         val triggered = OTP_KEYWORD_REGEX.containsMatchIn(title) || OTP_KEYWORD_REGEX.containsMatchIn(text)
         if (!triggered) return title to text
-        return title.replace(OTP_DIGIT_RUN_REGEX, OTP_MASK) to text.replace(OTP_DIGIT_RUN_REGEX, OTP_MASK)
+        return title.replace(OTP_DIGITS_REGEX, OTP_MASK) to text.replace(OTP_DIGITS_REGEX, OTP_MASK)
     }
+
+    /** Stable across listener reconnects and restarts, which deliver showing notifications again. */
+    private fun notificationId(packageName: String, key: String?, postTimeMs: Long, title: String, text: String): String =
+        UUID.nameUUIDFromBytes(
+            listOf(KIND_NOTIFICATION, packageName, key.orEmpty(), postTimeMs.toString(), title, text)
+                .joinToString("\u0000")
+                .toByteArray(StandardCharsets.UTF_8),
+        ).toString()
 
     fun truncateChars(value: String, maxChars: Int): String =
         CaptureRules.truncateCodePoints(CaptureRules.stripNul(value), maxChars)
@@ -251,7 +271,6 @@ object TrackingRules {
         labelForPackage: (String) -> String,
         deduper: NotificationDeduper,
         nowMs: Long = System.currentTimeMillis(),
-        eventId: String = UUID.randomUUID().toString(),
     ): TrackedEventEntity? {
         if (snapshot.packageName == ownPackage) return null
         if ((snapshot.flags and CaptureRules.FLAG_ONGOING_EVENT) != 0) return null
@@ -271,7 +290,7 @@ object TrackingRules {
         }
         val label = labelForPackage(snapshot.packageName).ifBlank { snapshot.packageName }
         return TrackedEventEntity(
-            id = eventId,
+            id = notificationId(snapshot.packageName, snapshot.key, snapshot.postTime, title, text),
             kind = KIND_NOTIFICATION,
             occurredAtMs = seenAt,
             payload = buildNotificationPayload(

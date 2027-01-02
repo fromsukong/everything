@@ -189,7 +189,8 @@ class TrackingStorageAndUploadTest {
         assertEquals("/v1/activity/batch", server.takeRequest().path)
 
         server.enqueue(MockResponse().setResponseCode(403).setBody("forbidden-body"))
-        val res403 = ActivityUploader.uploadPending(api, config, dao, trackingPrefs, nowMs = t + 6_000L)
+        val afterBackOff = t + 5_000L + TrackingRules.NOT_READY_BACKOFF_MS
+        val res403 = ActivityUploader.uploadPending(api, config, dao, trackingPrefs, nowMs = afterBackOff)
         assertTrue(res403.failed)
         assertTrue(res403.serverNotReady)
         assertEquals(2, dao.count())
@@ -200,7 +201,13 @@ class TrackingStorageAndUploadTest {
                 """{"accepted":1,"duplicates":0,"rejectedIds":["ev-2"]}""",
             ),
         )
-        val res200 = ActivityUploader.uploadPending(api, config, dao, trackingPrefs, nowMs = t + 7_000L)
+        val res200 = ActivityUploader.uploadPending(
+            api,
+            config,
+            dao,
+            trackingPrefs,
+            nowMs = afterBackOff + TrackingRules.NOT_READY_BACKOFF_MS,
+        )
         assertFalse(res200.failed)
         assertEquals(2, res200.uploadedCount)
         assertFalse(trackingPrefs.isServerNotReady())
@@ -216,7 +223,7 @@ class TrackingStorageAndUploadTest {
     }
 
     @Test
-    fun syncWorkerActivity404DoesNotBlockOutboxOrTodaySync() = runTest {
+    fun syncWorkerLeavesActivityQueuedWhileSyncingOutboxAndToday() = runTest {
         val outboxDao = db.outboxDao()
         val trackedDao = db.trackedEventDao()
         val taskId = UUID.randomUUID().toString()
@@ -237,7 +244,6 @@ class TrackingStorageAndUploadTest {
                 """{"task":{"id":"$taskId","title":"Sync me","status":"inbox","priority":3,"rev":0,"updatedAt":"2027-01-01T00:00:00Z"}}""",
             ),
         )
-        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"todayDateBkk":"2027-01-02"}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"tasks":[]}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"blocks":[]}"""))
@@ -257,7 +263,6 @@ class TrackingStorageAndUploadTest {
         assertTrue(outcome.refreshedToday)
         assertTrue(outboxDao.listAll().isEmpty())
         assertEquals(1, trackedDao.count())
-        assertTrue(trackingPrefs.isServerNotReady())
     }
 
     @Test

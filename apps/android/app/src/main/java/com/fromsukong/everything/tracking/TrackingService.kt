@@ -1,7 +1,6 @@
 package com.fromsukong.everything.tracking
 
 import android.annotation.SuppressLint
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,8 +13,10 @@ import android.content.pm.ServiceInfo
 import android.location.Location
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.fromsukong.everything.MainActivity
@@ -43,6 +44,9 @@ class TrackingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var fusedClient: FusedLocationProviderClient
     private var updatesRequested = false
+    private var destroyed = false
+    private val retryHandler = Handler(Looper.getMainLooper())
+    private val retryRequest = Runnable { requestLocationUpdatesIfNeeded() }
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -61,18 +65,16 @@ class TrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
-        fusedClient = LocationServices.getFusedLocationProviderClient(this)
+        fusedClient = locationClientFactory(this)
         ensureChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val prefs = TrackingPrefs(this)
-        if (!prefs.isEnabled() || !TrackingStatusHelper.hasForegroundLocation(this)) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        val started = startForegroundSafely()
-        if (!started) {
+        startPending = false
+        // Go foreground before deciding anything: stopping first would crash the app.
+        val recording = startForegroundSafely()
+        if (!recording || !TrackingPrefs(this).isEnabled() || !TrackingStatusHelper.hasForegroundLocation(this)) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -83,6 +85,8 @@ class TrackingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        destroyed = true
+        retryHandler.removeCallbacks(retryRequest)
         if (updatesRequested) {
             runCatching { fusedClient.removeLocationUpdates(locationCallback) }
             updatesRequested = false
@@ -105,7 +109,7 @@ class TrackingService : Service() {
         manager.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(recording: Boolean = true): Notification {
         val openIntent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pendingIntent = PendingIntent.getActivity(
@@ -116,7 +120,8 @@ class TrackingService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_everything)
-            .setContentTitle("Recording your location")
+            .setContentTitle(if (recording) "Recording your location" else "Location is not recording")
+            .setContentText(if (recording) null else "Trying again shortly")
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -125,36 +130,35 @@ class TrackingService : Service() {
             .build()
     }
 
+    /**
+     * True when running as a location service. Android 14+ refuses that type for a background
+     * start without "all the time"; a short service then satisfies startForegroundService.
+     */
     private fun startForegroundSafely(): Boolean {
         val notification = buildNotification()
-        return try {
+        try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-                )
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-            true
-        } catch (_: SecurityException) {
-            false
-        } catch (_: IllegalStateException) {
-            false
+            return true
         } catch (_: RuntimeException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // Covers ForegroundServiceStartNotAllowedException on API 31+.
-                false
-            } else {
-                false
+            // SecurityException, or ForegroundServiceStartNotAllowedException on API 31+.
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            try {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+            } catch (_: RuntimeException) {
+                // Android allows no foreground start at all here.
             }
         }
+        return false
     }
 
     @SuppressLint("MissingPermission")
     private fun requestLocationUpdatesIfNeeded() {
-        if (updatesRequested) return
+        if (destroyed || updatesRequested) return
         if (!TrackingStatusHelper.hasForegroundLocation(this)) return
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, INTERVAL_MS)
             .setMinUpdateIntervalMillis(MIN_INTERVAL_MS)
@@ -162,11 +166,27 @@ class TrackingService : Service() {
             .setMaxUpdateDelayMillis(MAX_UPDATE_DELAY_MS)
             .build()
         try {
-            fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
             updatesRequested = true
+            fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+                .addOnSuccessListener { showRecordingState(recording = true) }
+                .addOnFailureListener {
+                    updatesRequested = false
+                    showRecordingState(recording = false)
+                    if (!destroyed) {
+                        retryHandler.removeCallbacks(retryRequest)
+                        retryHandler.postDelayed(retryRequest, RETRY_DELAY_MS)
+                    }
+                }
         } catch (_: SecurityException) {
+            updatesRequested = false
             stopSelf()
         }
+    }
+
+    private fun showRecordingState(recording: Boolean) {
+        if (destroyed) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        manager.notify(NOTIFICATION_ID, buildNotification(recording))
     }
 
     private fun toTrackedEvent(location: Location, battery: BatteryState): TrackedEventEntity {
@@ -221,6 +241,16 @@ class TrackingService : Service() {
         private const val MIN_INTERVAL_MS = 30_000L
         private const val MIN_DISTANCE_METERS = 20f
         private const val MAX_UPDATE_DELAY_MS = 120_000L
+        private const val RETRY_DELAY_MS = 60_000L
+
+        /** A startForegroundService call that onStartCommand has not answered yet. */
+        @Volatile
+        private var startPending = false
+
+        /** Tests replace this; production always uses the Play services client. */
+        @VisibleForTesting
+        internal var locationClientFactory: (Context) -> FusedLocationProviderClient =
+            { context -> LocationServices.getFusedLocationProviderClient(context) }
 
         @Volatile
         var isRunning: Boolean = false
@@ -233,20 +263,18 @@ class TrackingService : Service() {
             if (isRunning) return
             val intent = Intent(appContext, TrackingService::class.java)
             try {
+                startPending = true
                 ContextCompat.startForegroundService(appContext, intent)
-            } catch (_: SecurityException) {
-                // Missing runtime permission; never crash.
-            } catch (e: IllegalStateException) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
-                    return
-                }
-                return
             } catch (_: RuntimeException) {
-                return
+                // Not allowed from the background, or a permission is gone; never crash.
+                startPending = false
             }
         }
 
         fun stop(context: Context) {
+            // Stopping a service that still owes startForeground() crashes the app. Tracking is
+            // already off, so the pending onStartCommand goes foreground and stops itself.
+            if (startPending) return
             val appContext = context.applicationContext
             runCatching {
                 appContext.stopService(Intent(appContext, TrackingService::class.java))

@@ -24,7 +24,7 @@ class TrackingRulesTest {
     @Test
     fun occurredAtUsesBangkokOffset() {
         val ms = Instant.parse("2027-01-02T04:00:00Z").toEpochMilli()
-        assertEquals("2027-01-02T11:00:00+07:00", TrackingRules.formatOccurredAtBkk(ms))
+        assertEquals("2027-01-02T11:00:00.000+07:00", TrackingRules.formatOccurredAtBkk(ms))
     }
 
     @Test
@@ -166,7 +166,7 @@ class TrackingRulesTest {
         val decoded = EverythingJson.decodeFromString<ActivityBatchRequest>(countBatch.json)
         assertEquals("dev-1", decoded.deviceId)
         assertEquals(500, decoded.events.size)
-        assertEquals("2027-01-02T11:00:01+07:00", decoded.events.first().occurredAt)
+        assertEquals("2027-01-02T11:00:01.000+07:00", decoded.events.first().occurredAt)
 
         // Multi-byte Thai text forces byte-cap well below 500 events.
         val heavyText = "ก".repeat(900)

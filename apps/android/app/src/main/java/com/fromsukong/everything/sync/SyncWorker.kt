@@ -187,6 +187,15 @@ class SyncWorker(
                 return SyncOutcome()
             }
 
+            // Activity has its own worker, so a backlog never holds this mutex.
+            if (forceRefreshLists) {
+                runCatchingNonCancellation {
+                    if (trackedEventDao.count() > 0) {
+                        ActivityUploader.enqueueNow(context.applicationContext, nowMs)
+                    }
+                }
+            }
+
             val healthError = ingestHealthConnect(healthReader, configStore, dao, config, nowMs)
             val flush = flushOutbox(
                 dao = dao,
@@ -195,17 +204,6 @@ class SyncWorker(
                 nowMs = nowMs,
                 filesDir = context.applicationContext.filesDir,
             )
-
-            // Activity upload runs independently and must never fail or block the rest of sync.
-            runCatchingNonCancellation {
-                ActivityUploader.uploadPending(
-                    api = api,
-                    config = config,
-                    dao = trackedEventDao,
-                    prefs = trackingPrefs,
-                    nowMs = nowMs,
-                )
-            }
 
             if (flush.authFailed) {
                 return SyncOutcome(
