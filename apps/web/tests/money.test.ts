@@ -13,6 +13,7 @@ import {
   shiftMonthKey,
 } from '../src/lib/money';
 import {
+  isGenericPayee,
   moneyErrorMessage,
   parseBahtToSatang,
   planTransactionWrites,
@@ -175,6 +176,22 @@ describe('planTransactionWrites', () => {
       },
       { kind: 'override', id: 'tx-1', body: { space: null, treatment: null } },
     ]);
+  });
+
+  test('treats only the shared fallback names as generic', () => {
+    expect(['Deposit', ' WITHDRAWAL ', 'card'].every(isGenericPayee)).toBe(true);
+    expect(['EXAMPLE CARD SHOP', 'Deposit Cafe', ''].some(isGenericPayee)).toBe(false);
+  });
+
+  test('never saves a payee rule for a name many rows share', () => {
+    for (const name of ['Deposit', 'Withdrawal', 'Card']) {
+      expect(
+        planTransactionWrites(
+          { ...out, name },
+          { space: 'personal', treatment: 'debt', alwaysForPayee: true },
+        ),
+      ).toEqual([{ kind: 'override', id: 'tx-1', body: { space: 'personal', treatment: 'debt' } }]);
+    }
   });
 
   test('keeps an override on money in, where a rule treatment can be ignored', () => {

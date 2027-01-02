@@ -1,5 +1,8 @@
 package com.fromsukong.everything
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -167,5 +170,34 @@ class MoneyTxSheetTest {
             "The payee rule was saved, but not this transaction. Server had a problem. Try again in a moment.",
             moneyTxErrorMessage(error),
         )
+    }
+
+    @Test
+    fun namesManyRowsShareOfferNoPayeeRule() {
+        var tx by mutableStateOf(moneyOut)
+        composeRule.setContent {
+            EverythingTheme {
+                MoneyTransactionSheetContent(
+                    tx = tx,
+                    projects = emptyList(),
+                    isSaving = false,
+                    errorMessage = null,
+                    onSave = { _, _, _ -> },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Always for this payee").assertExists()
+        for (name in listOf("Deposit", "Withdrawal", "Card")) {
+            composeRule.runOnIdle { tx = moneyOut.copy(id = name, name = name) }
+            composeRule.onNodeWithText("Always for this payee").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aNameManyRowsShareNeverSavesAPayeeRule() {
+        repeat(2) { server.enqueue(ok()) }
+        assertTrue(submit(moneyOut.copy(name = "Withdrawal"), "personal", "debt", always = true).isSuccess)
+        assertEquals(1, server.requestCount)
+        assertWrite(next(), "/v1/money/transactions/notif:m-1", """{"space":"personal","treatment":"debt"}""")
     }
 }

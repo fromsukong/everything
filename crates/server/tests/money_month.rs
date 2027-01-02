@@ -324,6 +324,46 @@ async fn money_month_budgets_rules_overrides_and_scopes() -> Result<(), Box<dyn 
     Ok(())
 }
 
+#[tokio::test]
+async fn payee_rules_are_refused_for_names_many_rows_share()
+-> Result<(), Box<dyn std::error::Error>> {
+    let state = AppState::new(db::open_in_memory()?);
+    let (_, token) = state
+        .write(|c| issue_token(c, "phone", &[TokenScope::WriteMoney], Some("pixel"), None))
+        .await?;
+    let (base, handle) = spawn_server(state.clone()).await?;
+
+    let mut replies = Vec::new();
+    for payee in ["Deposit", "  WITHDRAWAL ", "card"] {
+        let body = json!({ "payee": payee, "space": "personal", "treatment": "debt" }).to_string();
+        let (st, reply) = http_raw(&base, "PUT", "/v1/money/rules", Some(&token), &body).await?;
+        assert_eq!(st, 400);
+        assert!(!reply.to_lowercase().contains(&payee.trim().to_lowercase()));
+        replies.push(reply);
+    }
+    // One fixed reply, so nothing from the request can be echoed.
+    replies.dedup();
+    assert_eq!(replies.len(), 1);
+    let saved: i64 = state
+        .read(|c| Ok(c.query_row("SELECT COUNT(*) FROM money_payee_rules", [], |r| r.get(0))?))
+        .await?;
+    assert_eq!(saved, 0);
+
+    // A payee whose name only contains one of those words is still a payee.
+    let (st, _) = http_json(
+        &base,
+        "PUT",
+        "/v1/money/rules",
+        Some(&token),
+        Some(&json!({ "payee": "EXAMPLE CARD SHOP", "treatment": "spend" })),
+    )
+    .await?;
+    assert_eq!(st, 200);
+
+    handle.abort();
+    Ok(())
+}
+
 async fn spawn_server(
     state: AppState,
 ) -> Result<(String, tokio::task::JoinHandle<()>), Box<dyn std::error::Error>> {

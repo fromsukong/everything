@@ -8,7 +8,7 @@
     formatTxDay,
     treatmentLabel,
   } from '$lib/money';
-  import type { MoneyTxChoice } from '$lib/money-actions';
+  import { type MoneyTxChoice, isGenericPayee } from '$lib/money-actions';
   import MoneyDialog from './MoneyDialog.svelte';
 
   interface Props {
@@ -80,13 +80,15 @@
       </div>
     </fieldset>
 
-    <label class="always">
-      <input type="checkbox" bind:checked={alwaysForPayee} disabled={saving} />
-      <span>
-        <strong>Always for this payee</strong>
-        <small>Also use this for other transactions from {tx.name}</small>
-      </span>
-    </label>
+    {#if !isGenericPayee(tx.name)}
+      <label class="always">
+        <input type="checkbox" bind:checked={alwaysForPayee} disabled={saving} />
+        <span>
+          <strong>Always for this payee</strong>
+          <small>Also use this for other transactions from {tx.name}</small>
+        </span>
+      </label>
+    {/if}
 
     {#if error}
       <p class="dialog-error" role="alert">{error}</p>

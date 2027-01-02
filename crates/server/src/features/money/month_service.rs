@@ -3,7 +3,8 @@ use crate::features::money::{month_repo, rules_repo};
 use crate::state::AppState;
 use chrono::{NaiveDate, SecondsFormat, Utc};
 use everything_domain::{
-    LedgerContext, MoneyMonthView, TxTreatment, compute_money_month, local_day_bkk, normalize_payee,
+    LedgerContext, MoneyMonthView, TxTreatment, compute_money_month, is_generic_payee,
+    local_day_bkk, normalize_payee,
 };
 
 const MAX_ID_CHARS: usize = 200;
@@ -133,6 +134,9 @@ pub async fn set_payee_rule(
         || payee_norm.chars().any(char::is_control)
     {
         return Err(AppError::BadRequest("invalid payee".to_string()));
+    }
+    if is_generic_payee(&payee_norm) {
+        return Err(AppError::BadRequest("payee name is too generic".into()));
     }
     let space = space
         .map(str::trim)

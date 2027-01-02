@@ -10,6 +10,7 @@ import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.SetMoneyRuleRequest
 import com.fromsukong.everything.money.SetMoneyTxOverrideRequest
+import com.fromsukong.everything.money.isGenericPayee
 import com.fromsukong.everything.money.moneyErrorMessage
 import com.fromsukong.everything.money.parseBahtToSatang
 import com.fromsukong.everything.money.spaceToMoneyParam
@@ -80,7 +81,7 @@ internal suspend fun submitMoneyTxDecision(
     // The server derives income and refuses it as a choice, so keeping income sends nothing.
     val chosenTreatment = treatment.takeUnless { it == "income" }
     val own = SetMoneyTxOverrideRequest(space = normalizedSpace, treatment = chosenTreatment)
-    if (!alwaysForPayee) return api.putMoneyTxOverride(config, tx.id, own)
+    if (!alwaysForPayee || isGenericPayee(tx.name)) return api.putMoneyTxOverride(config, tx.id, own)
 
     val rule = SetMoneyRuleRequest(
         payee = tx.name,

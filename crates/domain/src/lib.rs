@@ -51,8 +51,8 @@ pub use money_ledger_types::{
     PayeeRule, TxOverride, TxTreatment,
 };
 pub use money_notif::{
-    AlertTransaction, KPLUS_PACKAGE, MAKE_ACCOUNT_TAIL, MAKE_PACKAGE, normalize_payee,
-    parse_money_notification,
+    AlertTransaction, KPLUS_PACKAGE, MAKE_ACCOUNT_TAIL, MAKE_PACKAGE, is_generic_payee,
+    normalize_payee, parse_money_notification,
 };
 pub use repeat::{
     RepeatRule, advance_date, days_in_month, is_leap_year, next_occurrence, parse_hhmm,

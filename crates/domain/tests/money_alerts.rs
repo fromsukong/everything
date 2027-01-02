@@ -1,7 +1,7 @@
 use everything_domain::{
     KPLUS_PACKAGE, LedgerContext, LedgerInputTx, MAKE_ACCOUNT_TAIL, MAKE_PACKAGE, PayeeRule,
-    TxOverride, TxTreatment, alert_account_tail, compute_money_month, last_six_months,
-    normalize_payee, parse_money_notification,
+    TxOverride, TxTreatment, alert_account_tail, compute_money_month, is_generic_payee,
+    last_six_months, normalize_payee, parse_money_notification,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -433,4 +433,14 @@ fn a_statement_covers_only_its_own_account_and_matching_rows_on_its_last_day() {
 fn alert_tail_skips_the_check_digit() {
     assert_eq!(alert_account_tail("123-4-56789-0"), "6789");
     assert_eq!(alert_account_tail(""), "");
+}
+
+#[test]
+fn only_the_shared_fallback_names_are_generic_payees() {
+    for name in ["Deposit", "Withdrawal", "Card", "  WITHDRAWAL ", "card"] {
+        assert!(is_generic_payee(name));
+    }
+    for name in ["EXAMPLE CARD SHOP", "Deposit Cafe", "KBank Card", ""] {
+        assert!(!is_generic_payee(name));
+    }
 }

@@ -29,6 +29,11 @@ export interface MoneyTxChoice {
   alwaysForPayee: boolean;
 }
 
+/** Mirrors `is_generic_payee` (crates/domain): names shared by rows with no payee of their own. */
+export function isGenericPayee(name: string): boolean {
+  return ['deposit', 'withdrawal', 'card'].includes(name.trim().toLowerCase());
+}
+
 export function planTransactionWrites(tx: MoneyTx, choice: MoneyTxChoice): MoneyWrite[] {
   const treatment = choice.treatment === 'income' ? null : choice.treatment;
   const own: MoneyWrite = {
@@ -36,7 +41,7 @@ export function planTransactionWrites(tx: MoneyTx, choice: MoneyTxChoice): Money
     id: tx.id,
     body: { space: choice.space, treatment },
   };
-  if (!choice.alwaysForPayee) return [own];
+  if (!choice.alwaysForPayee || isGenericPayee(tx.name)) return [own];
 
   // A rule needs a treatment; the server ignores it for money that defaults to income.
   const rule: MoneyWrite = {

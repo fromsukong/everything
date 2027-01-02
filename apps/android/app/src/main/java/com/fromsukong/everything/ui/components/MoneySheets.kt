@@ -37,6 +37,7 @@ import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.formatBaht
 import com.fromsukong.everything.money.formatTxDateShort
+import com.fromsukong.everything.money.isGenericPayee
 import com.fromsukong.everything.ui.EverythingThemeTokens
 
 @Composable
@@ -146,34 +147,36 @@ fun MoneyTransactionSheetContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                    text = "Always for this payee",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.ink,
-                )
-                Text(
-                    text = "Save a rule for future transactions from ${tx.name}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+        if (!isGenericPayee(tx.name)) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = "Always for this payee",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.ink,
+                    )
+                    Text(
+                        text = "Save a rule for future transactions from ${tx.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Switch(
+                    checked = alwaysForPayee,
+                    onCheckedChange = { alwaysForPayee = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.bg,
+                        checkedTrackColor = colors.accent,
+                    ),
                 )
             }
-            Switch(
-                checked = alwaysForPayee,
-                onCheckedChange = { alwaysForPayee = it },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.bg,
-                    checkedTrackColor = colors.accent,
-                ),
-            )
         }
 
         if (!errorMessage.isNullOrBlank()) {

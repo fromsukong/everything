@@ -38,6 +38,16 @@ pub fn normalize_payee(raw: &str) -> String {
         .to_lowercase()
 }
 
+/// Names the ledger gives rows that have no payee of their own: K PLUS alerts are named
+/// "Deposit" or "Withdrawal" and unnamed card purchases "Card". A payee rule on one of
+/// these would apply to every such row.
+pub fn is_generic_payee(raw: &str) -> bool {
+    matches!(
+        normalize_payee(raw).as_str(),
+        "deposit" | "withdrawal" | "card"
+    )
+}
+
 pub fn parse_money_notification(
     package: &str,
     posted_at: &str,
