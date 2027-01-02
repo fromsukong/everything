@@ -61,7 +61,6 @@ import com.fromsukong.everything.ui.MoneyOwesUiState
 import com.fromsukong.everything.ui.NavRoute
 import com.fromsukong.everything.ui.NavStack
 import com.fromsukong.everything.ui.SettingsPage
-import com.fromsukong.everything.ui.TimeTab
 import com.fromsukong.everything.ui.components.HEADER_SCROLL_DIVIDER_TAG
 import com.fromsukong.everything.ui.containsThai
 import com.fromsukong.everything.ui.figureTextStyle
@@ -468,11 +467,10 @@ class OpenRetireAndNavigationUiTest {
     }
 
     @Test
-    fun timePreservesScrollAndSelectedTabAndDateAcrossPushAndPop() {
+    fun timePreservesScrollAndSelectedDateAcrossPushAndPop() {
         val targetDate = LocalDate.of(2027, 1, 5)
         var state by mutableStateOf(
             demoState(navStack = NavStack.Home.push(NavRoute.Time)).copy(
-                timeTab = TimeTab.DAY,
                 timeSelectedDate = targetDate,
             ),
         )
@@ -491,24 +489,9 @@ class OpenRetireAndNavigationUiTest {
         advanceNavAnimation()
         composeRule.runOnIdle { state = state.copy(navStack = state.navStack.pop()) }
         advanceNavAnimation()
-        assertEquals(TimeTab.DAY, state.timeTab)
         assertEquals(targetDate, state.timeSelectedDate)
         composeRule.onNodeWithText("Tue 5 Jan").assertIsDisplayed()
         assertEquals(dayScrolledPos, composeRule.onNodeWithTag("scroll_time_day").scrollValue(), 1f)
-
-        // Switch to Agenda, scroll, push and pop
-        composeRule.runOnIdle { state = state.copy(timeTab = TimeTab.AGENDA) }
-        composeRule.waitForIdle()
-        scrollDown("scroll_time_agenda")
-        val agendaScrolledPos = composeRule.onNodeWithTag("scroll_time_agenda").scrollValue()
-        assertTrue("Expected Time Agenda to scroll > 0, got $agendaScrolledPos", agendaScrolledPos > 0f)
-
-        composeRule.runOnIdle { state = state.copy(navStack = state.navStack.push(NavRoute.Contacts)) }
-        advanceNavAnimation()
-        composeRule.runOnIdle { state = state.copy(navStack = state.navStack.pop()) }
-        advanceNavAnimation()
-        assertEquals(TimeTab.AGENDA, state.timeTab)
-        assertEquals(agendaScrolledPos, composeRule.onNodeWithTag("scroll_time_agenda").scrollValue(), 1f)
     }
 
     @Test

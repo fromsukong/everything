@@ -38,6 +38,7 @@ import com.fromsukong.everything.career.PutCareerPayRequest
 import com.fromsukong.everything.career.PutCareerRoleRequest
 import com.fromsukong.everything.data.PatchTaskOutboxPayload
 import com.fromsukong.everything.data.PlanBlockDto
+import com.fromsukong.everything.data.SummaryCardKey
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
@@ -80,8 +81,8 @@ data class EverythingAppActions(
     val onOpenSpaces: () -> Unit = {},
     val onDismissSpaces: () -> Unit = {},
     val onSelectSpace: (SpaceSelection) -> Unit = {},
-    val onTimeTabChange: (TimeTab) -> Unit = {},
     val onTimeDateChange: (LocalDate) -> Unit = {},
+    val onSummaryToggle: (SummaryCardKey, Boolean) -> Unit = { _, _ -> },
     val onEventClick: (DeviceCalendarEvent) -> Unit = {},
     val onOpenEventInCalendarApp: (DeviceCalendarEvent) -> Unit = {},
     val onRequestRemoveEvent: () -> Unit = {},
@@ -413,12 +414,13 @@ private fun NavRouteContent(
             onAddTask = { actions.onOpenCapture(CaptureKind.TASK) },
             onCompleteTask = actions.onCompleteTask,
             onSelectTask = { actions.onSelectTask(it) },
+            summaryExpanded = SummaryCardKey.TASKS in state.expandedSummaryCards,
+            onSummaryToggle = { expanded -> actions.onSummaryToggle(SummaryCardKey.TASKS, expanded) },
         )
         NavRoute.Time -> TimeScreen(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
             onBack = actions.onBack,
-            onTimeTabChange = actions.onTimeTabChange,
             onTimeDateChange = actions.onTimeDateChange,
             onRequestCalendarPermission = actions.onRequestCalendarPermission,
             onOpenSettings = actions.onOpenCalendarSettingsNotice,
@@ -426,6 +428,8 @@ private fun NavRouteContent(
             onBlockClick = actions.onOpenExistingBlock,
             onBlockMoveOrResize = actions.onBlockMoveOrResize,
             onEmptySlotClick = actions.onOpenNewBlock,
+            summaryExpanded = SummaryCardKey.TIME in state.expandedSummaryCards,
+            onSummaryToggle = { expanded -> actions.onSummaryToggle(SummaryCardKey.TIME, expanded) },
         )
         NavRoute.Habits -> HabitsScreen(
             state = state,
@@ -434,6 +438,8 @@ private fun NavRouteContent(
             onEditHabit = actions.onEditHabit,
             onLinkTag = actions.onLinkHabitTag,
             onRefresh = actions.onRefreshHabits,
+            summaryExpanded = SummaryCardKey.HABITS in state.expandedSummaryCards,
+            onSummaryToggle = { expanded -> actions.onSummaryToggle(SummaryCardKey.HABITS, expanded) },
         )
         NavRoute.Goals -> GoalsScreen(
             state = state,
@@ -453,6 +459,8 @@ private fun NavRouteContent(
             onLogWeight = actions.onSubmitWeight,
             onRequestHealthPermissions = actions.onRequestHealthPermissions,
             onOpenHealthSettings = actions.onOpenHealthSettings,
+            summaryExpanded = SummaryCardKey.BODY in state.expandedSummaryCards,
+            onSummaryToggle = { expanded -> actions.onSummaryToggle(SummaryCardKey.BODY, expanded) },
         )
         NavRoute.Money -> MoneyScreen(
             state = state,

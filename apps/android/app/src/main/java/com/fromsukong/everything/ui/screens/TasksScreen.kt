@@ -54,6 +54,8 @@ fun TasksScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onAddTask: (() -> Unit)? = null,
+    summaryExpanded: Boolean = false,
+    onSummaryToggle: (Boolean) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
@@ -105,6 +107,8 @@ fun TasksScreen(
             modifier = Modifier
                 .padding(horizontal = 20.dp)
                 .padding(top = 8.dp, bottom = 4.dp),
+            expanded = summaryExpanded,
+            onToggle = onSummaryToggle,
         )
 
         if (groups.isEmpty() && githubIssues.isEmpty()) {

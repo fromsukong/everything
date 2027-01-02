@@ -6,7 +6,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fromsukong.everything.data.HealthSummaryDto
@@ -221,6 +223,8 @@ class SpaceRulesTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Body").assertIsDisplayed()
         composeRule.onAllNodesWithText("7h 45m").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithTag("summary_card_body").performClick()
+        composeRule.waitForIdle()
         composeRule.onAllNodesWithText("70.4 kg").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("Project A").assertDoesNotExist()
         composeRule.onNodeWithText("Personal").assertDoesNotExist()

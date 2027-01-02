@@ -2,6 +2,7 @@ package com.fromsukong.everything.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.data.BangkokZone
@@ -52,6 +56,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val HourHeightDp = 60.dp
@@ -94,6 +99,9 @@ internal fun TimeDayView(
         onScrolledChange(isScrolled)
     }
 
+    val currentOnPrevDay by rememberUpdatedState(onPrevDay)
+    val currentOnNextDay by rememberUpdatedState(onNextDay)
+
     val dayStartMs = schedule.date.atStartOfDay(BangkokZone).toInstant().toEpochMilli()
     val dayEndMs = schedule.date.plusDays(1).atStartOfDay(BangkokZone).toInstant().toEpochMilli()
     val positioned = remember(schedule.timedItems) {
@@ -118,8 +126,10 @@ internal fun TimeDayView(
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink,
                     modifier = Modifier
+                        .testTag("time_prev_day")
+                        .semantics { contentDescription = "Previous day" }
                         .clip(CircleShape)
-                        .clickable(onClick = onPrevDay)
+                        .clickable(onClick = currentOnPrevDay)
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                 )
                 Text(
@@ -132,8 +142,10 @@ internal fun TimeDayView(
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink,
                     modifier = Modifier
+                        .testTag("time_next_day")
+                        .semantics { contentDescription = "Next day" }
                         .clip(CircleShape)
-                        .clickable(onClick = onNextDay)
+                        .clickable(onClick = currentOnNextDay)
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                 )
             }
@@ -170,6 +182,32 @@ internal fun TimeDayView(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("scroll_time_day")
+                .pointerInput(Unit) {
+                    val thresholdPx = 56.dp.toPx()
+                    var totalDx = 0f
+                    var triggered = false
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            totalDx = 0f
+                            triggered = false
+                        },
+                        onDragEnd = {
+                            totalDx = 0f
+                            triggered = false
+                        },
+                        onDragCancel = {
+                            totalDx = 0f
+                            triggered = false
+                        },
+                    ) { _, dragAmount ->
+                        if (triggered) return@detectHorizontalDragGestures
+                        totalDx += dragAmount
+                        if (abs(totalDx) >= thresholdPx) {
+                            triggered = true
+                            if (totalDx < 0f) currentOnNextDay() else currentOnPrevDay()
+                        }
+                    }
+                }
                 .verticalScroll(scrollState),
         ) {
             BoxWithConstraints(

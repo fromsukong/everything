@@ -4,10 +4,8 @@ import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.PlanBlockDto
-import com.fromsukong.everything.domain.AgendaRow
 import com.fromsukong.everything.domain.RawProjectInterval
 import com.fromsukong.everything.domain.SpaceSelection
-import com.fromsukong.everything.domain.buildAgendaDays
 import com.fromsukong.everything.domain.buildDaySchedule
 import com.fromsukong.everything.domain.mergeProjectStripsForDay
 import com.fromsukong.everything.domain.remainingTodayRows
@@ -101,34 +99,8 @@ class TimeScheduleRulesTest {
             },
         )
 
-        val agenda = buildAgendaDays(
-            events = events, blocks = blocks, today = today, days = 7,
-            space = SpaceSelection.Personal, calendarSpaceMap = calSpaces,
-            paraItems = paraItems, calendarPermissionGranted = true, zone = BangkokZone,
-        )
-        val agendaDump = agenda.toString()
-        assertFalse(agendaDump.contains("SECRET_PROJ"))
-        assertTrue(agenda[0].rows.any { it is AgendaRow.StripRow && it.timeLabel == "09:00" && it.strip.rowLabel() == "Project A time" })
-
         val now = ZonedDateTime.of(2027, 1, 1, 8, 30, 0, 0, BangkokZone).toInstant()
         assertFalse(remainingTodayRows(day, now, BangkokZone).toString().contains("SECRET_PROJ"))
-    }
-
-    @Test
-    fun agendaShowsAllBlocksTodayAndOnlyNonRepeatingOnLaterDays() {
-        val blocks = listOf(
-            blk("rep-today", "Daily walk", null, 1, 7, 0, 7, 30, repeat = "daily"),
-            blk("rep-tom", "Daily walk", null, 2, 7, 0, 7, 30, repeat = "daily"),
-            blk("once-tom", "Errand", null, 2, 14, 0, 15, 0, repeat = null),
-        )
-        val agenda = buildAgendaDays(
-            events = emptyList(), blocks = blocks, today = today, days = 7,
-            space = SpaceSelection.All, calendarSpaceMap = emptyMap(),
-            paraItems = paraItems, calendarPermissionGranted = false, zone = BangkokZone,
-        )
-        assertEquals(listOf("TODAY", "SAT 2"), agenda.map { it.label })
-        assertEquals(listOf("Daily walk"), agenda[0].rows.map { (it as AgendaRow.BlockRow).block.title })
-        assertEquals(listOf("Errand"), agenda[1].rows.map { (it as AgendaRow.BlockRow).block.title })
     }
 
     @Test

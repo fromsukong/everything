@@ -1,7 +1,17 @@
 package com.fromsukong.everything
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.fromsukong.everything.calendar.CalendarSendState
 import com.fromsukong.everything.calendar.CalendarSyncStore
@@ -32,11 +42,12 @@ import com.fromsukong.everything.ui.EventSheetState
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
+import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.NavRoute
 import com.fromsukong.everything.ui.NavStack
 import com.fromsukong.everything.ui.SettingsPage
-import com.fromsukong.everything.ui.TimeTab
+import com.fromsukong.everything.ui.components.BlockSheetContent
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
 import java.time.LocalDate
@@ -325,7 +336,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Time),
-            timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.Personal,
         ),
     )
@@ -336,7 +346,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Time),
-            timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.Project("proj-a"),
         ),
     )
@@ -347,7 +356,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Time),
-            timeTab = TimeTab.DAY,
             blockSheet = BlockSheetState(
                 existing = demoBlocks.first(),
                 initialDraft = BlockDraft(
@@ -363,15 +371,53 @@ class ScreenshotTest {
     )
 
     @Test
-    fun timeAgendaPersonal() = capture(
-        "time_agenda_personal",
+    fun timeDayCollapsedSummaryLight() = capture(
+        "time_day_collapsed_summary_light",
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Time),
-            timeTab = TimeTab.AGENDA,
             selectedSpace = SpaceSelection.Personal,
         ),
     )
+
+    @Test
+    fun blockSheetRemoveChoiceLight() {
+        val existing = demoBlocks.first()
+        composeRule.setContent {
+            EverythingTheme(darkTheme = false) {
+                val colors = EverythingThemeTokens.colors
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.sheet)
+                        .padding(top = 12.dp),
+                ) {
+                    BlockSheetContent(
+                        sheet = BlockSheetState(
+                            existing = existing,
+                            initialDraft = BlockDraft(
+                                title = existing.title,
+                                paraItemId = null,
+                                date = LocalDate.of(2027, 1, 1),
+                                startTime = LocalTime.of(10, 30),
+                                durationMinutes = 90,
+                                repeat = "weekdays",
+                            ),
+                        ),
+                        openTasks = emptyList(),
+                        paraChoices = emptyList(),
+                        today = LocalDate.of(2027, 1, 1),
+                        onSave = { _, _ -> },
+                        onRemove = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Remove").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(isDialog()).captureRoboImage("build/outputs/roborazzi/block_sheet_remove_choice_light.png")
+    }
 
     @Test
     fun blockSheetCustomLength() = capture(
@@ -379,7 +425,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Time),
-            timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.Personal,
             writeCalendarPermissionGranted = true,
             lastEventCalendarBySpace = mapOf("personal" to 2L),
@@ -403,7 +448,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Time),
-            timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.Personal,
             writeCalendarPermissionGranted = true,
             lastEventCalendarBySpace = mapOf("personal" to 2L),
@@ -427,7 +471,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Time),
-            timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.All,
             eventSheet = EventSheetState(
                 event = demoEvents.first { it.id == 5L },
@@ -442,7 +485,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Time),
-            timeTab = TimeTab.DAY,
             selectedSpace = SpaceSelection.All,
             eventSheet = EventSheetState(
                 event = demoEvents.first { it.id == 5L },

@@ -2,11 +2,9 @@ package com.fromsukong.everything
 
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
-import com.fromsukong.everything.calendar.buildAllWeekDays
 import com.fromsukong.everything.calendar.filterCalendarsForSpace
 import com.fromsukong.everything.calendar.resolveCalendarSpace
 import com.fromsukong.everything.calendar.scopeEventsForSpace
-import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.domain.SpaceSelection
 import java.time.Instant
 import java.time.LocalDate
@@ -28,19 +26,6 @@ class CalendarRulesTest {
             allDay = allDay,
             isDeclined = declined,
         )
-
-    @Test
-    fun allWeekCoversSevenDaysIncludingEmptyDays() {
-        val events = listOf(
-            ev(1, 1, "Standup", "2027-01-01T02:00:00Z", "2027-01-01T02:30:00Z"),
-            ev(2, 2, "Declined", "2027-01-01T03:00:00Z", "2027-01-01T03:30:00Z", declined = true),
-        )
-        val days = buildAllWeekDays(events, today, 7, BangkokZone)
-        assertEquals(7, days.size)
-        assertEquals("FRI 1", days[0].label)
-        assertEquals(listOf("Standup"), days[0].events.map { it.title })
-        assertEquals(emptyList<DeviceCalendarEvent>(), days[1].events)
-    }
 
     @Test
     fun resolvesUnassignedAndStaleCalendarAssignmentsToPersonal() {

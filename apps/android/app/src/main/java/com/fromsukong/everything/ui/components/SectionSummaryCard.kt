@@ -2,6 +2,7 @@ package com.fromsukong.everything.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,8 +47,11 @@ private val SummaryIntFormat: NumberFormat = NumberFormat.getIntegerInstance(Loc
 @Composable
 private fun SummaryCardShell(
     title: String,
+    keyFigure: String,
+    expanded: Boolean,
+    onToggle: (Boolean) -> Unit,
+    headerTag: String,
     modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
@@ -57,19 +66,46 @@ private fun SummaryCardShell(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(headerTag)
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                .clickable(role = Role.Button) { onToggle(!expanded) }
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = title.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.muted,
                 maxLines = 1,
+                modifier = Modifier.weight(1f),
             )
-            trailing?.invoke()
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = keyFigure,
+                    style = figureTextStyle(
+                        keyFigure,
+                        MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    ),
+                    color = colors.ink,
+                    maxLines = 1,
+                )
+                ChevronDownGlyph(
+                    color = colors.muted,
+                    modifier = Modifier.graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                )
+            }
         }
-        content()
+        if (expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                content()
+            }
+        }
     }
 }
 
@@ -113,22 +149,21 @@ private fun SummaryMetric(
 fun TimeSummaryCard(
     stats: ScheduledStats,
     modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    onToggle: (Boolean) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
-    val trailing: (@Composable () -> Unit)? = when (stats) {
-        is ScheduledStats.Ready -> {
-            {
-                Text(
-                    text = "${formatDurationMinutes(stats.totalMinutes.toInt())} · ${formatDurationMinutes(stats.todayMinutes.toInt())} today",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.ink,
-                    maxLines = 1,
-                )
-            }
-        }
-        is ScheduledStats.Unknown -> null
-    }
-    SummaryCardShell(title = "This week", trailing = trailing, modifier = modifier) {
+    val keyFigure = (stats as? ScheduledStats.Ready)
+        ?.let { formatDurationMinutes(it.totalMinutes.toInt()) }
+        ?: "—"
+    SummaryCardShell(
+        title = "This week",
+        keyFigure = keyFigure,
+        expanded = expanded,
+        onToggle = onToggle,
+        headerTag = "summary_card_time",
+        modifier = modifier,
+    ) {
         when (stats) {
             is ScheduledStats.Unknown -> Text(
                 text = stats.reason,
@@ -136,6 +171,12 @@ fun TimeSummaryCard(
                 color = colors.muted,
             )
             is ScheduledStats.Ready -> {
+                Text(
+                    text = "${formatDurationMinutes(stats.totalMinutes.toInt())} · ${formatDurationMinutes(stats.todayMinutes.toInt())} today",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.ink,
+                    maxLines = 1,
+                )
                 if (stats.spaces.isEmpty()) {
                     Text(
                         text = "Nothing scheduled this week",
@@ -210,9 +251,19 @@ fun TimeSummaryCard(
 fun TasksSummaryCard(
     stats: TasksStats,
     modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    onToggle: (Boolean) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
-    SummaryCardShell(title = "This week", modifier = modifier) {
+    val keyFigure = (stats as? TasksStats.Ready)?.let { "${it.open} open" } ?: "—"
+    SummaryCardShell(
+        title = "This week",
+        keyFigure = keyFigure,
+        expanded = expanded,
+        onToggle = onToggle,
+        headerTag = "summary_card_tasks",
+        modifier = modifier,
+    ) {
         when (stats) {
             is TasksStats.Unknown -> Text(
                 text = stats.reason,
@@ -249,9 +300,19 @@ fun TasksSummaryCard(
 fun HabitsSummaryCard(
     stats: HabitsStats,
     modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    onToggle: (Boolean) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
-    SummaryCardShell(title = "Done today", modifier = modifier) {
+    val keyFigure = (stats as? HabitsStats.Ready)?.let { "${it.doneToday} of ${it.total}" } ?: "—"
+    SummaryCardShell(
+        title = "Done today",
+        keyFigure = keyFigure,
+        expanded = expanded,
+        onToggle = onToggle,
+        headerTag = "summary_card_habits",
+        modifier = modifier,
+    ) {
         when (stats) {
             is HabitsStats.Unknown -> Text(
                 text = stats.reason,
@@ -310,6 +371,8 @@ fun HabitsSummaryCard(
 fun BodySummaryCard(
     stats: BodyStats,
     modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    onToggle: (Boolean) -> Unit = {},
 ) {
     val sleepValue = stats.sleepLastNightMinutes?.let { formatDurationMinutes(it) }
     val sleepHint = stats.sleepSevenDayAvgMinutes?.let { "Avg ${formatDurationMinutes(it)}" }
@@ -329,7 +392,14 @@ fun BodySummaryCard(
         )
     }
 
-    SummaryCardShell(title = "Summary", modifier = modifier) {
+    SummaryCardShell(
+        title = "Summary",
+        keyFigure = sleepValue ?: "—",
+        expanded = expanded,
+        onToggle = onToggle,
+        headerTag = "summary_card_body",
+        modifier = modifier,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

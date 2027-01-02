@@ -10,6 +10,7 @@ import com.fromsukong.everything.data.ItemSuggestionDto
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.ServerConfig
+import com.fromsukong.everything.data.SummaryCardKey
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.domain.AccountActivitySnapshot
@@ -64,11 +65,6 @@ enum class AppDestination(val id: String, val label: String) {
         fun fromId(id: String, fallback: AppDestination): AppDestination =
             entries.firstOrNull { it.id == id } ?: fallback
     }
-}
-
-enum class TimeTab(val label: String) {
-    DAY("Day"),
-    AGENDA("Agenda"),
 }
 
 enum class CaptureKind(val label: String) {
@@ -162,8 +158,8 @@ data class MainUiState(
     val trackingStatus: TrackingStatus = TrackingStatus(),
     val navStack: NavStack = NavStack.Home,
     val selectedSpace: SpaceSelection = SpaceSelection.Personal,
-    val timeTab: TimeTab = TimeTab.DAY,
     val timeSelectedDate: LocalDate? = null,
+    val expandedSummaryCards: Set<SummaryCardKey> = emptySet(),
     val blockSheet: BlockSheetState? = null,
     val eventSheet: EventSheetState? = null,
     val showSpacesSheet: Boolean = false,

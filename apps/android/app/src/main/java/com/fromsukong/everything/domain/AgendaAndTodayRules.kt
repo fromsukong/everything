@@ -2,7 +2,6 @@ package com.fromsukong.everything.domain
 
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
-import com.fromsukong.everything.calendar.formatDayGroupLabel
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.PlanBlockDto
@@ -44,51 +43,6 @@ sealed interface AgendaRow {
     ) : AgendaRow {
         override val isAllDay: Boolean = false
     }
-}
-
-data class AgendaDay(
-    val date: LocalDate,
-    val label: String,
-    val rows: List<AgendaRow>,
-)
-
-fun buildAgendaDays(
-    events: List<DeviceCalendarEvent>,
-    blocks: List<PlanBlockDto>,
-    today: LocalDate,
-    days: Int = 28,
-    space: SpaceSelection,
-    calendarSpaceMap: Map<Long, String>,
-    paraItems: List<ParaItemDto>,
-    calendarPermissionGranted: Boolean,
-    zone: ZoneId = BangkokZone,
-    calendars: List<DeviceCalendarInfo> = emptyList(),
-): List<AgendaDay> {
-    val result = mutableListOf<AgendaDay>()
-    for (offset in 0 until days.coerceAtLeast(1)) {
-        val day = today.plusDays(offset.toLong())
-        val dayBlocks = if (offset == 0) {
-            blocks
-        } else {
-            blocks.filter { parseBlockRepeatRule(it.repeat) == null }
-        }
-        val schedule = buildDaySchedule(
-            date = day,
-            events = events,
-            blocks = dayBlocks,
-            space = space,
-            calendarSpaceMap = calendarSpaceMap,
-            paraItems = paraItems,
-            calendarPermissionGranted = calendarPermissionGranted,
-            zone = zone,
-            calendars = calendars,
-        )
-        val rows = buildAgendaRowsFromSchedule(schedule, zone)
-        if (rows.isNotEmpty()) {
-            result.add(AgendaDay(date = day, label = formatDayGroupLabel(day, today), rows = rows))
-        }
-    }
-    return result
 }
 
 fun buildAgendaRowsFromSchedule(

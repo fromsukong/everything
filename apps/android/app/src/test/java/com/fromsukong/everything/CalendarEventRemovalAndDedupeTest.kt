@@ -8,7 +8,6 @@ import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.calendar.EventRemoveKind
 import com.fromsukong.everything.calendar.EventRemoveScope
-import com.fromsukong.everything.calendar.buildAllWeekDays
 import com.fromsukong.everything.calendar.buildEventRemovalDetails
 import com.fromsukong.everything.calendar.buildEventRemoveConfirmationCopy
 import com.fromsukong.everything.calendar.canRemoveCalendarEvent
@@ -21,10 +20,8 @@ import com.fromsukong.everything.calendar.planCalendarEventRemoval
 import com.fromsukong.everything.calendar.scopeEventsForSpace
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.ParaItemDto
-import com.fromsukong.everything.domain.AgendaRow
 import com.fromsukong.everything.domain.DayTimelineItem
 import com.fromsukong.everything.domain.SpaceSelection
-import com.fromsukong.everything.domain.buildAgendaDays
 import com.fromsukong.everything.domain.buildDaySchedule
 import java.time.Instant
 import java.time.LocalDate
@@ -196,7 +193,7 @@ class CalendarEventRemovalAndDedupeTest {
     }
 
     @Test
-    fun dedupeRunsAfterSpaceAndKeyFilteringAcrossDayAgendaTodayAndStrips() {
+    fun dedupeRunsAfterSpaceAndKeyFilteringAcrossDayAndTodayAndStrips() {
         val calendars = listOf(
             cal(1L, accessLevel = CalendarContract.Calendars.CAL_ACCESS_OWNER, ownerAccount = "shared@example.com"),
             cal(2L, accessLevel = CalendarContract.Calendars.CAL_ACCESS_READ, ownerAccount = "shared@example.com"),
@@ -240,18 +237,6 @@ class CalendarEventRemovalAndDedupeTest {
         )
         assertEquals(listOf(301L), dayAll.allDayEvents.map { it.id })
         assertEquals(listOf(101L, 202L), dayAll.timedItems.map { (it as DayTimelineItem.EventItem).event.id })
-
-        val agenda = buildAgendaDays(
-            events = events, blocks = emptyList(), today = today, days = 3,
-            space = SpaceSelection.Personal, calendarSpaceMap = calSpaces,
-            paraItems = paraItems, calendarPermissionGranted = true,
-            zone = BangkokZone, calendars = calendars,
-        )
-        val agendaEventIds = agenda.single().rows.filterIsInstance<AgendaRow.EventRow>().map { it.event.id }
-        assertEquals(listOf(301L, 101L), agendaEventIds)
-
-        val allWeek = buildAllWeekDays(events, today, 3, BangkokZone, calendars)
-        assertEquals(listOf(301L, 101L, 202L), allWeek.first().events.map { it.id })
     }
 
     @Test

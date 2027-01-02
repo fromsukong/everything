@@ -63,6 +63,8 @@ fun BodyScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onAddWeight: (() -> Unit)? = null,
+    summaryExpanded: Boolean = false,
+    onSummaryToggle: (Boolean) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val health = state.today?.health
@@ -103,6 +105,8 @@ fun BodyScreen(
             modifier = Modifier
                 .padding(horizontal = 20.dp)
                 .padding(top = 8.dp, bottom = 4.dp),
+            expanded = summaryExpanded,
+            onToggle = onSummaryToggle,
         )
 
         if (!state.lastHealthError.isNullOrBlank()) {

@@ -56,6 +56,8 @@ fun HabitsScreen(
     onLinkTag: (HabitProgressDto) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    summaryExpanded: Boolean = false,
+    onSummaryToggle: (Boolean) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val habitsStats = computeHabitsStats(
@@ -81,6 +83,8 @@ fun HabitsScreen(
             modifier = Modifier
                 .padding(horizontal = 20.dp)
                 .padding(top = 8.dp, bottom = 4.dp),
+            expanded = summaryExpanded,
+            onToggle = onSummaryToggle,
         )
 
         Text(

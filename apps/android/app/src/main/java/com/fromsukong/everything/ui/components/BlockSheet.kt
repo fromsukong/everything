@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,6 +94,7 @@ fun BlockSheetContent(
         mutableStateOf(defaultEventCalendarId(writableCalendars, rememberedCalendarId))
     }
     var showTaskPicker by remember { mutableStateOf(false) }
+    var showRemoveChoice by remember(existing?.id, existing?.date) { mutableStateOf(false) }
 
     val isEveryTimeEdit = !isEventMode && isRepeatingExisting && scope == BlockEditScope.EVERY_TIME
     val isThisDayEdit = !isEventMode && isRepeatingExisting && scope == BlockEditScope.THIS_DAY
@@ -288,7 +290,13 @@ fun BlockSheetContent(
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.warn,
                     modifier = Modifier
-                        .clickable { onRemove(scope) }
+                        .clickable {
+                            if (isRepeatingExisting) {
+                                showRemoveChoice = true
+                            } else {
+                                onRemove(scope)
+                            }
+                        }
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                 )
             } else {
@@ -341,6 +349,64 @@ fun BlockSheetContent(
             onConfirm = { picked ->
                 startTime = picked
                 showStartPicker = false
+            },
+        )
+    }
+
+    if (showRemoveChoice) {
+        AlertDialog(
+            onDismissRequest = { showRemoveChoice = false },
+            containerColor = colors.sheet,
+            titleContentColor = colors.ink,
+            title = {
+                Text(
+                    text = "Remove repeating block?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.ink,
+                )
+            },
+            text = {
+                Text(
+                    text = "Choose which days to remove.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Only this day",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.accent,
+                        modifier = Modifier
+                            .clickable {
+                                showRemoveChoice = false
+                                onRemove(BlockEditScope.THIS_DAY)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                    Text(
+                        text = "All days",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.warn,
+                        modifier = Modifier
+                            .clickable {
+                                showRemoveChoice = false
+                                onRemove(BlockEditScope.EVERY_TIME)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
+            },
+            dismissButton = {
+                Text(
+                    text = "Cancel",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.muted,
+                    modifier = Modifier
+                        .clickable { showRemoveChoice = false }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                )
             },
         )
     }

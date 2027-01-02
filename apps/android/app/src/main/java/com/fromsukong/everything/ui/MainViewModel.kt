@@ -29,6 +29,7 @@ import com.fromsukong.everything.data.PatchTaskOutboxPayload
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.SERVER_URL_POLICY_MESSAGE
 import com.fromsukong.everything.data.ServerConfigStore
+import com.fromsukong.everything.data.SummaryCardKey
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TasksListResponse
 import com.fromsukong.everything.data.TodayResponse
@@ -182,6 +183,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             calendarLastSentAtMs = calSync.lastSentAtMs,
             calendarSyncError = calSync.lastError,
             selectedSpace = prefs.selectedSpace,
+            expandedSummaryCards = prefs.expandedSummaryCards,
         )
     }
 
@@ -650,7 +652,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setTimeTab(tab: TimeTab) { _uiState.update { it.copy(timeTab = tab) } }
+    fun setSummaryExpanded(key: SummaryCardKey, expanded: Boolean) {
+        uiPrefs.setSummaryExpanded(key, expanded)
+        _uiState.update { state ->
+            state.copy(
+                expandedSummaryCards = if (expanded) {
+                    state.expandedSummaryCards + key
+                } else {
+                    state.expandedSummaryCards - key
+                },
+            )
+        }
+    }
     fun setTimeDate(date: java.time.LocalDate) {
         _uiState.update { it.copy(timeSelectedDate = date) }
         viewModelScope.launch(Dispatchers.IO) {

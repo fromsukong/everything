@@ -1,11 +1,14 @@
 package com.fromsukong.everything
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -218,6 +221,30 @@ class AccountHistoryAndInfoUiTest {
             ),
             nowInstant = now,
         )
+    }
+
+    private fun setSummaryPage(route: NavRoute) {
+        val uiState = mutableStateOf(demoState(navStack = NavStack.Home.push(route)))
+        composeRule.setContent {
+            EverythingTheme(darkTheme = false) {
+                EverythingApp(
+                    state = uiState.value,
+                    actions = EverythingAppActions(
+                        onSummaryToggle = { key, expanded ->
+                            val current = uiState.value
+                            uiState.value = current.copy(
+                                expandedSummaryCards = if (expanded) {
+                                    current.expandedSummaryCards + key
+                                } else {
+                                    current.expandedSummaryCards - key
+                                },
+                            )
+                        },
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     @Test
@@ -547,14 +574,10 @@ class AccountHistoryAndInfoUiTest {
     @Test
     fun sectionSummariesAppearOnTimeTasksHabitsAndBodyPages() {
         // Time
-        composeRule.setContent {
-            EverythingTheme(darkTheme = false) {
-                EverythingApp(
-                    state = demoState(navStack = NavStack.Home.push(NavRoute.Time)),
-                    actions = EverythingAppActions(),
-                )
-            }
-        }
+        setSummaryPage(NavRoute.Time)
+        composeRule.onNodeWithText("6h").assertIsDisplayed()
+        composeRule.onNodeWithText("6h · 3h today").assertDoesNotExist()
+        composeRule.onNodeWithTag("summary_card_time").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("6h · 3h today").assertIsDisplayed()
         composeRule.onNodeWithText("Studio Site").assertIsDisplayed()
@@ -563,14 +586,10 @@ class AccountHistoryAndInfoUiTest {
 
     @Test
     fun tasksSummaryCardLight() {
-        composeRule.setContent {
-            EverythingTheme(darkTheme = false) {
-                EverythingApp(
-                    state = demoState(navStack = NavStack.Home.push(NavRoute.Tasks)),
-                    actions = EverythingAppActions(),
-                )
-            }
-        }
+        setSummaryPage(NavRoute.Tasks)
+        composeRule.onNodeWithText("2 open").assertIsDisplayed()
+        composeRule.onNodeWithText("Done").assertDoesNotExist()
+        composeRule.onNodeWithTag("summary_card_tasks").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Done").assertIsDisplayed()
         composeRule.onNodeWithText("Open").assertIsDisplayed()
@@ -580,37 +599,31 @@ class AccountHistoryAndInfoUiTest {
 
     @Test
     fun habitsSummaryCardLight() {
-        composeRule.setContent {
-            EverythingTheme(darkTheme = false) {
-                EverythingApp(
-                    state = demoState(navStack = NavStack.Home.push(NavRoute.Habits)),
-                    actions = EverythingAppActions(),
-                )
-            }
-        }
-        composeRule.waitForIdle()
+        setSummaryPage(NavRoute.Habits)
         composeRule.onNodeWithText("DONE TODAY").assertIsDisplayed()
         composeRule.onNodeWithText("2 of 3").assertIsDisplayed()
+        composeRule.onNodeWithTag("summary_card_habits").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("2 of 3").assertCountEquals(2)
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/habits_summary_light.png")
     }
 
     @Test
     fun bodySummaryCardLight() {
-        composeRule.setContent {
-            EverythingTheme(darkTheme = false) {
-                EverythingApp(
-                    state = demoState(navStack = NavStack.Home.push(NavRoute.Body)),
-                    actions = EverythingAppActions(),
-                )
-            }
-        }
+        setSummaryPage(NavRoute.Body)
+        composeRule.onAllNodesWithText("7h 38m").assertCountEquals(1)
+        composeRule.onAllNodesWithText("71.4 kg").assertCountEquals(1)
+        composeRule.onNodeWithText("-1.4 kg (30d)").assertDoesNotExist()
+        composeRule.onNodeWithText("6,420").assertDoesNotExist()
+        composeRule.onNodeWithText("Avg 8,150").assertDoesNotExist()
+        composeRule.onNodeWithTag("summary_card_body").performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithText("7h 38m").onFirst().assertIsDisplayed()
-        composeRule.onAllNodesWithText("71.4 kg").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("7h 38m").assertCountEquals(2)
+        composeRule.onAllNodesWithText("71.4 kg").assertCountEquals(2)
         composeRule.onNodeWithText("-1.4 kg (30d)").assertIsDisplayed()
         composeRule.onNodeWithText("6,420").assertIsDisplayed()
         composeRule.onNodeWithText("Avg 8,150").assertIsDisplayed()
-        composeRule.onNodeWithText("3").assertIsDisplayed()
+        composeRule.onAllNodesWithText("3").onFirst().assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/body_summary_light.png")
     }
 }

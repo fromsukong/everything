@@ -176,8 +176,8 @@ class MainActivity : ComponentActivity() {
                         onOpenSpaces = { viewModel.setSpacesSheetVisible(true) },
                         onDismissSpaces = { viewModel.setSpacesSheetVisible(false) },
                         onSelectSpace = viewModel::selectSpace,
-                        onTimeTabChange = viewModel::setTimeTab,
                         onTimeDateChange = viewModel::setTimeDate,
+                        onSummaryToggle = viewModel::setSummaryExpanded,
                         onEventClick = viewModel::openEventSheet,
                         onOpenEventInCalendarApp = { ev -> openDeviceCalendarEvent(this@MainActivity, ev) },
                         onRequestRemoveEvent = {
