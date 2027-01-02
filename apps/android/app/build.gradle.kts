@@ -48,6 +48,9 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("roborazzi.test.record", project.findProperty("roborazzi.test.record")?.toString() ?: "false")
+                // Robolectric downloads its Android runtime while testing, and Maven Central
+                // often refuses CI runners; Google's mirror serves the same files.
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
             }
         }
     }
