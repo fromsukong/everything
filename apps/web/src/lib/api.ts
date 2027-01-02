@@ -7,6 +7,8 @@ import {
 } from '@everything/api-contract';
 import { formatIsoDateKey } from './bkk';
 import { type ServerConfig, isAllowedServerUrl, normalizeBaseUrl } from './config';
+import { type MoneyMonth, parseMoneyMonth } from './money';
+import type { MoneyOverrideBody, MoneyRuleBody } from './money-actions';
 import type {
   BlockRepeatRule,
   CreateBlockRequest,
@@ -294,6 +296,34 @@ export function createApiClient(config: ServerConfig) {
         }
         throw error;
       }
+    },
+
+    async getMoneyMonth(month: string, space: string): Promise<MoneyMonth> {
+      const params = new URLSearchParams({ month, space });
+      const payload = await request(`/v1/money/month?${params.toString()}`, { method: 'GET' });
+      const view = parseMoneyMonth(payload);
+      if (!view) {
+        throw new ApiError(200, 'Unexpected response from GET /v1/money/month.');
+      }
+      return view;
+    },
+
+    async setMoneyBudget(space: string, amountSatang: number): Promise<void> {
+      await request(`/v1/money/budgets/${encodeURIComponent(space)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ amountSatang }),
+      });
+    },
+
+    async setMoneyRule(body: MoneyRuleBody): Promise<void> {
+      await request('/v1/money/rules', { method: 'PUT', body: JSON.stringify(body) });
+    },
+
+    async setMoneyTransaction(id: string, body: MoneyOverrideBody): Promise<void> {
+      await request(`/v1/money/transactions/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
     },
   };
 }

@@ -1,11 +1,16 @@
 <script lang="ts">
   import type { ParaItem } from '@everything/api-contract';
+  import { page } from '$app/state';
+  import { NAV_ITEMS } from '$lib/nav';
   import { ALL_SPACE_KEY, PERSONAL_SPACE_KEY, spaceStorageKey } from '$lib/spaces';
   import type { CalendarViewMode, SpaceSelection } from '$lib/types';
 
   interface Props {
     periodTitle: string;
-    view: CalendarViewMode;
+    /** Calendar only: omit to hide the Day | Week | Month switch. */
+    view?: CalendarViewMode;
+    todayLabel?: string;
+    todayTitle?: string;
     space: SpaceSelection;
     activeProjects: ParaItem[];
     statusLabel: string;
@@ -13,7 +18,7 @@
     onToday: () => void;
     onPrev: () => void;
     onNext: () => void;
-    onChangeView: (view: CalendarViewMode) => void;
+    onChangeView?: (view: CalendarViewMode) => void;
     onChangeSpace: (key: string) => void;
     onOpenSettings: () => void;
   }
@@ -21,6 +26,8 @@
   let {
     periodTitle,
     view,
+    todayLabel = 'Today',
+    todayTitle = 'Today (t)',
     space,
     activeProjects,
     statusLabel,
@@ -34,6 +41,8 @@
   }: Props = $props();
 
   const selectedSpaceKey = $derived(spaceStorageKey(space));
+  /** "Offline (read-only)" becomes "Offline" in a narrow window; the tooltip keeps all of it. */
+  const shortStatusLabel = $derived(statusLabel.replace(/\s*\(.*\)$/, ''));
 </script>
 
 <header class="topbar">
@@ -43,7 +52,19 @@
       <span class="brand-name">everything</span>
     </div>
 
-    <button type="button" class="today-btn" onclick={onToday} title="Today (t)">Today</button>
+    <nav class="app-nav" aria-label="Pages">
+      {#each NAV_ITEMS as item (item.href)}
+        <a
+          class="nav-link"
+          href={item.href}
+          aria-current={page.url.pathname === item.href ? 'page' : undefined}
+        >
+          {item.label}
+        </a>
+      {/each}
+    </nav>
+
+    <button type="button" class="today-btn" onclick={onToday} title={todayTitle}>{todayLabel}</button>
 
     <div class="nav-arrows">
       <button type="button" class="icon-btn" onclick={onPrev} aria-label="Previous" title="Previous (←)">
@@ -63,38 +84,43 @@
 
   <div class="right">
     {#if statusKind !== 'live'}
-      <span class={`status-pill status-${statusKind}`} title={statusLabel}>{statusLabel}</span>
+      <span class={`status-pill status-${statusKind}`} title={statusLabel}>
+        <span class="status-full">{statusLabel}</span>
+        <span class="status-short">{shortStatusLabel}</span>
+      </span>
     {/if}
 
-    <div class="view-switch" role="group" aria-label="Calendar view">
-      <button
-        type="button"
-        class={['view-btn', { active: view === 'day' }]}
-        aria-pressed={view === 'day'}
-        onclick={() => onChangeView('day')}
-        title="Day view (d)"
-      >
-        Day
-      </button>
-      <button
-        type="button"
-        class={['view-btn', { active: view === 'week' }]}
-        aria-pressed={view === 'week'}
-        onclick={() => onChangeView('week')}
-        title="Week view (w)"
-      >
-        Week
-      </button>
-      <button
-        type="button"
-        class={['view-btn', { active: view === 'month' }]}
-        aria-pressed={view === 'month'}
-        onclick={() => onChangeView('month')}
-        title="Month view (m)"
-      >
-        Month
-      </button>
-    </div>
+    {#if view !== undefined}
+      <div class="view-switch" role="group" aria-label="Calendar view">
+        <button
+          type="button"
+          class={['view-btn', { active: view === 'day' }]}
+          aria-pressed={view === 'day'}
+          onclick={() => onChangeView?.('day')}
+          title="Day view (d)"
+        >
+          Day
+        </button>
+        <button
+          type="button"
+          class={['view-btn', { active: view === 'week' }]}
+          aria-pressed={view === 'week'}
+          onclick={() => onChangeView?.('week')}
+          title="Week view (w)"
+        >
+          Week
+        </button>
+        <button
+          type="button"
+          class={['view-btn', { active: view === 'month' }]}
+          aria-pressed={view === 'month'}
+          onclick={() => onChangeView?.('month')}
+          title="Month view (m)"
+        >
+          Month
+        </button>
+      </div>
+    {/if}
 
     <label class="space-wrap">
       <span class="sr-only">Space</span>
@@ -152,12 +178,49 @@
     min-width: 0;
   }
 
+  /* When space runs out the title truncates; the controls on the right stay on screen. */
+  .right {
+    flex-shrink: 0;
+  }
+
   .brand {
     display: flex;
     align-items: center;
     gap: 9px;
-    margin-right: 20px;
+    margin-right: 8px;
     user-select: none;
+  }
+
+  .app-nav {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-right: 8px;
+    flex-shrink: 0;
+  }
+
+  .nav-link {
+    padding: 7px 12px;
+    border-radius: 999px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .nav-link:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .nav-link[aria-current='page'] {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+
+  .nav-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .brand-mark {
@@ -299,6 +362,72 @@
 
   .space-select:hover {
     background: var(--surface-hover);
+  }
+
+  .status-short {
+    display: none;
+  }
+
+  /* The desktop window opens at 1160px and can be as narrow as 820px. */
+  @media (max-width: 1159px) {
+    .brand-name,
+    .status-full {
+      display: none;
+    }
+
+    .status-short {
+      display: inline;
+    }
+
+    .brand {
+      margin-right: 0;
+    }
+
+    .app-nav {
+      margin-right: 0;
+    }
+
+    .nav-link,
+    .view-btn {
+      padding-left: 9px;
+      padding-right: 9px;
+    }
+
+    .today-btn {
+      padding: 0 12px;
+    }
+
+    .space-select {
+      max-width: 130px;
+    }
+  }
+
+  @media (max-width: 959px) {
+    .topbar {
+      padding: 0 10px;
+      gap: 8px;
+    }
+
+    .left,
+    .right {
+      gap: 4px;
+    }
+
+    .brand {
+      display: none;
+    }
+
+    .period-title {
+      font-size: 16px;
+    }
+
+    .nav-arrows .icon-btn {
+      width: 30px;
+    }
+
+    .space-select {
+      max-width: 112px;
+    }
   }
 
   .sr-only {

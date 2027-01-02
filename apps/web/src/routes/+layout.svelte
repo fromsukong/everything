@@ -21,6 +21,7 @@
     --accent-soft: #e8f0fe;
     --accent-text: #1967d2;
     --now-color: #ea4335;
+    --warn: #a15c00;
     --danger: #c5221f;
     --danger-soft: #fce8e6;
     --danger-border: #f6aea9;
@@ -75,6 +76,7 @@
       --accent-soft: rgba(138, 180, 248, 0.16);
       --accent-text: #aecbfa;
       --now-color: #f28b82;
+      --warn: #fdc69c;
       --danger: #f28b82;
       --danger-soft: rgba(242, 139, 130, 0.15);
       --danger-border: rgba(242, 139, 130, 0.4);

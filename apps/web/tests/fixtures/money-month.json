@@ -1,0 +1,112 @@
+{
+  "budgetSatang": 3500000,
+  "debtPaidSatang": 0,
+  "history": [
+    {
+      "month": "2026-08",
+      "spentSatang": 1204105
+    },
+    {
+      "month": "2026-09",
+      "spentSatang": 1334425
+    },
+    {
+      "month": "2026-10",
+      "spentSatang": 1269265
+    },
+    {
+      "month": "2026-11",
+      "spentSatang": 1464745
+    },
+    {
+      "month": "2026-12",
+      "spentSatang": 1377865
+    },
+    {
+      "month": "2027-01",
+      "spentSatang": 287950
+    }
+  ],
+  "incomeSatang": 50000,
+  "leftSatang": 3212050,
+  "month": "2027-01",
+  "ownTransferSatang": 0,
+  "payees": [
+    {
+      "count": 1,
+      "name": "ร้านตัวอย่าง อาหาร",
+      "spentSatang": 125050
+    },
+    {
+      "count": 1,
+      "name": "Withdrawal",
+      "spentSatang": 120000
+    },
+    {
+      "count": 1,
+      "name": "SAMPLE BOOKSHOP",
+      "spentSatang": 34900
+    },
+    {
+      "count": 1,
+      "name": "EXAMPLE CAFE",
+      "spentSatang": 8000
+    }
+  ],
+  "provisionalSatang": 287950,
+  "space": "personal",
+  "spentSatang": 287950,
+  "statementThrough": "2026-12-31",
+  "transactions": [
+    {
+      "amountSatang": -34900,
+      "id": "notif:f3ccaa7b-4b95-4aba-b62a-34ec8f4d7e5c",
+      "name": "SAMPLE BOOKSHOP",
+      "note": "notebook",
+      "occurredAt": "2027-01-02T10:15:00+07:00",
+      "provisional": true,
+      "space": "personal",
+      "treatment": "spend"
+    },
+    {
+      "amountSatang": 50000,
+      "id": "notif:f3a558d6-8dad-4f60-aacc-c5e1173120dc",
+      "name": "Deposit",
+      "note": null,
+      "occurredAt": "2027-01-02T09:00:00+07:00",
+      "provisional": true,
+      "space": "personal",
+      "treatment": "income"
+    },
+    {
+      "amountSatang": -125050,
+      "id": "notif:c02d4af6-d6e5-4050-97b4-f0b9445369d7",
+      "name": "ร้านตัวอย่าง อาหาร",
+      "note": "lunch",
+      "occurredAt": "2027-01-01T13:30:00+07:00",
+      "provisional": true,
+      "space": "personal",
+      "treatment": "spend"
+    },
+    {
+      "amountSatang": -8000,
+      "id": "notif:c0a8f314-c2f8-41a2-83f8-90c4b0662010",
+      "name": "EXAMPLE CAFE",
+      "note": "coffee",
+      "occurredAt": "2027-01-01T12:00:00+07:00",
+      "provisional": true,
+      "space": "personal",
+      "treatment": "spend"
+    },
+    {
+      "amountSatang": -120000,
+      "id": "notif:65f7d290-6823-49cc-b31e-76e780ab155d",
+      "name": "Withdrawal",
+      "note": null,
+      "occurredAt": "2027-01-01T11:00:00+07:00",
+      "provisional": true,
+      "space": "personal",
+      "treatment": "spend"
+    }
+  ]
+}

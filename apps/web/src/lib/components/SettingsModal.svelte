@@ -21,7 +21,7 @@
   let statusMessage = $state('');
 
   const issueTokenCmd =
-    'everything-server issue-token desktop "read:para,read:calendar,read:tasks,write:plan"';
+    'everything-server issue-token desktop "read:para,read:calendar,read:tasks,write:plan,read:money,write:money"';
 
   $effect(() => {
     if (open) {

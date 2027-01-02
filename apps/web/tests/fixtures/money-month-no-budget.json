@@ -1,0 +1,82 @@
+{
+  "budgetSatang": null,
+  "debtPaidSatang": 0,
+  "history": [
+    {
+      "month": "2026-07",
+      "spentSatang": 0
+    },
+    {
+      "month": "2026-08",
+      "spentSatang": 386400
+    },
+    {
+      "month": "2026-09",
+      "spentSatang": 552000
+    },
+    {
+      "month": "2026-10",
+      "spentSatang": 469200
+    },
+    {
+      "month": "2026-11",
+      "spentSatang": 717600
+    },
+    {
+      "month": "2026-12",
+      "spentSatang": 607200
+    }
+  ],
+  "incomeSatang": 0,
+  "leftSatang": null,
+  "month": "2026-12",
+  "ownTransferSatang": 0,
+  "payees": [
+    {
+      "count": 2,
+      "name": "EXAMPLE MART",
+      "spentSatang": 343200
+    },
+    {
+      "count": 1,
+      "name": "SAMPLE HARDWARE",
+      "spentSatang": 264000
+    }
+  ],
+  "provisionalSatang": 0,
+  "space": "proj-everything",
+  "spentSatang": 607200,
+  "statementThrough": "2026-12-31",
+  "transactions": [
+    {
+      "amountSatang": -205700,
+      "id": "7fc09f94-02c6-47e8-aa16-73b9ad9c9a67",
+      "name": "EXAMPLE MART",
+      "note": null,
+      "occurredAt": "2026-12-19T20:15:00+07:00",
+      "provisional": false,
+      "space": "proj-everything",
+      "treatment": "spend"
+    },
+    {
+      "amountSatang": -264000,
+      "id": "9ed8fdd2-d426-4bbe-9e8d-477faa1bc0da",
+      "name": "SAMPLE HARDWARE",
+      "note": null,
+      "occurredAt": "2026-12-11T13:00:00+07:00",
+      "provisional": false,
+      "space": "proj-everything",
+      "treatment": "spend"
+    },
+    {
+      "amountSatang": -137500,
+      "id": "6f573fd4-9143-412e-a963-4c7d0c9b639c",
+      "name": "EXAMPLE MART",
+      "note": null,
+      "occurredAt": "2026-12-03T12:10:00+07:00",
+      "provisional": false,
+      "space": "proj-everything",
+      "treatment": "spend"
+    }
+  ]
+}
