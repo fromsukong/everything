@@ -6,6 +6,7 @@ import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.ItemSuggestionDto
 import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TodayResponse
@@ -47,6 +48,11 @@ enum class TimeMode(val id: String) {
     }
 }
 
+enum class TimeTab(val label: String) {
+    DAY("Day"),
+    AGENDA("Agenda"),
+}
+
 enum class CaptureKind(val label: String) {
     TASK("Task"),
     WEIGHT("Weight"),
@@ -72,6 +78,7 @@ data class MainUiState(
     val config: ServerConfig = ServerConfig(baseUrl = "", bearerToken = "", deviceId = ""),
     val today: TodayResponse? = null,
     val allTasks: List<TaskDto> = emptyList(),
+    val blocks: List<PlanBlockDto> = emptyList(),
     val paraItems: List<ParaItemDto> = emptyList(),
     val itemSuggestions: List<ItemSuggestionDto> = emptyList(),
     val snapshotFetchedAtMs: Long? = null,
@@ -100,6 +107,9 @@ data class MainUiState(
     val pinnedSlot2: AppDestination = AppDestination.TIME,
     val selectedSpace: SpaceSelection = SpaceSelection.Personal,
     val timeMode: TimeMode = TimeMode.KEY,
+    val timeTab: TimeTab = TimeTab.DAY,
+    val timeSelectedDate: LocalDate? = null,
+    val blockSheet: BlockSheetState? = null,
     val showAppsSheet: Boolean = false,
     val showSpacesSheet: Boolean = false,
     val showQuickCaptureSheet: Boolean = false,
@@ -137,6 +147,9 @@ data class MainUiState(
             ?.takeIf { it.length >= 10 }
             ?.let { runCatching { LocalDate.parse(it.substring(0, 10)) }.getOrNull() }
             ?: nowInstant.atZone(BangkokZone).toLocalDate()
+
+    val effectiveTimeDate: LocalDate
+        get() = timeSelectedDate ?: todayBkk
 }
 
 private val SpaceAccentPalette: List<Color> = listOf(

@@ -20,21 +20,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.filterCalendarsForSpace
 import com.fromsukong.everything.calendar.keyCalendarIdsInSpace
-import com.fromsukong.everything.calendar.scopeEventsForSpace
 import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.formatAsOfTimeBkk
 import com.fromsukong.everything.data.issueBadgeLabel
+import com.fromsukong.everything.domain.AgendaRow
 import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.domain.buildDaySchedule
 import com.fromsukong.everything.domain.buildSevenNightPills
 import com.fromsukong.everything.domain.buildTaskSecondLine
-import com.fromsukong.everything.domain.computeTodayHeadline
+import com.fromsukong.everything.domain.computeTodayHeadlineFromIntervals
 import com.fromsukong.everything.domain.isTaskDueToday
 import com.fromsukong.everything.domain.isTaskOverdue
 import com.fromsukong.everything.domain.orderTasks
 import com.fromsukong.everything.domain.partitionTasksForSpace
-import com.fromsukong.everything.domain.remainingTodayEvents
+import com.fromsukong.everything.domain.remainingTodayRows
 import com.fromsukong.everything.domain.taskSpaceLabel
+import com.fromsukong.everything.domain.todayIntervalsFromSchedule
 import com.fromsukong.everything.domain.weightSevenDayDelta
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.ui.EverythingThemeTokens
@@ -56,6 +59,7 @@ fun TodayScreen(
     onOpenSpaces: () -> Unit,
     onTimeModeChange: (TimeMode) -> Unit,
     onOpenTime: () -> Unit,
+    onSelectBlock: (PlanBlockDto) -> Unit = {},
     onOpenTasks: () -> Unit,
     onOpenBody: () -> Unit,
     onOpenMoney: () -> Unit,
@@ -90,17 +94,24 @@ fun TodayScreen(
         calendarSpaceMap = state.calendarSpaceIds,
         activeProjectIds = activeProjectIds,
     )
-    val scopedEvents = scopeEventsForSpace(
+    val todaySchedule = buildDaySchedule(
+        date = today,
         events = state.calendarEvents,
+        blocks = state.blocks,
         space = effectiveSpace,
         useKeyMode = state.timeMode == TimeMode.KEY,
         keyCalendarIds = state.keyCalendarIds,
         calendarSpaceMap = state.calendarSpaceIds,
-        activeProjectIds = activeProjectIds,
+        paraItems = state.paraItems,
         calendarPermissionGranted = state.calendarPermissionGranted,
+        zone = BangkokZone,
     )
-    val headline = computeTodayHeadline(scopedEvents, state.nowInstant, BangkokZone)
-    val remainingEvents = remainingTodayEvents(scopedEvents, state.nowInstant, BangkokZone)
+    val headline = computeTodayHeadlineFromIntervals(
+        intervals = todayIntervalsFromSchedule(todaySchedule),
+        now = state.nowInstant,
+        zone = BangkokZone,
+    )
+    val remainingRows = remainingTodayRows(todaySchedule, state.nowInstant, BangkokZone)
 
     val sourceTasks = state.allTasks.ifEmpty { state.today?.topTasks.orEmpty() }
         .filterNot { it.id in state.optimisticallyCompletedIds }
@@ -193,18 +204,26 @@ fun TodayScreen(
             },
         )
         when {
-            !state.calendarPermissionGranted -> QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
-            isProjectSpace && calendarsInSpace.isEmpty() ->
+            !state.calendarPermissionGranted && remainingRows.isEmpty() ->
+                QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
+            isProjectSpace && calendarsInSpace.isEmpty() && remainingRows.isEmpty() ->
                 QuietActionRow("No calendar in this space yet", "Settings", onOpenSettings)
-            !isProjectSpace && state.timeMode == TimeMode.KEY && spaceKeyCalendarIds.isEmpty() ->
+            !isProjectSpace && state.timeMode == TimeMode.KEY && spaceKeyCalendarIds.isEmpty() && remainingRows.isEmpty() ->
                 QuietActionRow("Choose key calendars", "Choose", onOpenKeyCalendars)
-            remainingEvents.isEmpty() -> QuietActionRow("Clear for the rest of today", null, onOpenTime)
+            remainingRows.isEmpty() -> QuietActionRow("Clear for the rest of today", null, onOpenTime)
             else -> {
-                remainingEvents.take(3).forEach { event ->
-                    TodayEventRow(event = event, onClick = onOpenTime)
+                if (!state.calendarPermissionGranted) {
+                    QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
                 }
-                if (remainingEvents.size > 3) {
-                    QuietActionRow("+${remainingEvents.size - 3} more", null, onOpenTime)
+                remainingRows.take(3).forEach { row ->
+                    when (row) {
+                        is AgendaRow.EventRow -> TodayEventRow(event = row.event, onClick = onOpenTime)
+                        is AgendaRow.BlockRow -> AgendaBlockItemRow(row = row, onClick = { onSelectBlock(row.block) })
+                        is AgendaRow.StripRow -> AgendaStripItemRow(row = row, onClick = onOpenTime)
+                    }
+                }
+                if (remainingRows.size > 3) {
+                    QuietActionRow("+${remainingRows.size - 3} more", null, onOpenTime)
                 }
             }
         }

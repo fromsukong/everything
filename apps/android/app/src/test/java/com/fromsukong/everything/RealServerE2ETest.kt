@@ -13,6 +13,10 @@ import com.fromsukong.everything.data.OutboxEntity
 import com.fromsukong.everything.data.OutboxKind
 import com.fromsukong.everything.data.ServerConfigStore
 import com.fromsukong.everything.data.SleepLogRequest
+import com.fromsukong.everything.domain.BlockDraft
+import com.fromsukong.everything.domain.BlockEditScope
+import com.fromsukong.everything.domain.buildBlockRemoveMutations
+import com.fromsukong.everything.domain.buildBlockSaveMutations
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectGateway
 import com.fromsukong.everything.health.HealthConnectReader
@@ -22,6 +26,7 @@ import com.fromsukong.everything.money.NotificationSnapshot
 import com.fromsukong.everything.money.ParsedStatement
 import com.fromsukong.everything.money.StatementImport
 import com.fromsukong.everything.sync.SyncWorker
+import com.fromsukong.everything.ui.enqueueBlockMutations
 import com.fromsukong.everything.ui.enqueueCreateTask
 import com.fromsukong.everything.ui.enqueueRescheduleTask
 import com.fromsukong.everything.ui.enqueueSetTaskItemDone
@@ -350,5 +355,84 @@ class RealServerE2ETest {
         val suggestions = api.fetchItemSuggestions(configStore.load(), limit = 20).getOrThrow().suggestions
         val normTitles = suggestions.map { it.title.trim().lowercase() }.toSet()
         assertTrue("milk" in normTitles && "eggs" in normTitles)
+    }
+
+    @Test
+    fun timeBlocksCreateEditOneDaySkipAndRemoveEndToEnd() = runTest {
+        val dao = db.outboxDao()
+        val seriesId = "blk-e2e-${UUID.randomUUID()}"
+        val today = java.time.LocalDate.of(2027, 1, 10)
+        val tomorrow = today.plusDays(1)
+
+        // 1. Create a repeating block while server is unreachable.
+        configStore.save("http://127.0.0.1:1", testToken, deviceId)
+        val createMutations = buildBlockSaveMutations(
+            existing = null,
+            scope = BlockEditScope.THIS_DAY,
+            draft = BlockDraft(
+                title = "E2E Daily Focus",
+                date = today,
+                startTime = java.time.LocalTime.of(9, 0),
+                durationMinutes = 60,
+                repeat = "daily",
+            ),
+            newId = { seriesId },
+        )
+        enqueueBlockMutations(dao, context, isConfigured = false, mutations = createMutations)
+        assertTrue(SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth).shouldRetry)
+        assertEquals(1, dao.listAll().size)
+
+        // 2. Reconnect, flush, and read occurrences back including seriesStartIso.
+        configStore.save(testUrl, testToken, deviceId)
+        val flushedCreate = SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth)
+        assertEquals(1, flushedCreate.flushedCount)
+        assertTrue(dao.listAll().isEmpty())
+
+        val initialOccs = api.listBlocks(configStore.load(), today.toString(), tomorrow.toString())
+            .getOrThrow().blocks.filter { it.id == seriesId }
+        assertEquals(2, initialOccs.size)
+        assertEquals("2027-01-10T09:00:00+07:00", initialOccs[1].seriesStartIso)
+
+        // 3. Edit one day (tomorrow) -> creates one-off then skips tomorrow in FIFO order.
+        val oneOffId = "blk-e2e-oneoff-${UUID.randomUUID()}"
+        val editOneDay = buildBlockSaveMutations(
+            existing = initialOccs[1],
+            scope = BlockEditScope.THIS_DAY,
+            draft = BlockDraft(
+                title = "E2E Moved One Day",
+                date = tomorrow,
+                startTime = java.time.LocalTime.of(14, 0),
+                durationMinutes = 90,
+            ),
+            newId = { oneOffId },
+        )
+        enqueueBlockMutations(dao, context, isConfigured = false, mutations = editOneDay)
+        assertEquals(2, SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth).flushedCount)
+
+        val afterEdit = api.listBlocks(configStore.load(), today.toString(), tomorrow.toString()).getOrThrow().blocks
+        assertEquals(1, afterEdit.count { it.id == seriesId && it.date == today.toString() })
+        assertEquals(0, afterEdit.count { it.id == seriesId && it.date == tomorrow.toString() })
+        val oneOff = afterEdit.single { it.id == oneOffId }
+        assertEquals("E2E Moved One Day", oneOff.title)
+        assertNull(oneOff.repeat)
+
+        // 4. Skip today on the repeating series directly.
+        enqueueBlockMutations(
+            dao, context, isConfigured = false,
+            mutations = buildBlockRemoveMutations(initialOccs[0], BlockEditScope.THIS_DAY),
+        )
+        assertEquals(1, SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth).flushedCount)
+        val afterSkip = api.listBlocks(configStore.load(), today.toString(), tomorrow.toString()).getOrThrow().blocks
+        assertTrue(afterSkip.none { it.id == seriesId })
+
+        // 5. Remove both the repeating series and the one-off block.
+        enqueueBlockMutations(
+            dao, context, isConfigured = false,
+            mutations = buildBlockRemoveMutations(initialOccs[0], BlockEditScope.EVERY_TIME) +
+                buildBlockRemoveMutations(oneOff, BlockEditScope.EVERY_TIME),
+        )
+        assertEquals(2, SyncWorker.syncNow(context, api, dao, configStore, unavailableHealth).flushedCount)
+        val afterRemove = api.listBlocks(configStore.load(), today.toString(), tomorrow.toString()).getOrThrow().blocks
+        assertTrue(afterRemove.none { it.id == seriesId || it.id == oneOffId })
     }
 }

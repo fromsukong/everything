@@ -457,11 +457,14 @@ async fn range_expansion_with_skip_and_bounds() -> Result<(), Box<dyn std::error
     assert_eq!(blocks[0]["repeat"], Value::Null);
     assert_eq!(blocks[0]["taskId"], Value::Null);
     assert_eq!(blocks[0]["paraItemId"], Value::Null);
+    assert_eq!(blocks[0]["seriesStartIso"], "2027-01-07T23:00:00+07:00");
     assert_eq!(blocks[1]["id"], "blk-wd");
     assert_eq!(blocks[1]["date"], "2027-01-08");
     assert_eq!(blocks[1]["repeat"], "weekdays");
+    assert_eq!(blocks[1]["seriesStartIso"], "2027-01-08T09:00:00+07:00");
     assert_eq!(blocks[2]["id"], "blk-wd");
     assert_eq!(blocks[2]["date"], "2027-01-12");
+    assert_eq!(blocks[2]["seriesStartIso"], "2027-01-08T09:00:00+07:00");
 
     // Range boundary checks: 62 inclusive days OK, 63 rejected, reversed rejected.
     let (st, _) = http_json(

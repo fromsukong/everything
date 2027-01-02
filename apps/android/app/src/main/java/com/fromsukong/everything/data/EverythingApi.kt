@@ -228,6 +228,80 @@ class EverythingApi(
             EverythingJson.decodeFromString<ItemSuggestionsResponse>(raw)
         }
 
+    suspend fun listBlocks(
+        config: ServerConfig,
+        from: String,
+        to: String,
+    ): Result<BlocksListResponse> =
+        executeGet(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "blocks"),
+            bearerToken = config.bearerToken,
+            queryParams = mapOf("from" to from, "to" to to),
+        ) { raw ->
+            EverythingJson.decodeFromString<BlocksListResponse>(raw)
+        }
+
+    suspend fun createBlock(
+        config: ServerConfig,
+        payload: CreateBlockRequest,
+        idempotencyKey: String? = null,
+    ): Result<BlockResponse> =
+        executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "blocks"),
+            bearerToken = config.bearerToken,
+            jsonBody = EverythingJson.encodeToString(payload),
+            idempotencyKey = idempotencyKey,
+        ) { raw ->
+            EverythingJson.decodeFromString<BlockResponse>(raw)
+        }
+
+    suspend fun patchBlock(
+        config: ServerConfig,
+        payload: PatchBlockOutboxPayload,
+        idempotencyKey: String? = null,
+    ): Result<BlockResponse> =
+        executePatch(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "blocks", payload.blockId),
+            bearerToken = config.bearerToken,
+            jsonBody = buildPatchBlockJson(payload),
+            idempotencyKey = idempotencyKey,
+        ) { raw ->
+            EverythingJson.decodeFromString<BlockResponse>(raw)
+        }
+
+    suspend fun removeBlock(
+        config: ServerConfig,
+        blockId: String,
+        idempotencyKey: String? = null,
+    ): Result<Unit> =
+        executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "blocks", blockId, "remove"),
+            bearerToken = config.bearerToken,
+            jsonBody = "",
+            idempotencyKey = idempotencyKey,
+        ) { Unit }
+
+    suspend fun skipBlock(
+        config: ServerConfig,
+        payload: SkipBlockOutboxPayload,
+        idempotencyKey: String? = null,
+    ): Result<Unit> {
+        val body = buildJsonObject {
+            put("date", JsonPrimitive(payload.date))
+        }.toString()
+        return executePost(
+            baseUrl = config.baseUrl,
+            pathSegments = listOf("v1", "blocks", payload.blockId, "skip"),
+            bearerToken = config.bearerToken,
+            jsonBody = body,
+            idempotencyKey = idempotencyKey,
+        ) { Unit }
+    }
+
     suspend fun postSleep(
         config: ServerConfig,
         payload: SleepLogRequest,

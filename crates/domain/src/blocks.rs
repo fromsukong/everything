@@ -45,6 +45,7 @@ pub struct PlanBlockOccurrence {
     pub repeat: Option<BlockRepeatRule>,
     pub date: String,
     pub rev: i64,
+    pub series_start_iso: String,
 }
 
 #[derive(Debug, Clone)]
@@ -159,21 +160,24 @@ pub fn expand_block_series(
 
     let Some(rule) = block.repeat else {
         if end_bkk > range_start && start_bkk < range_end_excl {
+            let start_str = format_bkk_iso(start_bkk)?;
             return Ok(vec![PlanBlockOccurrence {
                 id: block.id.clone(),
                 title: block.title.clone(),
                 task_id: block.task_id.clone(),
                 para_item_id: block.para_item_id.clone(),
-                start_iso: format_bkk_iso(start_bkk)?,
+                start_iso: start_str.clone(),
                 end_iso: format_bkk_iso(end_bkk)?,
                 repeat: None,
                 date: start_bkk.format("%Y-%m-%d").to_string(),
                 rev: block.rev,
+                series_start_iso: start_str,
             }]);
         }
         return Ok(Vec::new());
     };
 
+    let series_start_str = format_bkk_iso(start_bkk)?;
     let first_date = start_bkk.date_naive();
     let start_time = start_bkk.time();
     // Look back 1 day so overnight repeating blocks starting on `from - 1` still appear on `from`.
@@ -207,6 +211,7 @@ pub fn expand_block_series(
                     repeat: Some(rule),
                     date: date_str,
                     rev: block.rev,
+                    series_start_iso: series_start_str.clone(),
                 });
             }
         }

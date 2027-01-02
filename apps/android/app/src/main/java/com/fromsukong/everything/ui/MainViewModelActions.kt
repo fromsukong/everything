@@ -70,6 +70,7 @@ internal suspend fun refreshSecondarySnapshots(
     api.fetchItemSuggestions(config, limit = 30).onSuccess { res ->
         dao.upsertSnapshot(SnapshotEntity(SNAPSHOT_SUGGESTIONS_KEY, EverythingJson.encodeToString(res), nowMs))
     }
+    refreshBlocksSnapshot(api, dao, config, nowMs)
 }
 
 internal suspend fun enqueueCreateTask(

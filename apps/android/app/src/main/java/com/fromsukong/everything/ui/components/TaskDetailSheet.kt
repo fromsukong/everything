@@ -63,6 +63,7 @@ fun TaskDetailSheetContent(
     onAddItem: (taskId: String, rawInput: String) -> Int = { _, _ -> 0 },
     onSetItemDone: (taskId: String, itemId: String, done: Boolean) -> Unit = { _, _, _ -> },
     onRemoveItem: (taskId: String, itemId: String) -> Unit = { _, _ -> },
+    onBlockTime: (TaskDto) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val uriHandler = LocalUriHandler.current
@@ -378,17 +379,25 @@ fun TaskDetailSheetContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (hasTitleChange) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hasTitleChange) {
+                    Text(
+                        text = "Save title",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.ink,
+                        modifier = Modifier
+                            .clickable(onClick = commitTitle)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
                 Text(
-                    text = "Save title",
+                    text = "Block time",
                     style = MaterialTheme.typography.labelLarge,
-                    color = colors.ink,
+                    color = colors.muted,
                     modifier = Modifier
-                        .clickable(onClick = commitTitle)
+                        .clickable { onBlockTime(task) }
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                 )
-            } else {
-                Spacer(modifier = Modifier.width(1.dp))
             }
             Text(
                 text = "Mark done",

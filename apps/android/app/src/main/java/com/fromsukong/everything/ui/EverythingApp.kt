@@ -18,9 +18,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.data.PatchTaskOutboxPayload
+import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.TaskDto
+import com.fromsukong.everything.domain.BlockDraft
+import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.SpaceSelection
+import java.time.LocalDate
+import java.time.LocalTime
 import com.fromsukong.everything.ui.components.BottomNavBar
 import com.fromsukong.everything.ui.screens.BodyScreen
 import com.fromsukong.everything.ui.screens.FirstRunScreen
@@ -40,6 +46,15 @@ data class EverythingAppActions(
     val onDismissSpaces: () -> Unit = {},
     val onSelectSpace: (SpaceSelection) -> Unit = {},
     val onTimeModeChange: (TimeMode) -> Unit = {},
+    val onTimeTabChange: (TimeTab) -> Unit = {},
+    val onTimeDateChange: (LocalDate) -> Unit = {},
+    val onEventClick: (DeviceCalendarEvent) -> Unit = {},
+    val onOpenNewBlock: (LocalDate, LocalTime) -> Unit = { _, _ -> },
+    val onOpenBlockForTask: (TaskDto) -> Unit = {},
+    val onOpenExistingBlock: (PlanBlockDto) -> Unit = {},
+    val onDismissBlockSheet: () -> Unit = {},
+    val onSaveBlock: (PlanBlockDto?, BlockEditScope, BlockDraft) -> Unit = { _, _, _ -> },
+    val onRemoveBlock: (PlanBlockDto, BlockEditScope) -> Unit = { _, _ -> },
     val onOpenCapture: () -> Unit = {},
     val onDismissCapture: () -> Unit = {},
     val onCaptureKindChange: (CaptureKind) -> Unit = {},
@@ -111,6 +126,7 @@ fun EverythingApp(
         state.showQuickCaptureSheet ||
         state.showKeyCalendarsSheet ||
         state.showMoneyBankPicker ||
+        state.blockSheet != null ||
         state.selectedTask != null ||
         state.showSettingsScreen
 
@@ -122,6 +138,7 @@ fun EverythingApp(
             state.showQuickCaptureSheet -> actions.onDismissCapture()
             state.showKeyCalendarsSheet -> actions.onDismissKeyCalendars()
             state.showMoneyBankPicker -> actions.onDismissMoneyBankPicker()
+            state.blockSheet != null -> actions.onDismissBlockSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
             state.showSpacesSheet -> actions.onDismissSpaces()
             state.showAppsSheet -> actions.onDismissApps()
@@ -206,6 +223,7 @@ private fun ActiveDestinationContent(
             onOpenSpaces = actions.onOpenSpaces,
             onTimeModeChange = actions.onTimeModeChange,
             onOpenTime = { actions.onNavigate(AppDestination.TIME) },
+            onSelectBlock = actions.onOpenExistingBlock,
             onOpenTasks = { actions.onNavigate(AppDestination.TASKS) },
             onOpenBody = { actions.onNavigate(AppDestination.BODY) },
             onOpenMoney = { actions.onNavigate(AppDestination.MONEY) },
@@ -229,9 +247,14 @@ private fun ActiveDestinationContent(
             state = state,
             onOpenSpaces = actions.onOpenSpaces,
             onTimeModeChange = actions.onTimeModeChange,
+            onTimeTabChange = actions.onTimeTabChange,
+            onTimeDateChange = actions.onTimeDateChange,
             onRequestCalendarPermission = actions.onRequestCalendarPermission,
             onOpenKeyCalendars = actions.onOpenKeyCalendars,
             onOpenSettings = actions.onOpenSettings,
+            onEventClick = actions.onEventClick,
+            onBlockClick = actions.onOpenExistingBlock,
+            onEmptySlotClick = actions.onOpenNewBlock,
         )
         AppDestination.BODY -> BodyScreen(
             state = state,

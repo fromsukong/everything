@@ -3,7 +3,10 @@ package com.fromsukong.everything.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.fromsukong.everything.domain.isTaskClosed
+import com.fromsukong.everything.domain.partitionTasksForSpace
 import com.fromsukong.everything.ui.components.AppsSheetContent
+import com.fromsukong.everything.ui.components.BlockSheetContent
 import com.fromsukong.everything.ui.components.KeyCalendarsSheetContent
 import com.fromsukong.everything.ui.components.MoneyBankAppsSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
@@ -78,6 +81,33 @@ internal fun EverythingOverlays(
                 onAddItem = actions.onAddTaskItem,
                 onSetItemDone = actions.onSetTaskItemDone,
                 onRemoveItem = actions.onRemoveTaskItem,
+                onBlockTime = {
+                    actions.onSelectTask(null)
+                    actions.onOpenBlockForTask(it)
+                },
+            )
+        }
+    }
+
+    state.blockSheet?.let { sheet ->
+        val openTasksInSpace = partitionTasksForSpace(state.allTasks, state.effectiveSpace, state.paraItems)
+            .ownTasks
+            .filterNot { isTaskClosed(it) || it.id in state.optimisticallyCompletedIds }
+        val paraChoices = state.paraItems.filter {
+            it.status.equals("active", ignoreCase = true) &&
+                (it.type.equals("project", ignoreCase = true) || it.type.equals("area", ignoreCase = true))
+        }
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissBlockSheet,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            BlockSheetContent(
+                sheet = sheet,
+                openTasks = openTasksInSpace,
+                paraChoices = paraChoices,
+                today = state.todayBkk,
+                onSave = { scope, draft -> actions.onSaveBlock(sheet.existing, scope, draft) },
+                onRemove = { scope -> sheet.existing?.let { actions.onRemoveBlock(it, scope) } },
             )
         }
     }

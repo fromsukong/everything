@@ -5,6 +5,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fromsukong.everything.calendar.DeviceCalendarReader
+import com.fromsukong.everything.data.BlocksListResponse
 import com.fromsukong.everything.data.CreateTaskItemDto
 import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.EverythingDatabase
@@ -13,6 +14,7 @@ import com.fromsukong.everything.data.ItemSuggestionsResponse
 import com.fromsukong.everything.data.OutboxEntity
 import com.fromsukong.everything.data.ParaListResponse
 import com.fromsukong.everything.data.PatchTaskOutboxPayload
+import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.SERVER_URL_POLICY_MESSAGE
 import com.fromsukong.everything.data.ServerConfigStore
 import com.fromsukong.everything.data.TaskDto
@@ -21,7 +23,10 @@ import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.data.UiPreferencesStore
 import com.fromsukong.everything.data.isAllowedServerUrl
 import com.fromsukong.everything.data.normalizeBaseUrl
+import com.fromsukong.everything.domain.BlockDraft
+import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.domain.applyPendingOutboxToBlocks
 import com.fromsukong.everything.domain.applyPendingOutboxToTasks
 import com.fromsukong.everything.domain.parseChecklistDraft
 import com.fromsukong.everything.domain.parseQuickCaptureDate
@@ -63,6 +68,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val undoSeq = AtomicLong(1L)
     private val notifPermSeq = AtomicLong(1L)
     private var syncedTasks: List<TaskDto> = emptyList()
+    private var syncedBlocks: List<PlanBlockDto> = emptyList()
     private var pendingOutboxRows: List<OutboxEntity> = emptyList()
     private var pendingOpenTaskId: String? = null
 
@@ -149,6 +155,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
+            dao.observeSnapshot(SNAPSHOT_BLOCKS_KEY).collect { snapshot ->
+                val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<BlocksListResponse>(it.payloadJson) }.getOrNull() }
+                if (decoded != null) {
+                    syncedBlocks = decoded.blocks
+                    applyTaskOverlayAndReschedule()
+                }
+            }
+        }
+        viewModelScope.launch {
             dao.observeSnapshot(SNAPSHOT_PARA_KEY).collect { snapshot ->
                 val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<ParaListResponse>(it.payloadJson) }.getOrNull() }
                 if (decoded != null) {
@@ -166,6 +181,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun applyTaskOverlayAndReschedule() {
         val overlaid = applyPendingOutboxToTasks(syncedTasks, pendingOutboxRows)
+        val (fromDate, toDate) = blockWindowRange(_uiState.value.todayBkk)
+        val overlaidBlocks = applyPendingOutboxToBlocks(syncedBlocks, pendingOutboxRows, fromDate, toDate)
         val openTargetId = pendingOpenTaskId
         _uiState.update { s ->
             val currentSelectedId = s.selectedTask?.id
@@ -177,7 +194,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (openTargetId != null && overlaid.any { it.id == openTargetId }) {
                 pendingOpenTaskId = null
             }
-            s.copy(allTasks = overlaid, selectedTask = nextSelected)
+            s.copy(allTasks = overlaid, blocks = overlaidBlocks, selectedTask = nextSelected)
         }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { ReminderScheduler.rescheduleAll(appContext, overlaid) }
@@ -294,6 +311,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTimeMode(mode: TimeMode) { uiPrefs.setTimeMode(mode.id); _uiState.update { it.copy(timeMode = mode) } }
+    fun setTimeTab(tab: TimeTab) { _uiState.update { it.copy(timeTab = tab) } }
+    fun setTimeDate(date: java.time.LocalDate) { _uiState.update { it.copy(timeSelectedDate = date) } }
+    fun openNewBlockSheet(date: java.time.LocalDate, startTime: java.time.LocalTime) {
+        _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForNewBlock(date, startTime, 60, it.effectiveSpace.projectIdOrNull))) }
+    }
+    fun openBlockForTask(task: TaskDto) {
+        _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForTask(task, it.todayBkk, it.nowInstant))) }
+    }
+    fun openExistingBlockSheet(block: PlanBlockDto) {
+        _uiState.update { it.copy(blockSheet = BlockSheetState(block, draftForExistingBlock(block))) }
+    }
+    fun closeBlockSheet() { _uiState.update { it.copy(blockSheet = null) } }
+    fun saveBlock(existing: PlanBlockDto?, scope: BlockEditScope, draft: BlockDraft) {
+        _uiState.update { it.copy(blockSheet = null) }
+        viewModelScope.launch {
+            saveBlockViaOutbox(dao, appContext, _uiState.value.config.isConfigured, existing, scope, draft)
+            syncNow()
+        }
+    }
+    fun removeBlock(existing: PlanBlockDto, scope: BlockEditScope) {
+        _uiState.update { it.copy(blockSheet = null) }
+        viewModelScope.launch {
+            removeBlockViaOutbox(dao, appContext, _uiState.value.config.isConfigured, existing, scope)
+            syncNow()
+        }
+    }
     fun setAppsSheetVisible(visible: Boolean) { _uiState.update { it.copy(showAppsSheet = visible) } }
     fun setSpacesSheetVisible(visible: Boolean) { _uiState.update { it.copy(showSpacesSheet = visible) } }
     fun setKeyCalendarsSheetVisible(visible: Boolean) { _uiState.update { it.copy(showKeyCalendarsSheet = visible) } }

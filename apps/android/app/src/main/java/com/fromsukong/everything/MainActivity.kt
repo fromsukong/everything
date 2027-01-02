@@ -31,6 +31,7 @@ import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainViewModel
+import com.fromsukong.everything.ui.openDeviceCalendarEvent
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -93,6 +94,15 @@ class MainActivity : ComponentActivity() {
                         onDismissSpaces = { viewModel.setSpacesSheetVisible(false) },
                         onSelectSpace = viewModel::selectSpace,
                         onTimeModeChange = viewModel::setTimeMode,
+                        onTimeTabChange = viewModel::setTimeTab,
+                        onTimeDateChange = viewModel::setTimeDate,
+                        onEventClick = { ev -> openDeviceCalendarEvent(this@MainActivity, ev) },
+                        onOpenNewBlock = viewModel::openNewBlockSheet,
+                        onOpenBlockForTask = viewModel::openBlockForTask,
+                        onOpenExistingBlock = viewModel::openExistingBlockSheet,
+                        onDismissBlockSheet = viewModel::closeBlockSheet,
+                        onSaveBlock = viewModel::saveBlock,
+                        onRemoveBlock = viewModel::removeBlock,
                         onOpenCapture = { viewModel.openCapture() },
                         onDismissCapture = viewModel::closeCapture,
                         onCaptureKindChange = viewModel::setCaptureKind,

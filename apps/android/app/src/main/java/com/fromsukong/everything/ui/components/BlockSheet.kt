@@ -1,0 +1,273 @@
+package com.fromsukong.everything.ui.components
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.data.TaskDto
+import com.fromsukong.everything.data.formatDurationMinutes
+import com.fromsukong.everything.domain.BlockDraft
+import com.fromsukong.everything.domain.BlockEditScope
+import com.fromsukong.everything.domain.parseBlockRepeatRule
+import com.fromsukong.everything.ui.BlockSheetState
+import com.fromsukong.everything.ui.EverythingThemeTokens
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val SheetTimeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BlockSheetContent(
+    sheet: BlockSheetState,
+    openTasks: List<TaskDto>,
+    paraChoices: List<ParaItemDto>,
+    today: LocalDate,
+    onSave: (BlockEditScope, BlockDraft) -> Unit,
+    onRemove: (BlockEditScope) -> Unit,
+) {
+    val colors = EverythingThemeTokens.colors
+    val context = LocalContext.current
+    val existing = sheet.existing
+    val isEditing = existing != null
+    val isRepeatingExisting = existing != null && parseBlockRepeatRule(existing.repeat) != null
+    val hasSeriesStart = !existing?.seriesStartIso.isNullOrBlank()
+
+    var scope by remember(existing?.id, existing?.date) { mutableStateOf(BlockEditScope.THIS_DAY) }
+    var title by remember(sheet) { mutableStateOf(sheet.initialDraft.title) }
+    var taskId by remember(sheet) { mutableStateOf(sheet.initialDraft.taskId) }
+    var paraItemId by remember(sheet) { mutableStateOf(sheet.initialDraft.paraItemId) }
+    var date by remember(sheet) { mutableStateOf(sheet.initialDraft.date) }
+    var startTime by remember(sheet) { mutableStateOf(sheet.initialDraft.startTime) }
+    var durationMinutes by remember(sheet) { mutableIntStateOf(sheet.initialDraft.durationMinutes) }
+    var repeat by remember(sheet) { mutableStateOf(parseBlockRepeatRule(sheet.initialDraft.repeat)) }
+    var showTaskPicker by remember { mutableStateOf(false) }
+
+    val isEveryTimeEdit = isRepeatingExisting && scope == BlockEditScope.EVERY_TIME
+    val isThisDayEdit = isRepeatingExisting && scope == BlockEditScope.THIS_DAY
+    val canEditTime = !isEveryTimeEdit || hasSeriesStart
+    val canSave = title.trim().isNotEmpty()
+
+    val openStartPicker: () -> Unit = {
+        TimePickerDialog(
+            context,
+            { _, hour, minute -> startTime = LocalTime.of(hour, minute) },
+            startTime.hour,
+            startTime.minute,
+            true,
+        ).show()
+    }
+    val openEndPicker: () -> Unit = {
+        val currentEnd = startTime.plusMinutes(durationMinutes.toLong())
+        TimePickerDialog(
+            context,
+            { _, hour, minute ->
+                val pickedMins = hour * 60 + minute
+                val startMins = startTime.hour * 60 + startTime.minute
+                val diff = if (pickedMins > startMins) pickedMins - startMins else (24 * 60 - startMins + pickedMins)
+                durationMinutes = diff.coerceIn(15, 24 * 60)
+            },
+            currentEnd.hour,
+            currentEnd.minute,
+            true,
+        ).show()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .imePadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 12.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = if (isEditing) "EDIT BLOCK" else "NEW BLOCK",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+            )
+
+            if (isRepeatingExisting) {
+                BlockScopeToggle(scope = scope, onSelect = { scope = it })
+            }
+
+            BasicTextField(
+                value = title,
+                onValueChange = { title = it },
+                textStyle = MaterialTheme.typography.titleLarge.copy(color = colors.ink),
+                cursorBrush = SolidColor(colors.accent),
+                decorationBox = { inner ->
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (title.isEmpty()) {
+                            Text("What are you blocking time for?", style = MaterialTheme.typography.titleLarge, color = colors.muted)
+                        }
+                        inner()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (openTasks.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TaskMetaChip(
+                        label = if (taskId != null) "Task linked" else "Pick task",
+                        active = taskId != null || showTaskPicker,
+                        showChevron = true,
+                        onClick = { showTaskPicker = !showTaskPicker },
+                    )
+                    if (taskId != null) {
+                        Text(
+                            text = "Unlink",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.muted,
+                            modifier = Modifier.clickable { taskId = null },
+                        )
+                    }
+                }
+                if (showTaskPicker) {
+                    BlockTaskPickerList(
+                        openTasks = openTasks,
+                        selectedTaskId = taskId,
+                        onPick = { picked ->
+                            title = picked.title
+                            taskId = picked.id
+                            paraItemId = picked.paraItemId
+                            showTaskPicker = false
+                        },
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!isEveryTimeEdit) {
+                    DateChipPicker(
+                        prefix = "Date",
+                        selectedIso = date.toString(),
+                        today = today,
+                        onSelect = { raw ->
+                            raw?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }?.let { date = it }
+                        },
+                    )
+                }
+                if (canEditTime) {
+                    TaskMetaChip(
+                        label = startTime.format(SheetTimeFmt),
+                        active = true,
+                        onClick = openStartPicker,
+                    )
+                }
+                BlockParaChipPicker(
+                    paraChoices = paraChoices,
+                    selectedParaId = paraItemId,
+                    onSelect = { paraItemId = it },
+                )
+            }
+
+            if (canEditTime) {
+                BlockChoiceRow(
+                    label = "LENGTH",
+                    options = listOf(30 to "30 min", 60 to "1 h", 120 to "2 h"),
+                    selected = durationMinutes,
+                    customLabel = if (durationMinutes !in listOf(30, 60, 120)) formatDurationMinutes(durationMinutes) else "Custom",
+                    onSelect = { durationMinutes = it },
+                    onCustom = openEndPicker,
+                )
+            } else {
+                Text(
+                    text = "Time edits are unavailable for this series (missing series start).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+            }
+
+            if (!isThisDayEdit) {
+                BlockRepeatRow(selected = repeat, onSelect = { repeat = it })
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HairlineDivider()
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isEditing) {
+                Text(
+                    text = "Remove",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.warn,
+                    modifier = Modifier
+                        .clickable { onRemove(scope) }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+            } else {
+                Spacer(modifier = Modifier.width(1.dp))
+            }
+            Text(
+                text = "Save",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (canSave) colors.accent else colors.muted,
+                modifier = Modifier
+                    .clickable(enabled = canSave) {
+                        onSave(
+                            scope,
+                            BlockDraft(
+                                title = title.trim(),
+                                taskId = taskId,
+                                paraItemId = paraItemId,
+                                date = date,
+                                startTime = startTime,
+                                durationMinutes = durationMinutes,
+                                repeat = if (isThisDayEdit) null else repeat,
+                            ),
+                        )
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
+}

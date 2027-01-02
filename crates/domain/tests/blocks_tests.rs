@@ -106,6 +106,7 @@ fn weekly_repeat_and_skips() -> Result<(), String> {
     assert_eq!(dates, vec!["2027-01-04", "2027-01-18", "2027-01-25"]);
     assert_eq!(occs[2].start_iso, "2027-01-25T14:00:00+07:00");
     assert_eq!(occs[2].end_iso, "2027-01-25T15:30:00+07:00");
+    assert_eq!(occs[2].series_start_iso, "2027-01-04T14:00:00+07:00");
     Ok(())
 }
 
@@ -123,10 +124,12 @@ fn overnight_block_non_repeating_and_repeating_with_skip() -> Result<(), String>
     let jan10 = expand_block_series(&one_off, d("2027-01-10")?, d("2027-01-10")?)?;
     assert_eq!(jan10.len(), 1);
     assert_eq!(jan10[0].date, "2027-01-10");
+    assert_eq!(jan10[0].series_start_iso, "2027-01-10T22:00:00+07:00");
     // Visible on Jan 11 with date Jan 10 (local start date).
     let jan11 = expand_block_series(&one_off, d("2027-01-11")?, d("2027-01-11")?)?;
     assert_eq!(jan11.len(), 1);
     assert_eq!(jan11[0].date, "2027-01-10");
+    assert_eq!(jan11[0].series_start_iso, "2027-01-10T22:00:00+07:00");
     // Spanning both days still appears once.
     let both = expand_block_series(&one_off, d("2027-01-10")?, d("2027-01-11")?)?;
     assert_eq!(both.len(), 1);
@@ -147,7 +150,9 @@ fn overnight_block_non_repeating_and_repeating_with_skip() -> Result<(), String>
     assert_eq!(occs[0].date, "2027-01-11");
     assert_eq!(occs[0].start_iso, "2027-01-11T22:00:00+07:00");
     assert_eq!(occs[0].end_iso, "2027-01-12T02:00:00+07:00");
+    assert_eq!(occs[0].series_start_iso, "2027-01-10T22:00:00+07:00");
     assert_eq!(occs[1].date, "2027-01-12");
+    assert_eq!(occs[1].series_start_iso, "2027-01-10T22:00:00+07:00");
 
     // When Jan 11 is NOT skipped, querying Jan 12 includes Jan 11's tail and Jan 12's start.
     let occs_jan12 = expand_block_series(&rep, d("2027-01-12")?, d("2027-01-12")?)?;

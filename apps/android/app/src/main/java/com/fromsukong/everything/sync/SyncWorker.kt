@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.fromsukong.everything.data.AddTaskItemOutboxPayload
 import com.fromsukong.everything.data.CompleteTaskOutboxPayload
+import com.fromsukong.everything.data.CreateBlockRequest
 import com.fromsukong.everything.data.CreateTaskRequest
 import com.fromsukong.everything.data.DeleteHealthOutboxPayload
 import com.fromsukong.everything.data.EverythingApi
@@ -22,12 +23,15 @@ import com.fromsukong.everything.data.HttpStatusException
 import com.fromsukong.everything.data.OutboxDao
 import com.fromsukong.everything.data.OutboxEntity
 import com.fromsukong.everything.data.OutboxKind
+import com.fromsukong.everything.data.PatchBlockOutboxPayload
 import com.fromsukong.everything.data.PatchTaskOutboxPayload
+import com.fromsukong.everything.data.RemoveBlockOutboxPayload
 import com.fromsukong.everything.data.RemoveTaskItemOutboxPayload
 import com.fromsukong.everything.data.RescheduleTaskOutboxPayload
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.ServerConfigStore
 import com.fromsukong.everything.data.SetTaskItemDoneOutboxPayload
+import com.fromsukong.everything.data.SkipBlockOutboxPayload
 import com.fromsukong.everything.data.SleepLogRequest
 import com.fromsukong.everything.data.SnapshotEntity
 import com.fromsukong.everything.data.WeightLogRequest
@@ -361,6 +365,15 @@ class SyncWorker(
                             dao.deleteById(entry.id)
                         }
 
+                        (entry.kind == OutboxKind.PATCH_BLOCK ||
+                            entry.kind == OutboxKind.REMOVE_BLOCK ||
+                            entry.kind == OutboxKind.SKIP_BLOCK) &&
+                            err is HttpStatusException &&
+                            err.isNotFound -> {
+                            // Block was deleted on server; drop silently.
+                            dao.deleteById(entry.id)
+                        }
+
                         isMoney && err is HttpStatusException && err.code == 403 -> {
                             dao.deferRow(entry.id, nowMs + MONEY_DEFER_MS, "Server token lacks write:money")
                         }
@@ -472,6 +485,26 @@ class SyncWorker(
                 OutboxKind.REMOVE_TASK_ITEM -> {
                     val payload = EverythingJson.decodeFromString<RemoveTaskItemOutboxPayload>(entry.payloadJson)
                     api.removeTaskItem(config, payload, entry.idempotencyKey).getOrThrow()
+                }
+
+                OutboxKind.CREATE_BLOCK -> {
+                    val payload = EverythingJson.decodeFromString<CreateBlockRequest>(entry.payloadJson)
+                    api.createBlock(config, payload, entry.idempotencyKey).getOrThrow()
+                }
+
+                OutboxKind.PATCH_BLOCK -> {
+                    val payload = EverythingJson.decodeFromString<PatchBlockOutboxPayload>(entry.payloadJson)
+                    api.patchBlock(config, payload, entry.idempotencyKey).getOrThrow()
+                }
+
+                OutboxKind.REMOVE_BLOCK -> {
+                    val payload = EverythingJson.decodeFromString<RemoveBlockOutboxPayload>(entry.payloadJson)
+                    api.removeBlock(config, payload.blockId, entry.idempotencyKey).getOrThrow()
+                }
+
+                OutboxKind.SKIP_BLOCK -> {
+                    val payload = EverythingJson.decodeFromString<SkipBlockOutboxPayload>(entry.payloadJson)
+                    api.skipBlock(config, payload, entry.idempotencyKey).getOrThrow()
                 }
 
                 OutboxKind.SLEEP_LOG -> {

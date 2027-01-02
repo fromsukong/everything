@@ -9,23 +9,29 @@ import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.HealthSummaryDto
 import com.fromsukong.everything.data.ItemSuggestionDto
 import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.SleepNightDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TaskItemDto
 import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.data.WeightEntryDto
+import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.ui.AppDestination
+import com.fromsukong.everything.ui.BlockSheetState
 import com.fromsukong.everything.ui.CaptureKind
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.TimeMode
+import com.fromsukong.everything.ui.TimeTab
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZonedDateTime
 import org.junit.Rule
 import org.junit.Test
@@ -130,10 +136,34 @@ class ScreenshotTest {
         ),
     )
 
+    private val demoBlocks = listOf(
+        PlanBlockDto(
+            id = "blk-1", title = "Deep writing", paraItemId = null,
+            startIso = "2027-01-01T10:30:00+07:00", endIso = "2027-01-01T12:00:00+07:00",
+            repeat = "weekdays", date = "2027-01-01", rev = 1,
+            seriesStartIso = "2026-12-28T10:30:00+07:00",
+        ),
+        PlanBlockDto(
+            id = "blk-2", title = "Project A build", paraItemId = "proj-a",
+            startIso = "2027-01-01T13:30:00+07:00", endIso = "2027-01-01T15:30:00+07:00",
+            repeat = null, date = "2027-01-01", rev = 0,
+            seriesStartIso = "2027-01-01T13:30:00+07:00",
+        ),
+        PlanBlockDto(
+            id = "blk-3", title = "Errands", paraItemId = null,
+            startIso = "2027-01-03T15:00:00+07:00", endIso = "2027-01-03T16:00:00+07:00",
+            repeat = null, date = "2027-01-03", rev = 0,
+            seriesStartIso = "2027-01-03T15:00:00+07:00",
+        ),
+    )
+
+    private val demoCalendarSpaces = mapOf(1L to "proj-a")
+
     private fun baseState(): MainUiState = MainUiState(
         config = ServerConfig(baseUrl = "https://example.invalid", bearerToken = "demo", deviceId = "demo"),
         today = TodayResponse(todayDateBkk = "2027-01-01", topTasks = demoTasks.take(5), inboxCount = 2, openTaskCount = 7, paraItems = demoProjects, health = demoHealth),
         allTasks = demoTasks,
+        blocks = demoBlocks,
         paraItems = demoProjects,
         itemSuggestions = demoSuggestions,
         healthAvailability = HealthAvailability.AVAILABLE,
@@ -142,6 +172,7 @@ class ScreenshotTest {
         deviceCalendars = demoCalendars,
         calendarEvents = demoEvents,
         keyCalendarIds = setOf(1L, 3L, 4L),
+        calendarSpaceIds = demoCalendarSpaces,
         hasPromptedKeyCalendars = true,
         nowInstant = now,
     )
@@ -240,6 +271,62 @@ class ScreenshotTest {
         state = baseState().copy(
             activeDestination = AppDestination.TASKS,
             selectedSpace = SpaceSelection.All,
+        ),
+    )
+
+    @Test
+    fun timeDayPersonalStrip() = capture(
+        "time_day_personal_strip",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TIME,
+            timeTab = TimeTab.DAY,
+            timeMode = TimeMode.ALL,
+            selectedSpace = SpaceSelection.Personal,
+        ),
+    )
+
+    @Test
+    fun timeDayProject() = capture(
+        "time_day_project",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TIME,
+            timeTab = TimeTab.DAY,
+            selectedSpace = SpaceSelection.Project("proj-a"),
+        ),
+    )
+
+    @Test
+    fun blockSheetRepeating() = capture(
+        "block_sheet_repeating",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TIME,
+            timeTab = TimeTab.DAY,
+            blockSheet = BlockSheetState(
+                existing = demoBlocks.first(),
+                initialDraft = BlockDraft(
+                    title = demoBlocks.first().title,
+                    paraItemId = null,
+                    date = LocalDate.of(2027, 1, 1),
+                    startTime = LocalTime.of(10, 30),
+                    durationMinutes = 90,
+                    repeat = "weekdays",
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun timeAgendaPersonal() = capture(
+        "time_agenda_personal",
+        dark = false,
+        state = baseState().copy(
+            activeDestination = AppDestination.TIME,
+            timeTab = TimeTab.AGENDA,
+            timeMode = TimeMode.KEY,
+            selectedSpace = SpaceSelection.Personal,
         ),
     )
 }
