@@ -10,7 +10,6 @@ import com.fromsukong.everything.data.normalizeBaseUrl
 import com.fromsukong.everything.data.runCatchingNonCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -38,11 +37,11 @@ class ProfileApi(
 
     suspend fun putProfile(
         config: ServerConfig,
-        birthDate: String?,
+        patch: PutProfileRequest,
     ): Result<ProfileViewDto> = withContext(Dispatchers.IO) {
         runCatchingNonCancellation {
             val url = buildUrl(config.baseUrl, listOf("v1", "profile"))
-            val encoded = EverythingJson.encodeToString(PutProfileRequest(birthDate = birthDate))
+            val encoded = patch.toJsonObject().toString()
             val request = Request.Builder()
                 .url(url)
                 .put(encoded.toRequestBody(JSON_MEDIA_TYPE))
@@ -54,6 +53,61 @@ class ProfileApi(
             }
         }
     }
+
+    /** Returns raw photo bytes on 200, or `null` when the server returns 404 (no photo or older server). */
+    suspend fun fetchPhoto(config: ServerConfig): Result<ByteArray?> =
+        withContext(Dispatchers.IO) {
+            runCatchingNonCancellation {
+                val url = buildUrl(config.baseUrl, listOf("v1", "profile", "photo"))
+                val request = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Authorization", "Bearer ${config.bearerToken}")
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (response.code == 404) return@use null
+                    if (!response.isSuccessful) {
+                        throw HttpStatusException(response.code, "request failed")
+                    }
+                    response.body?.bytes()
+                }
+            }
+        }
+
+    suspend fun putPhoto(
+        config: ServerConfig,
+        bytes: ByteArray,
+        mimeType: String = "image/jpeg",
+    ): Result<ProfilePhotoMetaDto> = withContext(Dispatchers.IO) {
+        runCatchingNonCancellation {
+            require(bytes.isNotEmpty() && bytes.size <= PROFILE_PHOTO_MAX_BYTES) {
+                "Photo must be between 1 byte and 1 MiB"
+            }
+            val url = buildUrl(config.baseUrl, listOf("v1", "profile", "photo"))
+            val request = Request.Builder()
+                .url(url)
+                .put(bytes.toRequestBody(mimeType.toMediaType()))
+                .header("Authorization", "Bearer ${config.bearerToken}")
+                .header("Content-Type", mimeType)
+                .build()
+            execute(request) { raw ->
+                EverythingJson.decodeFromString<ProfilePhotoResponseDto>(raw).photo
+            }
+        }
+    }
+
+    suspend fun deletePhoto(config: ServerConfig): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatchingNonCancellation {
+                val url = buildUrl(config.baseUrl, listOf("v1", "profile", "photo"))
+                val request = Request.Builder()
+                    .url(url)
+                    .delete()
+                    .header("Authorization", "Bearer ${config.bearerToken}")
+                    .build()
+                execute(request) { Unit }
+            }
+        }
 
     private fun buildUrl(
         baseUrl: String,
@@ -71,7 +125,7 @@ class ProfileApi(
         client.newCall(request).execute().use { response ->
             val rawBody = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                // Never echo birthDate or profile details in errors.
+                // Never echo profile details or photo data in errors.
                 throw HttpStatusException(response.code, "request failed")
             }
             return parser(rawBody)

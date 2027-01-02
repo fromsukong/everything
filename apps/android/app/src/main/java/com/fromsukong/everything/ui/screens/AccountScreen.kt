@@ -21,10 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,12 +30,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.R
 import com.fromsukong.everything.career.CareerRoleDto
 import com.fromsukong.everything.career.CareerViewDto
 import com.fromsukong.everything.career.buildSalaryStepPoints
@@ -52,7 +51,6 @@ import com.fromsukong.everything.domain.buildAccountHistory
 import com.fromsukong.everything.domain.calendarsStatusLine
 import com.fromsukong.everything.domain.healthConnectStatusLine
 import com.fromsukong.everything.domain.notificationsStatusLine
-import com.fromsukong.everything.domain.parseIsoDateOrNull
 import com.fromsukong.everything.domain.serverStatusLine
 import com.fromsukong.everything.domain.shouldShowSyncSettings
 import com.fromsukong.everything.domain.syncStatusLine
@@ -66,8 +64,8 @@ import com.fromsukong.everything.ui.SettingsPage
 import com.fromsukong.everything.ui.components.FixedHeaderScaffold
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
-import com.fromsukong.everything.ui.components.MondayFirstDatePickerDialog
 import com.fromsukong.everything.ui.components.PlusGlyph
+import com.fromsukong.everything.ui.components.ProfileAvatar
 import com.fromsukong.everything.ui.components.SalaryStepChart
 import com.fromsukong.everything.ui.components.SectionHeader
 import com.fromsukong.everything.ui.figureTextStyle
@@ -76,18 +74,21 @@ import java.time.LocalDate
 @Composable
 fun AccountScreen(
     state: MainUiState,
-    onSaveBirthDate: (String) -> Unit,
+    onOpenProfileEdit: () -> Unit,
+    onPickProfilePhoto: () -> Unit,
+    onCopyProfileField: (label: String, value: String) -> Unit,
     onRefreshProfile: () -> Unit,
     onRefreshCareer: () -> Unit,
     onAddCareerRole: () -> Unit,
     onOpenCareerRole: (CareerRoleDto) -> Unit,
+    onOpenProjects: () -> Unit,
+    onOpenPlaces: () -> Unit,
     onOpenSettingsPage: (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
     val isConfigured = state.config.isConfigured
-    var showBirthDatePicker by remember { mutableStateOf(false) }
 
     val history = remember(state.goals, state.paraItems) {
         buildAccountHistory(state.goals, state.paraItems)
@@ -105,22 +106,45 @@ fun AccountScreen(
         contentTestTag = "scroll_account",
         header = { HeaderBar(leadingText = "Account") },
     ) {
-        // 1. Profile card
-        SectionHeader(title = "PROFILE")
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-        ) {
-            ProfileCard(
-                profile = state.profile,
-                loading = state.profileLoading,
-                error = state.profileError,
-                isConfigured = isConfigured,
-                today = today,
-                onPickBirthDate = { showBirthDatePicker = true },
-                onRetry = onRefreshProfile,
+        // 1. Profile card (hidden silently when older server returns 404)
+        if (state.profileSupported) {
+            val hasDetails = state.profile?.hasAnyDetail() == true || state.profilePhotoBytes != null
+            SectionHeader(
+                title = "PROFILE",
+                trailing = if (hasDetails) {
+                    {
+                        Text(
+                            text = "Edit",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button, onClick = onOpenProfileEdit)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
             )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            ) {
+                ProfileCard(
+                    profile = state.profile,
+                    photoBytes = state.profilePhotoBytes,
+                    loading = state.profileLoading,
+                    error = state.profileError,
+                    isConfigured = isConfigured,
+                    today = today,
+                    onEdit = onOpenProfileEdit,
+                    onPickPhoto = onPickProfilePhoto,
+                    onCopyField = onCopyProfileField,
+                    onRetry = onRefreshProfile,
+                )
+            }
         }
 
         // 2. Career card
@@ -165,7 +189,31 @@ fun AccountScreen(
             }
         }
 
-        // 4. Existing settings rows, unchanged, at the bottom
+        // 4. My world section (title kept in one string resource so it can be renamed)
+        SectionHeader(title = stringResource(R.string.account_my_world_title))
+        HairlineDivider()
+        SettingsListRow(
+            title = "Projects and areas",
+            status = when {
+                state.activeProjects.isNotEmpty() -> "${state.activeProjects.size} active"
+                else -> "Projects and areas"
+            },
+            isWarn = false,
+            onClick = onOpenProjects,
+        )
+        if (state.places.supported) {
+            SettingsListRow(
+                title = "Places",
+                status = when {
+                    state.places.items.isNotEmpty() -> "${state.places.items.size} saved"
+                    else -> "Saved locations"
+                },
+                isWarn = false,
+                onClick = onOpenPlaces,
+            )
+        }
+
+        // 5. Existing settings rows, unchanged, at the bottom
         SectionHeader(title = "SETTINGS")
         HairlineDivider()
         SettingsListRow(
@@ -216,18 +264,6 @@ fun AccountScreen(
         }
         Spacer(modifier = Modifier.height(24.dp))
     }
-
-    if (showBirthDatePicker) {
-        val initial = parseIsoDateOrNull(state.profile?.birthDate) ?: today.minusYears(30)
-        MondayFirstDatePickerDialog(
-            initialDate = initial,
-            onDismiss = { showBirthDatePicker = false },
-            onConfirm = { picked ->
-                showBirthDatePicker = false
-                onSaveBirthDate(picked.toString())
-            },
-        )
-    }
 }
 
 @Composable
@@ -259,53 +295,110 @@ private fun AccountCard(
 @Composable
 private fun ProfileCard(
     profile: ProfileViewDto?,
+    photoBytes: ByteArray?,
     loading: Boolean,
     error: String?,
     isConfigured: Boolean,
     today: LocalDate,
-    onPickBirthDate: () -> Unit,
+    onEdit: () -> Unit,
+    onPickPhoto: () -> Unit,
+    onCopyField: (label: String, value: String) -> Unit,
     onRetry: () -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
     val periods = profile?.periods
+    val name = profile?.name?.trim()?.takeIf { it.isNotEmpty() }
+    val phone = profile?.phone?.trim()?.takeIf { it.isNotEmpty() }
+    val email = profile?.email?.trim()?.takeIf { it.isNotEmpty() }
+    val location = profile?.location?.trim()?.takeIf { it.isNotEmpty() }
+    val hasPhoto = photoBytes != null || profile?.hasPhoto == true
+    val hasAnyDetail = name != null || phone != null || email != null || location != null || periods != null || hasPhoto
 
     when {
-        periods != null -> {
-            val summary = formatProfileSummary(periods, today)
-            AccountCard(onClick = onPickBirthDate) {
+        hasAnyDetail -> {
+            val contactFields = buildList {
+                if (phone != null) add("Phone" to phone)
+                if (email != null) add("Email" to email)
+                if (location != null) add("Location" to location)
+            }
+            AccountCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = summary.headline,
-                            style = figureTextStyle(
-                                summary.headline,
-                                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                            ),
-                            color = colors.ink,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = summary.quarterRange,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.muted,
-                            maxLines = 1,
-                        )
+                    ProfileAvatar(
+                        photoBytes = photoBytes,
+                        name = name,
+                        size = 58.dp,
+                        onClick = onPickPhoto,
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(role = Role.Button, onClick = onEdit),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (name != null) {
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (periods != null) {
+                            val summary = formatProfileSummary(periods, today)
+                            Text(
+                                text = summary.headline,
+                                style = figureTextStyle(
+                                    summary.headline,
+                                    if (name != null) {
+                                        MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                    } else {
+                                        MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    },
+                                ),
+                                color = colors.ink,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = summary.quarterRange,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted,
+                                maxLines = 1,
+                            )
+                            if (summary.daysLeftLabel.isNotEmpty()) {
+                                Text(
+                                    text = summary.daysLeftLabel,
+                                    style = figureTextStyle(
+                                        summary.daysLeftLabel,
+                                        MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    ),
+                                    color = colors.accent,
+                                    maxLines = 1,
+                                )
+                            }
+                        } else if (name == null && contactFields.isEmpty()) {
+                            Text(
+                                text = "Add your details",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.muted,
+                            )
+                        }
                     }
-                    if (summary.daysLeftLabel.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = summary.daysLeftLabel,
-                            style = figureTextStyle(
-                                summary.daysLeftLabel,
-                                MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            ),
-                            color = colors.accent,
-                            maxLines = 1,
-                        )
+                }
+                if (contactFields.isNotEmpty()) {
+                    HairlineDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        contactFields.forEach { (label, value) ->
+                            ProfileCopyRow(
+                                label = label,
+                                value = value,
+                                onCopy = { onCopyField(label, value) },
+                            )
+                        }
                     }
                 }
                 if (!error.isNullOrBlank()) {
@@ -351,20 +444,64 @@ private fun ProfileCard(
                 color = colors.muted,
             )
         }
-        else -> AccountCard(onClick = onPickBirthDate) {
+        else -> AccountCard(onClick = onEdit) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Add your birth date",
+                    text = "Add your details",
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.ink,
                 )
                 ChevronRightGlyph(color = colors.muted)
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileCopyRow(
+    label: String,
+    value: String,
+    onCopy: () -> Unit,
+) {
+    val colors = EverythingThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onCopy)
+            .semantics { contentDescription = "Copy $label" }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+                maxLines = 1,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = "Copy",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.accent,
+            maxLines = 1,
+        )
     }
 }
 

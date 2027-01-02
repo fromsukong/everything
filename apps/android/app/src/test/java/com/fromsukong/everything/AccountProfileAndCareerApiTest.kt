@@ -5,7 +5,9 @@ import com.fromsukong.everything.career.PutCareerPayRequest
 import com.fromsukong.everything.career.PutCareerRoleRequest
 import com.fromsukong.everything.career.careerErrorMessage
 import com.fromsukong.everything.data.ServerConfig
+import com.fromsukong.everything.data.TriState
 import com.fromsukong.everything.profile.ProfileApi
+import com.fromsukong.everything.profile.PutProfileRequest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -66,7 +68,10 @@ class AccountProfileAndCareerApiTest {
             ),
         )
         val result = runBlocking {
-            ProfileApi(client).putProfile(testConfig(), "1996-05-10")
+            ProfileApi(client).putProfile(
+                testConfig(),
+                PutProfileRequest(birthDate = TriState.Value("1996-05-10")),
+            )
         }
         assertTrue(result.isSuccess)
         val view = result.getOrThrow()

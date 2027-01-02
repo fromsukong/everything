@@ -22,6 +22,7 @@ import com.fromsukong.everything.career.isCareerRoleCurrent
 import com.fromsukong.everything.career.parseCareerBahtToSatang
 import com.fromsukong.everything.data.HttpStatusException
 import com.fromsukong.everything.data.ParaItemDto
+import com.fromsukong.everything.data.TriState
 import com.fromsukong.everything.domain.HistoryEntryKind
 import com.fromsukong.everything.domain.buildAccountHistory
 import com.fromsukong.everything.goals.GoalDto
@@ -140,13 +141,36 @@ class AccountHistoryAndCareerUnitTest {
         val step = SalaryStepPoint(effectiveDate = "2026-01-01", monthlySatang = 7_000_000L)
         assertFalse(step.toString().contains("7000000"))
 
-        val profile = ProfileViewDto(birthDate = "1996-05-10", periods = null)
-        assertFalse(profile.toString().contains("1996-05-10"))
-        assertTrue(profile.toString().contains("<redacted>"))
+        val profile = ProfileViewDto(
+            birthDate = "1996-05-10",
+            periods = null,
+            name = "Alex Rivera",
+            phone = "+1 555 010 0199",
+            email = "alex@example.invalid",
+            location = "Harbor City",
+        )
+        val profileStr = profile.toString()
+        assertFalse(profileStr.contains("1996-05-10"))
+        assertFalse(profileStr.contains("Alex Rivera"))
+        assertFalse(profileStr.contains("0199"))
+        assertFalse(profileStr.contains("alex@example.invalid"))
+        assertFalse(profileStr.contains("Harbor City"))
+        assertTrue(profileStr.contains("<redacted>"))
 
-        val profileReq = PutProfileRequest(birthDate = "1996-05-10")
-        assertFalse(profileReq.toString().contains("1996-05-10"))
-        assertTrue(profileReq.toString().contains("<redacted>"))
+        val profileReq = PutProfileRequest(
+            birthDate = TriState.Value("1996-05-10"),
+            name = TriState.Value("Alex Rivera"),
+            phone = TriState.Value("+1 555 010 0199"),
+            email = TriState.Value("alex@example.invalid"),
+            location = TriState.Value("Harbor City"),
+        )
+        val reqStr = profileReq.toString()
+        assertFalse(reqStr.contains("1996-05-10"))
+        assertFalse(reqStr.contains("Alex Rivera"))
+        assertFalse(reqStr.contains("0199"))
+        assertFalse(reqStr.contains("alex@example.invalid"))
+        assertFalse(reqStr.contains("Harbor City"))
+        assertTrue(reqStr.contains("<redacted>"))
     }
 
     @Test

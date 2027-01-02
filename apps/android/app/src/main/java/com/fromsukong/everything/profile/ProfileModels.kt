@@ -1,12 +1,21 @@
 package com.fromsukong.everything.profile
 
 import com.fromsukong.everything.data.HttpStatusException
+import com.fromsukong.everything.data.TriState
 import java.io.IOException
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+const val PROFILE_MAX_NAME_CHARS = 120
+const val PROFILE_MAX_PHONE_CHARS = 40
+const val PROFILE_MAX_EMAIL_CHARS = 200
+const val PROFILE_MAX_LOCATION_CHARS = 200
 
 private val ShortDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.US)
 private val ShortDateYearFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
@@ -44,17 +53,126 @@ data class LifePeriodsDto(
 data class ProfileViewDto(
     val birthDate: String? = null,
     val periods: LifePeriodsDto? = null,
+    val name: String? = null,
+    val phone: String? = null,
+    val email: String? = null,
+    val location: String? = null,
+    val hasPhoto: Boolean = false,
+    val photoUpdatedAt: String? = null,
 ) {
+    fun hasAnyDetail(): Boolean =
+        !name.isNullOrBlank() ||
+            !phone.isNullOrBlank() ||
+            !email.isNullOrBlank() ||
+            !location.isNullOrBlank() ||
+            !birthDate.isNullOrBlank() ||
+            periods != null ||
+            hasPhoto
+
     override fun toString(): String =
-        "ProfileViewDto(birthDate=${if (birthDate != null) "<redacted>" else "null"}, periods=$periods)"
+        "ProfileViewDto(" +
+            "birthDate=${redactedOrNull(birthDate)}, " +
+            "periods=$periods, " +
+            "name=${redactedOrNull(name)}, " +
+            "phone=${redactedOrNull(phone)}, " +
+            "email=${redactedOrNull(email)}, " +
+            "location=${redactedOrNull(location)}, " +
+            "hasPhoto=$hasPhoto, " +
+            "photoUpdatedAt=${photoUpdatedAt ?: "null"})"
 }
 
 @Serializable
+data class ProfilePhotoMetaDto(
+    val mime: String = "",
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class ProfilePhotoResponseDto(
+    val photo: ProfilePhotoMetaDto = ProfilePhotoMetaDto(),
+)
+
 data class PutProfileRequest(
-    val birthDate: String?,
+    val birthDate: TriState<String> = TriState.Absent,
+    val name: TriState<String> = TriState.Absent,
+    val phone: TriState<String> = TriState.Absent,
+    val email: TriState<String> = TriState.Absent,
+    val location: TriState<String> = TriState.Absent,
 ) {
+    fun isEmpty(): Boolean =
+        birthDate is TriState.Absent &&
+            name is TriState.Absent &&
+            phone is TriState.Absent &&
+            email is TriState.Absent &&
+            location is TriState.Absent
+
+    fun toJsonObject(): JsonObject = buildJsonObject {
+        putTriStateString("birthDate", birthDate)
+        putTriStateString("name", name)
+        putTriStateString("phone", phone)
+        putTriStateString("email", email)
+        putTriStateString("location", location)
+    }
+
     override fun toString(): String =
-        "PutProfileRequest(birthDate=${if (birthDate != null) "<redacted>" else "null"})"
+        "PutProfileRequest(" +
+            "birthDate=${describeTriState(birthDate)}, " +
+            "name=${describeTriState(name)}, " +
+            "phone=${describeTriState(phone)}, " +
+            "email=${describeTriState(email)}, " +
+            "location=${describeTriState(location)})"
+}
+
+data class ProfileDraft(
+    val name: String = "",
+    val phone: String = "",
+    val email: String = "",
+    val location: String = "",
+    val birthDate: String = "",
+) {
+    override fun toString(): String = "ProfileDraft(<redacted>)"
+}
+
+/** Builds a minimal tri-state patch comparing [draft] against [existing] profile fields. */
+fun buildProfilePatch(
+    existing: ProfileViewDto?,
+    draft: ProfileDraft,
+): PutProfileRequest = PutProfileRequest(
+    birthDate = diffStringField(existing?.birthDate, draft.birthDate),
+    name = diffStringField(existing?.name, draft.name),
+    phone = diffStringField(existing?.phone, draft.phone),
+    email = diffStringField(existing?.email, draft.email),
+    location = diffStringField(existing?.location, draft.location),
+)
+
+private fun diffStringField(oldRaw: String?, newRaw: String): TriState<String> {
+    val oldVal = oldRaw?.trim()?.takeIf { it.isNotEmpty() }
+    val newVal = newRaw.trim().takeIf { it.isNotEmpty() }
+    return when {
+        oldVal == newVal -> TriState.Absent
+        newVal == null -> TriState.Clear
+        else -> TriState.Value(newVal)
+    }
+}
+
+private fun kotlinx.serialization.json.JsonObjectBuilder.putTriStateString(
+    key: String,
+    field: TriState<String>,
+) {
+    when (field) {
+        TriState.Absent -> Unit
+        TriState.Clear -> put(key, "")
+        is TriState.Value -> put(key, field.value.trim())
+    }
+}
+
+private fun redactedOrNull(value: String?): String =
+    if (value != null) "<redacted>" else "null"
+
+private fun describeTriState(field: TriState<String>): String = when (field) {
+    TriState.Absent -> "absent"
+    TriState.Clear -> "clear"
+    is TriState.Value -> "<redacted>"
 }
 
 data class ProfileSummaryDisplay(
@@ -99,7 +217,7 @@ fun profileErrorMessage(err: Throwable): String = when (err) {
     is HttpStatusException -> when {
         err.isNotFound -> PROFILE_SERVER_MISSING_MESSAGE
         err.isAuthError -> "Check server token access for profile."
-        err.code == 400 -> "Check the birth date and try again."
+        err.code == 400 -> "Check your details and try again."
         err.code >= 500 -> "Server had a problem. Try again."
         else -> "Request failed (${err.code})."
     }

@@ -57,6 +57,7 @@ import com.fromsukong.everything.money.currentMonthKey
 import com.fromsukong.everything.money.moneyErrorMessage
 import com.fromsukong.everything.money.shiftMonthKey
 import com.fromsukong.everything.money.spaceToMoneyParam
+import com.fromsukong.everything.profile.ProfilePhotoStore
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.reminders.ReminderStore
 import com.fromsukong.everything.sync.SyncWorker
@@ -111,7 +112,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val eventPeople by lazy { EventPeopleController(_uiState, viewModelScope, api) }
     internal val habits by lazy { HabitsController(appContext, _uiState, viewModelScope, dao) }
     internal val goals by lazy { GoalsController(_uiState, viewModelScope, dao) }
-    internal val profile by lazy { ProfileController(_uiState, viewModelScope, dao) }
+    internal val profile by lazy {
+        ProfileController(_uiState, viewModelScope, dao, photoStore = ProfilePhotoStore(appContext))
+    }
+    internal val places by lazy { PlacesController(_uiState, viewModelScope, dao) }
     internal val career by lazy { CareerController(_uiState, viewModelScope, dao) }
     private val captureSelection = CaptureSelection(appContext)
     private val reminderStore = ReminderStore(appContext)
@@ -153,6 +157,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         habits.loadCached()
         goals.loadCached()
         profile.loadCached()
+        places.loadCached()
         career.loadCached()
         viewModelScope.launch {
             val cached = loadCachedMoneyMonth(dao, _uiState.value.effectiveSpace)
@@ -331,6 +336,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 owes.refreshContacts()
             }
             NavRoute.Contacts -> owes.refreshContacts()
+            NavRoute.Places -> {
+                places.refresh()
+                owes.refreshContacts()
+            }
             NavRoute.Time -> eventPeople.refresh()
             NavRoute.Tasks -> refreshDoneTasks()
             NavRoute.Habits -> habits.refresh()
@@ -525,6 +534,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 owes.refreshContacts()
             }
             NavRoute.Contacts -> owes.refreshContacts()
+            NavRoute.Places -> {
+                places.refresh()
+                owes.refreshContacts()
+            }
             NavRoute.Time -> eventPeople.refresh()
             NavRoute.Tasks -> refreshDoneTasks()
             NavRoute.Habits -> habits.refresh()
@@ -552,6 +565,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshAccountInfo() {
         if (!_uiState.value.config.isConfigured) return
         profile.refresh()
+        places.refresh()
         career.refresh()
         goals.refresh()
     }
@@ -888,6 +902,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openCalendarSettingsFromNotice() = resetTo(NavRoute.Home, NavRoute.Settings(SettingsPage.CALENDARS))
     fun closeSettings() = pop()
     fun clearTransientMessage() { _uiState.update { it.copy(transientMessage = null) } }
+    fun showTransientMessage(message: String) { _uiState.update { it.copy(transientMessage = message) } }
 
     fun testConnection(rawBaseUrl: String) {
         val cleaned = normalizeBaseUrl(rawBaseUrl)

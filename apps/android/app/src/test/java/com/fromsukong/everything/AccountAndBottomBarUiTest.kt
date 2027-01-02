@@ -345,6 +345,7 @@ class AccountAndBottomBarUiTest {
             NavRoute.Money,
             NavRoute.Projects,
             NavRoute.Contacts,
+            NavRoute.Places,
             NavRoute.Settings(SettingsPage.CALENDARS),
         )
         for (route in pushed) {

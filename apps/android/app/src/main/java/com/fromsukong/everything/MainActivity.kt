@@ -1,6 +1,9 @@
 package com.fromsukong.everything
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -10,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.material3.AlertDialog
@@ -19,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.health.connect.client.PermissionController
@@ -29,6 +34,8 @@ import com.fromsukong.everything.habits.disableNfcReader
 import com.fromsukong.everything.habits.enableNfcReader
 import com.fromsukong.everything.health.HealthConnectReader
 import com.fromsukong.everything.money.StatementImportActivity
+import com.fromsukong.everything.places.safeMapOpenUri
+import com.fromsukong.everything.profile.processProfilePhotoUri
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.tracking.TrackingPrefs
 import com.fromsukong.everything.tracking.TrackingStatusHelper
@@ -43,6 +50,9 @@ import com.fromsukong.everything.ui.rememberPhoneSourceRequester
 import com.fromsukong.everything.widget.TimeBlockWidget
 import com.fromsukong.everything.widget.defaultNewBlockStart
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -164,6 +174,21 @@ class MainActivity : ComponentActivity() {
                             .putExtra(Intent.EXTRA_STREAM, uri)
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         runCatching { startActivity(importIntent) }
+                    }
+                }
+                val photoScope = rememberCoroutineScope()
+                val profilePhotoPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.PickVisualMedia(),
+                ) { uri ->
+                    if (uri != null) {
+                        photoScope.launch {
+                            val processed = withContext(Dispatchers.IO) {
+                                processProfilePhotoUri(this@MainActivity, uri)
+                            }
+                            processed
+                                .onSuccess { bytes -> viewModel.profile.uploadPhoto(bytes) }
+                                .onFailure { viewModel.profile.onPhotoPickFailed() }
+                        }
                     }
                 }
 
@@ -290,7 +315,26 @@ class MainActivity : ComponentActivity() {
                         onDropGoal = { viewModel.goals.drop(it) },
                         onReopenGoal = { viewModel.goals.reopen(it) },
                         onSaveBirthDate = { viewModel.profile.saveBirthDate(it) },
+                        onOpenProfileEdit = { viewModel.profile.openEditSheet() },
+                        onDismissProfileEdit = { viewModel.profile.closeEditSheet() },
+                        onSaveProfile = { viewModel.profile.saveProfile(it) },
+                        onPickProfilePhoto = {
+                            runCatching {
+                                profilePhotoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            }
+                        },
+                        onRemoveProfilePhoto = { viewModel.profile.deletePhoto() },
+                        onCopyText = { label, value -> copyTextToClipboard(label, value) },
+                        onOpenInMaps = { rawUri -> openSafeMapUri(rawUri) },
                         onRefreshProfile = { viewModel.profile.refresh() },
+                        onRefreshPlaces = { viewModel.places.refresh() },
+                        onAddPlace = { viewModel.places.openSheet(null) },
+                        onEditPlace = { viewModel.places.openSheet(it) },
+                        onDismissPlaceSheet = { viewModel.places.closeSheet() },
+                        onSavePlace = { viewModel.places.save(it) },
+                        onDeletePlace = { viewModel.places.delete() },
                         onRefreshCareer = { viewModel.career.refresh() },
                         onAddCareerRole = { viewModel.career.openRoleSheet(null) },
                         onOpenCareerRole = { viewModel.career.openRoleSheet(it) },
@@ -459,6 +503,21 @@ class MainActivity : ComponentActivity() {
                     viewModel.openCapture(initialText = sharedText, kind = CaptureKind.TASK, shared = true)
                 }
             }
+        }
+    }
+
+    private fun copyTextToClipboard(label: String, value: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+        viewModel.showTransientMessage("$label copied")
+    }
+
+    private fun openSafeMapUri(rawUri: String) {
+        val safe = safeMapOpenUri(rawUri, null, null) ?: return
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safe)))
+        }.onFailure {
+            viewModel.showTransientMessage("No maps app available")
         }
     }
 

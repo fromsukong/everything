@@ -43,6 +43,7 @@ class NavStackTest {
             NavRoute.Money,
             NavRoute.Projects,
             NavRoute.Contacts,
+            NavRoute.Places,
             NavRoute.Settings(SettingsPage.CALENDARS),
             NavRoute.Settings(SettingsPage.SERVER),
             NavRoute.Settings(SettingsPage.TRACKING),

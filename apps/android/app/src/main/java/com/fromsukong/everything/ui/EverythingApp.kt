@@ -54,6 +54,9 @@ import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.OweKind
 import com.fromsukong.everything.money.PutOweRequest
+import com.fromsukong.everything.places.PlaceDto
+import com.fromsukong.everything.places.PutPlaceRequest
+import com.fromsukong.everything.profile.PutProfileRequest
 import com.fromsukong.everything.tracking.PhoneSource
 import com.fromsukong.everything.ui.components.BottomNavBar
 import com.fromsukong.everything.ui.screens.AccountScreen
@@ -64,6 +67,7 @@ import com.fromsukong.everything.ui.screens.GoalsScreen
 import com.fromsukong.everything.ui.screens.HabitsScreen
 import com.fromsukong.everything.ui.screens.MoneyScreen
 import com.fromsukong.everything.ui.screens.ParaScreen
+import com.fromsukong.everything.ui.screens.PlacesScreen
 import com.fromsukong.everything.ui.screens.SettingsScreen
 import com.fromsukong.everything.ui.screens.TasksScreen
 import com.fromsukong.everything.ui.screens.TimeScreen
@@ -144,7 +148,20 @@ data class EverythingAppActions(
     val onDropGoal: (GoalDto) -> Unit = {},
     val onReopenGoal: (GoalDto) -> Unit = {},
     val onSaveBirthDate: (String) -> Unit = {},
+    val onOpenProfileEdit: () -> Unit = {},
+    val onDismissProfileEdit: () -> Unit = {},
+    val onSaveProfile: (PutProfileRequest) -> Unit = {},
+    val onPickProfilePhoto: () -> Unit = {},
+    val onRemoveProfilePhoto: () -> Unit = {},
+    val onCopyText: (label: String, value: String) -> Unit = { _, _ -> },
+    val onOpenInMaps: (String) -> Unit = {},
     val onRefreshProfile: () -> Unit = {},
+    val onRefreshPlaces: () -> Unit = {},
+    val onAddPlace: () -> Unit = {},
+    val onEditPlace: (PlaceDto) -> Unit = {},
+    val onDismissPlaceSheet: () -> Unit = {},
+    val onSavePlace: (PutPlaceRequest) -> Unit = {},
+    val onDeletePlace: () -> Unit = {},
     val onRefreshCareer: () -> Unit = {},
     val onAddCareerRole: () -> Unit = {},
     val onOpenCareerRole: (CareerRoleDto) -> Unit = {},
@@ -258,6 +275,8 @@ fun EverythingApp(
         state.habitSheet != null ||
         state.nfcLinkSheet != null ||
         state.goalSheet != null ||
+        state.showProfileEditSheet ||
+        state.places.sheet != null ||
         state.careerPaySheet != null ||
         state.careerRoleSheet != null ||
         state.blockSheet != null ||
@@ -279,6 +298,8 @@ fun EverythingApp(
             state.nfcLinkSheet != null -> actions.onDismissNfcLink()
             state.habitSheet != null -> actions.onDismissHabitSheet()
             state.goalSheet != null -> actions.onDismissGoalSheet()
+            state.showProfileEditSheet -> actions.onDismissProfileEdit()
+            state.places.sheet != null -> actions.onDismissPlaceSheet()
             state.careerPaySheet != null -> actions.onDismissCareerPaySheet()
             state.careerRoleSheet != null -> actions.onDismissCareerRoleSheet()
             state.blockSheet != null -> actions.onDismissBlockSheet()
@@ -494,14 +515,28 @@ private fun NavRouteContent(
             onSelectContact = actions.onSelectPerson,
             onRefresh = actions.onRefreshContacts,
         )
+        NavRoute.Places -> PlacesScreen(
+            state = state,
+            onBack = actions.onBack,
+            onAddPlace = actions.onAddPlace,
+            onEditPlace = actions.onEditPlace,
+            onCopyLink = { link -> actions.onCopyText("Link", link) },
+            onCopyCoordinates = { coords -> actions.onCopyText("Coordinates", coords) },
+            onOpenInMaps = actions.onOpenInMaps,
+            onRefresh = actions.onRefreshPlaces,
+        )
         NavRoute.Account -> RootTabScaffold(activeRoot = NavRoute.Account, actions = actions) { contentMod ->
             AccountScreen(
                 state = state,
-                onSaveBirthDate = actions.onSaveBirthDate,
+                onOpenProfileEdit = actions.onOpenProfileEdit,
+                onPickProfilePhoto = actions.onPickProfilePhoto,
+                onCopyProfileField = actions.onCopyText,
                 onRefreshProfile = actions.onRefreshProfile,
                 onRefreshCareer = actions.onRefreshCareer,
                 onAddCareerRole = actions.onAddCareerRole,
                 onOpenCareerRole = actions.onOpenCareerRole,
+                onOpenProjects = { actions.onNavigate(NavRoute.Projects) },
+                onOpenPlaces = { actions.onNavigate(NavRoute.Places) },
                 onOpenSettingsPage = actions.onOpenSettingsPage,
                 modifier = contentMod,
             )

@@ -326,8 +326,8 @@ class AccountHistoryAndInfoUiTest {
     }
 
     @Test
-    fun accountHidesHistoryBlockWhenEmptyAndShowsAddBirthDateRow() {
-        var savedDate: String? = null
+    fun accountHidesHistoryBlockWhenEmptyAndShowsAddDetailsRow() {
+        var openedEdit = false
         composeRule.setContent {
             EverythingTheme(darkTheme = false) {
                 EverythingApp(
@@ -336,18 +336,15 @@ class AccountHistoryAndInfoUiTest {
                         goals = emptyList(),
                         paraItems = listOf(ParaItemDto(id = "proj-active", title = "Active", type = "project", status = "active")),
                     ),
-                    actions = EverythingAppActions(onSaveBirthDate = { savedDate = it }),
+                    actions = EverythingAppActions(onOpenProfileEdit = { openedEdit = true }),
                 )
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("HISTORY").assertDoesNotExist()
-        composeRule.onNodeWithText("Add your birth date").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Add your details").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("OK").performClick()
-        composeRule.waitForIdle()
-        assertNotNull(savedDate)
-        assertEquals("1997-01-02", savedDate)
+        assertTrue(openedEdit)
     }
 
     @Test
@@ -369,22 +366,20 @@ class AccountHistoryAndInfoUiTest {
     }
 
     @Test
-    fun tappingProfileOpensDatePickerToEditBirthDate() {
-        var savedDate: String? = null
+    fun tappingProfileOpensDetailsEditSheet() {
+        var openedEdit = false
         composeRule.setContent {
             EverythingTheme(darkTheme = false) {
                 EverythingApp(
                     state = demoState(),
-                    actions = EverythingAppActions(onSaveBirthDate = { savedDate = it }),
+                    actions = EverythingAppActions(onOpenProfileEdit = { openedEdit = true }),
                 )
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Age 30 · Q2").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("OK").performClick()
-        composeRule.waitForIdle()
-        assertEquals("1996-09-15", savedDate)
+        assertTrue(openedEdit)
     }
 
     @Test

@@ -23,6 +23,8 @@ import com.fromsukong.everything.ui.components.MoneyHoldingSheetContent
 import com.fromsukong.everything.ui.components.MoneyQuickOweSheetContent
 import com.fromsukong.everything.ui.components.MoneyTransactionSheetContent
 import com.fromsukong.everything.ui.components.NfcLinkSheetContent
+import com.fromsukong.everything.ui.components.PlaceSheetContent
+import com.fromsukong.everything.ui.components.ProfileEditSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
 import com.fromsukong.everything.ui.components.SheetOverlayFrame
 import com.fromsukong.everything.ui.components.SpacesSheetContent
@@ -311,6 +313,42 @@ internal fun EverythingOverlays(
                 today = state.todayBkk,
                 onSave = actions.onSaveCareerPay,
                 onDelete = actions.onDeleteCareerPay,
+            )
+        }
+    }
+
+    if (state.showProfileEditSheet) {
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissProfileEdit,
+            modifier = Modifier.fillMaxSize(),
+            clearFocusOnNonTextTap = true,
+        ) {
+            ProfileEditSheetContent(
+                profile = state.profile,
+                photoBytes = state.profilePhotoBytes,
+                saving = state.profileSaving,
+                photoSaving = state.profilePhotoSaving,
+                error = state.profileSheetError,
+                today = state.todayBkk,
+                onPickPhoto = actions.onPickProfilePhoto,
+                onRemovePhoto = actions.onRemoveProfilePhoto,
+                onSave = actions.onSaveProfile,
+            )
+        }
+    }
+
+    state.places.sheet?.let { sheet ->
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissPlaceSheet,
+            modifier = Modifier.fillMaxSize(),
+            clearFocusOnNonTextTap = true,
+        ) {
+            PlaceSheetContent(
+                sheet = sheet,
+                contacts = state.moneyOwes.contacts,
+                onCreateContact = actions.onCreateContact,
+                onSave = actions.onSavePlace,
+                onDelete = actions.onDeletePlace,
             )
         }
     }
