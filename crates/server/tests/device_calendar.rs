@@ -86,7 +86,7 @@ fn v9_migration_creates_device_calendar_tables_and_leaves_legacy_intact()
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 10);
+    assert_eq!(ver, 11);
     let legacy_count: i64 =
         conn.query_row("SELECT COUNT(*) FROM calendar_layers", [], |r| r.get(0))?;
     assert_eq!(legacy_count, 1);

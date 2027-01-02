@@ -49,6 +49,23 @@ fn calendar_source_and_token_scope_serde() -> Result<(), serde_json::Error> {
         serde_json::from_str::<TokenScope>("\"write:money\"")?,
         TokenScope::WriteMoney
     );
+
+    assert_eq!(
+        serde_json::to_string(&TokenScope::ReadActivity)?,
+        "\"read:activity\""
+    );
+    assert_eq!(
+        serde_json::to_string(&TokenScope::WriteActivity)?,
+        "\"write:activity\""
+    );
+    assert_eq!(
+        serde_json::from_str::<TokenScope>("\"read:activity\"")?,
+        TokenScope::ReadActivity
+    );
+    assert_eq!(
+        serde_json::from_str::<TokenScope>("\"write:activity\"")?,
+        TokenScope::WriteActivity
+    );
     Ok(())
 }
 
