@@ -34,6 +34,7 @@ import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainViewModel
 import com.fromsukong.everything.ui.openDeviceCalendarEvent
+import com.fromsukong.everything.ui.rememberPhoneSourceRequester
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -132,6 +133,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                val requestPhoneSource = rememberPhoneSourceRequester(
+                    onResult = viewModel::onPhoneSourcePermissionResult,
+                    openAppDetails = ::openAppDetailsSettings,
+                )
                 LaunchedEffect(state.requestNotificationPermissionNonce) {
                     if (state.requestNotificationPermissionNonce > 0L) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -273,6 +278,7 @@ class MainActivity : ComponentActivity() {
                             runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                                 .onFailure { openAppDetailsSettings() }
                         },
+                        onRequestPhoneSource = requestPhoneSource,
                         onOpenMoneyBankPicker = { viewModel.setMoneyBankPickerVisible(true) },
                         onDismissMoneyBankPicker = { viewModel.setMoneyBankPickerVisible(false) },
                         onToggleMoneyBankApp = viewModel::toggleMoneyBankApp,

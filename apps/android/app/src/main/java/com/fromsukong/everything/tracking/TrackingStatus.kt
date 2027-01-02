@@ -22,6 +22,10 @@ data class TrackingStatus(
     val waitingCount: Int = 0,
     val lastSentAtMs: Long? = null,
     val serverNotReady: Boolean = false,
+    val healthAccess: SourceAccess = SourceAccess.NOT_ALLOWED,
+    val callsGranted: Boolean = false,
+    val smsGranted: Boolean = false,
+    val mediaGranted: Boolean = false,
 ) {
     val locationAllTimeGranted: Boolean
         get() = locationForegroundGranted && locationBackgroundGranted
@@ -70,7 +74,13 @@ object TrackingStatusHelper {
             NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
         }.getOrDefault(false)
 
-    fun read(context: Context, prefs: TrackingPrefs, waitingCount: Int): TrackingStatus =
+    /** Health Connect answers asynchronously, so the caller passes the last answer in. */
+    fun read(
+        context: Context,
+        prefs: TrackingPrefs,
+        waitingCount: Int,
+        healthAccess: SourceAccess = SourceAccess.NOT_ALLOWED,
+    ): TrackingStatus =
         TrackingStatus(
             enabled = prefs.isEnabled(),
             locationForegroundGranted = hasForegroundLocation(context),
@@ -82,5 +92,9 @@ object TrackingStatusHelper {
             waitingCount = waitingCount,
             lastSentAtMs = prefs.getLastSentAtMs(),
             serverNotReady = prefs.isServerNotReady(),
+            healthAccess = healthAccess,
+            callsGranted = PhoneSourceAccess.hasCalls(context),
+            smsGranted = PhoneSourceAccess.hasSms(context),
+            mediaGranted = PhoneSourceAccess.hasMedia(context),
         )
 }

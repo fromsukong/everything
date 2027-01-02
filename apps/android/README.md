@@ -102,6 +102,24 @@ Cleartext HTTP is disabled in `src/main/res/xml/network_security_config.xml` (`r
 - On first launch, tap **Allow** on the Health Connect card and grant read access for both Sleep and Weight (sync currently requires both permissions).
 - Sleep sessions are sent as UTC RFC3339 `startIso` / `endIso`; `everything-server` assigns `sleepDate` to the `Asia/Bangkok` (`+07:00`) wake-up date (`endIso`).
 
+## Activity Tracking
+
+Settings → Tracking. Nothing is collected unless **Track my activity** is on and that row is allowed. Permissions are asked only when a row is tapped. Events go to your own server (`POST /v1/activity/batch`, token scope `write:activity`) and are not exposed over MCP.
+
+| Row | Event kinds | What is sent |
+| --- | --- | --- |
+| Location, usage access, notification access | `location`, `app`, `screen`, `notification` | Coordinates, app and screen changes, notification text |
+| Steps, heart rate and workouts | `steps`, `heart_rate`, `exercise` | 15-minute Health Connect totals (sent 2 hours after the bucket ends) and workout sessions |
+| Calls | `call` | Direction, number, the call log's cached name, duration |
+| Text messages | `sms` | Direction, address, body (one-time codes masked, cut to 8 KiB) |
+| Photos and videos | `media` | Type, size, dimensions, duration, folder name, photo location. Never file names or files |
+
+- The first collection looks back 7 days. Nothing timed while tracking was off is ever read.
+- "Selected photos only" counts as not allowed.
+- Text messages are SMS only: RCS chats and MMS are not in the SMS store.
+- The one-time-code mask needs a word such as "OTP", "code" or "รหัส" and covers 4–8 digits.
+- A sideloaded build may need **App info → ⋮ → Allow restricted settings** before calls or text messages can be allowed.
+
 ## Tailscale Connection & Security
 
 1. Ensure Tailscale is active on both the phone and `<oracle-vps>`.

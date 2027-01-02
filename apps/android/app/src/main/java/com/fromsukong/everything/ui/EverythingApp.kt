@@ -31,6 +31,7 @@ import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.money.HoldingInput
 import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
+import com.fromsukong.everything.tracking.PhoneSource
 import java.time.LocalDate
 import java.time.LocalTime
 import com.fromsukong.everything.ui.components.BottomNavBar
@@ -109,6 +110,7 @@ data class EverythingAppActions(
     val onRequestTrackingLocation: () -> Unit = {},
     val onRequestBatteryUnrestricted: () -> Unit = {},
     val onOpenUsageAccessSettings: () -> Unit = {},
+    val onRequestPhoneSource: (PhoneSource) -> Unit = {},
     val onOpenMoneyBankPicker: () -> Unit = {},
     val onDismissMoneyBankPicker: () -> Unit = {},
     val onToggleMoneyBankApp: (String, Boolean) -> Unit = { _, _ -> },
@@ -226,6 +228,7 @@ fun EverythingApp(
                 onRequestTrackingLocation = actions.onRequestTrackingLocation,
                 onRequestBatteryUnrestricted = actions.onRequestBatteryUnrestricted,
                 onOpenUsageAccess = actions.onOpenUsageAccessSettings,
+                onRequestPhoneSource = actions.onRequestPhoneSource,
                 onRetryFailedSync = actions.onRetryFailedSync,
                 onDiscardFailedSync = actions.onDiscardFailedSync,
             )

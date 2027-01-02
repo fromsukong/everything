@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.formatAsOfTimeBkk
+import com.fromsukong.everything.tracking.PhoneSource
+import com.fromsukong.everything.tracking.SourceAccess
 import com.fromsukong.everything.tracking.TrackingStatus
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.components.HairlineDivider
@@ -30,6 +32,7 @@ internal fun TrackingSettingsSection(
     onOpenUsageAccess: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onRequestPostNotifications: () -> Unit,
+    onRequestSource: (PhoneSource) -> Unit,
 ) {
     val colors = EverythingThemeTokens.colors
     SectionHeader(title = "TRACKING")
@@ -61,35 +64,37 @@ internal fun TrackingSettingsSection(
     TrackingPermissionRow(
         label = "Location: all the time",
         granted = status.locationAllTimeGranted,
-        actionLabel = if (!status.locationForegroundGranted) "Allow" else "All the time",
+        actionLabel = if (!status.locationForegroundGranted) "Tap to allow" else "All the time",
         onAction = onRequestLocation,
     )
     TrackingPermissionRow(
         label = "Battery: unrestricted",
         granted = status.batteryUnrestricted,
-        actionLabel = "Allow",
+        actionLabel = "Tap to allow",
         onAction = onRequestBatteryUnrestricted,
     )
     TrackingPermissionRow(
         label = "App usage access",
         granted = status.usageAccessGranted,
-        actionLabel = "Allow",
+        actionLabel = "Tap to allow",
         onAction = onOpenUsageAccess,
     )
     TrackingPermissionRow(
         label = "Notification access",
         granted = status.notificationAccessGranted,
-        actionLabel = "Allow",
+        actionLabel = "Tap to allow",
         onAction = onOpenNotificationAccess,
     )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !status.postNotificationsGranted) {
         TrackingPermissionRow(
             label = "Notifications",
             granted = false,
-            actionLabel = "Allow",
+            actionLabel = "Tap to allow",
             onAction = onRequestPostNotifications,
         )
     }
+
+    PhoneSourceRows(status, onRequestSource)
 
     Column(
         modifier = Modifier
@@ -117,17 +122,48 @@ internal fun TrackingSettingsSection(
 }
 
 @Composable
+private fun PhoneSourceRows(status: TrackingStatus, onRequestSource: (PhoneSource) -> Unit) {
+    val healthAvailable = status.healthAccess != SourceAccess.UNAVAILABLE
+    TrackingPermissionRow(
+        label = "Steps, heart rate and workouts",
+        granted = status.healthAccess == SourceAccess.ALLOWED,
+        actionLabel = if (healthAvailable) "Tap to allow" else "Not available",
+        enabled = healthAvailable,
+        onAction = { onRequestSource(PhoneSource.HEALTH) },
+    )
+    TrackingPermissionRow(
+        label = "Calls",
+        granted = status.callsGranted,
+        actionLabel = "Tap to allow",
+        onAction = { onRequestSource(PhoneSource.CALLS) },
+    )
+    TrackingPermissionRow(
+        label = "Text messages",
+        granted = status.smsGranted,
+        actionLabel = "Tap to allow",
+        onAction = { onRequestSource(PhoneSource.SMS) },
+    )
+    TrackingPermissionRow(
+        label = "Photos and videos (details only, never the files)",
+        granted = status.mediaGranted,
+        actionLabel = "Tap to allow",
+        onAction = { onRequestSource(PhoneSource.MEDIA) },
+    )
+}
+
+@Composable
 private fun TrackingPermissionRow(
     label: String,
     granted: Boolean,
     actionLabel: String,
     onAction: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = EverythingThemeTokens.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = !granted, onClick = onAction)
+            .clickable(enabled = enabled && !granted, onClick = onAction)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -136,11 +172,13 @@ private fun TrackingPermissionRow(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = if (granted) colors.ink else colors.muted,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
         )
         if (granted) {
             Text(
-                text = "Granted",
+                text = "Allowed",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.muted,
             )
@@ -148,7 +186,7 @@ private fun TrackingPermissionRow(
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.accent,
+                color = if (enabled) colors.accent else colors.muted,
             )
         }
     }

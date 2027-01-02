@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.tracking.PhoneSource
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.components.HairlineDivider
@@ -55,6 +56,7 @@ fun SettingsScreen(
     onRequestTrackingLocation: () -> Unit = {},
     onRequestBatteryUnrestricted: () -> Unit = {},
     onOpenUsageAccess: () -> Unit = {},
+    onRequestPhoneSource: (PhoneSource) -> Unit = {},
     onRetryFailedSync: () -> Unit = {},
     onDiscardFailedSync: () -> Unit = {},
 ) {
@@ -126,6 +128,7 @@ fun SettingsScreen(
             onOpenUsageAccess = onOpenUsageAccess,
             onOpenNotificationAccess = onOpenNotificationAccess,
             onRequestPostNotifications = onRequestNotificationPermission,
+            onRequestSource = onRequestPhoneSource,
         )
 
         if (!state.notificationPermissionGranted) {

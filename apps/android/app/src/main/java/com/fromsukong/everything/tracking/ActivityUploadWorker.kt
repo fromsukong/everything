@@ -6,10 +6,11 @@ import androidx.work.WorkerParameters
 import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.EverythingDatabase
 import com.fromsukong.everything.data.ServerConfigStore
+import com.fromsukong.everything.data.runCatchingNonCancellation
 
 /**
- * Sends queued activity apart from [com.fromsukong.everything.sync.SyncWorker], so a large backlog
- * never delays money alerts or task edits.
+ * Collects the phone sources, then sends queued activity. Both run apart from
+ * [com.fromsukong.everything.sync.SyncWorker], so neither delays money alerts or task edits.
  */
 class ActivityUploadWorker(
     appContext: Context,
@@ -17,10 +18,13 @@ class ActivityUploadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        val dao = EverythingDatabase.getInstance(applicationContext).trackedEventDao()
+        // Not logged and not fatal: what could not be read is tried again on the next run.
+        runCatchingNonCancellation { PhoneSourceCollector(applicationContext, dao).collect() }
         val result = ActivityUploader.uploadPending(
             api = EverythingApi(),
             config = ServerConfigStore(applicationContext).load(),
-            dao = EverythingDatabase.getInstance(applicationContext).trackedEventDao(),
+            dao = dao,
             prefs = TrackingPrefs(applicationContext),
         )
         if (result.moreRemaining) ActivityUploader.enqueueRemaining(applicationContext)

@@ -190,10 +190,10 @@ class SyncWorker(
                 return SyncOutcome()
             }
 
-            // Activity has its own worker, so a backlog never holds this mutex.
+            // Activity has its own worker, which also collects, so neither holds this mutex.
             if (forceRefreshLists) {
                 runCatchingNonCancellation {
-                    if (trackedEventDao.count() > 0) {
+                    if (trackingPrefs.isEnabled() || trackedEventDao.count() > 0) {
                         ActivityUploader.enqueueNow(context.applicationContext, nowMs)
                     }
                 }

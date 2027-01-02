@@ -79,7 +79,22 @@ class TrackingPrefs(context: Context) {
         prefs.edit().putBoolean(KEY_REQ_LOC_BG, true).apply()
     }
 
+    fun hasRequestedSource(source: PhoneSource): Boolean = prefs.getBoolean(KEY_REQ_SOURCE + source.name, false)
+
+    fun markRequestedSource(source: PhoneSource) {
+        prefs.edit().putBoolean(KEY_REQ_SOURCE + source.name, true).apply()
+    }
+
+    /** Android stops showing the Health Connect request after the second refusal. */
+    fun getHealthActivityRequestCount(): Int = prefs.getInt(KEY_REQ_HEALTH_COUNT, 0)
+
+    fun countHealthActivityRequest() {
+        prefs.edit().putInt(KEY_REQ_HEALTH_COUNT, getHealthActivityRequestCount() + 1).apply()
+    }
+
     companion object {
+        private const val KEY_REQ_SOURCE = "requested_source_"
+        private const val KEY_REQ_HEALTH_COUNT = "requested_health_activity_count"
         private const val PREFS_NAME = "everything_tracking_prefs"
         private const val KEY_ENABLED = "enabled"
         private const val KEY_LAST_USAGE_MS = "last_usage_collected_ms"

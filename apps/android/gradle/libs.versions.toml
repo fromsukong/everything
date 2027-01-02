@@ -3,6 +3,7 @@ agp = "9.5.3"
 kotlin = "2.2.21"
 ksp = "2.3.16"
 coreKtx = "1.18.0"
+exifinterface = "1.4.2"
 lifecycle = "2.10.0"
 activityCompose = "1.13.1"
 composeBom = "2026.06.01"
@@ -20,6 +21,7 @@ robolectric = "4.16.1"
 roborazzi = "1.85.0"
 
 [libraries]
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }

@@ -60,6 +60,8 @@ import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.reminders.ReminderStore
 import com.fromsukong.everything.sync.SyncWorker
 import com.fromsukong.everything.tracking.ActivityUploader
+import com.fromsukong.everything.tracking.AndroidHealthActivityGateway
+import com.fromsukong.everything.tracking.PhoneSourceAccess
 import com.fromsukong.everything.tracking.TrackingPrefs
 import com.fromsukong.everything.tracking.TrackingService
 import com.fromsukong.everything.tracking.TrackingStatusHelper
@@ -86,6 +88,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = EverythingDatabase.getInstance(appContext).outboxDao()
     private val trackedEventDao = EverythingDatabase.getInstance(appContext).trackedEventDao()
     private val trackingPrefs = TrackingPrefs(appContext)
+    private val healthActivity = AndroidHealthActivityGateway(appContext)
     private val api = EverythingApi()
     private val healthReader = HealthConnectReader(appContext)
     private val calendarReader = DeviceCalendarReader(appContext)
@@ -301,15 +304,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshTrackingStatus() {
-        val waiting = _uiState.value.trackingStatus.waitingCount
-        val status = TrackingStatusHelper.read(appContext, trackingPrefs, waiting)
+        val previous = _uiState.value.trackingStatus
+        val status = TrackingStatusHelper.read(appContext, trackingPrefs, previous.waitingCount, previous.healthAccess)
         _uiState.update { it.copy(trackingStatus = status) }
+        viewModelScope.launch {
+            val access = PhoneSourceAccess.health(healthActivity)
+            _uiState.update { it.copy(trackingStatus = it.trackingStatus.copy(healthAccess = access)) }
+        }
+    }
+
+    /** A newly allowed source is collected right away rather than at the next periodic sync. */
+    fun onPhoneSourcePermissionResult() {
+        refreshTrackingStatus()
+        collectPhoneSources()
+    }
+
+    private fun collectPhoneSources() {
+        if (trackingPrefs.isEnabled()) runCatching { ActivityUploader.enqueueNow(appContext) }
     }
 
     fun setTrackingEnabled(enabled: Boolean) {
         trackingPrefs.setEnabled(enabled)
         if (enabled) {
             TrackingService.startIfEnabled(appContext)
+            collectPhoneSources()
             viewModelScope.launch(Dispatchers.IO) {
                 runCatching { UsageCollector.collectIfGranted(appContext, trackedEventDao, trackingPrefs) }
                 refreshTrackingStatus()
