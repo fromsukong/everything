@@ -8,6 +8,7 @@ pub mod schema_v14;
 pub mod schema_v15;
 mod schema_v16;
 pub mod schema_v17;
+pub mod schema_v18;
 pub mod schema_v3;
 pub mod schema_v4;
 pub mod schema_v5;

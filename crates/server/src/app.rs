@@ -1,5 +1,6 @@
 use crate::features::{
-    activity, blocks, calendar, goals, habits, health, mcp, money, para, tasks, timeline, today,
+    activity, blocks, calendar, career, goals, habits, health, mcp, money, para, tasks, timeline,
+    today,
 };
 use crate::middleware::auth::require_auth;
 use crate::state::AppState;
@@ -35,6 +36,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(blocks::routes::router())
         .merge(para::routes::router())
         .merge(calendar::routes::router())
+        .merge(career::routes::router())
         .merge(tasks::routes::router())
         .merge(timeline::routes::router())
         .merge(goals::routes::router())

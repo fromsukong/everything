@@ -1,4 +1,5 @@
 pub mod blocks;
+pub mod career;
 pub mod drive_guard;
 mod goal_types;
 pub mod goals;
@@ -33,6 +34,11 @@ pub use blocks::{
     normalize_bkk_iso, normalize_block_bounds,
 };
 
+pub use career::{
+    CareerPay, CareerRole, CareerRoleInput, CareerSummary, CareerView, build_career_role,
+    build_career_view, change_percent, current_monthly_satang, days_to_months,
+    first_monthly_satang, period_months, union_months,
+};
 pub use drive_guard::{DriveNodeMetadata, is_allowed_drive_node, is_denied_drive_entry};
 pub use goals::{
     Goal, GoalMeasure, GoalMetricValue, GoalPace, GoalProgress, GoalStatus, GoalStep,

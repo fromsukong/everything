@@ -1,7 +1,8 @@
 use crate::activity::{ActivityBatch, ActivityBatchResult, ActivityEvent};
 use crate::config::{ClientConfig, ConfigError, load_config, validate_base_url};
 use everything_domain::{
-    BodyMetric, ExternalTaskUpsert, Goal, HabitProgress, HealthSummary, ParaItem, SleepNight, Task,
+    BodyMetric, CareerPay, CareerRole, CareerView, ExternalTaskUpsert, Goal, HabitProgress,
+    HealthSummary, ParaItem, SleepNight, Task,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -228,6 +229,48 @@ impl EverythingClient {
         decode_required_field(val, "habit")
     }
 
+    pub fn get_career(&self) -> Result<CareerView, ApiError> {
+        let val = self.get_value("/v1/career", &[], true)?;
+        Ok(serde_json::from_value(val)?)
+    }
+
+    pub fn put_career_role(&self, id: &str, body: &Value) -> Result<CareerRole, ApiError> {
+        let path = format!("/v1/career/roles/{}", encode_path_segment(id));
+        let val = self.put_value(&path, body, true)?;
+        decode_required_field(val, "role")
+    }
+
+    pub fn delete_career_role(&self, id: &str) -> Result<(), ApiError> {
+        let path = format!("/v1/career/roles/{}", encode_path_segment(id));
+        self.delete_value(&path, true)?;
+        Ok(())
+    }
+
+    pub fn put_career_pay(
+        &self,
+        role_id: &str,
+        id: &str,
+        body: &Value,
+    ) -> Result<CareerPay, ApiError> {
+        let path = format!(
+            "/v1/career/roles/{}/pay/{}",
+            encode_path_segment(role_id),
+            encode_path_segment(id)
+        );
+        let val = self.put_value(&path, body, true)?;
+        decode_required_field(val, "pay")
+    }
+
+    pub fn delete_career_pay(&self, role_id: &str, id: &str) -> Result<(), ApiError> {
+        let path = format!(
+            "/v1/career/roles/{}/pay/{}",
+            encode_path_segment(role_id),
+            encode_path_segment(id)
+        );
+        self.delete_value(&path, true)?;
+        Ok(())
+    }
+
     fn url(&self, path: &str) -> Result<String, ApiError> {
         let base = validate_base_url(&self.config.base_url)?;
         Ok(format!("{base}{path}"))
@@ -258,6 +301,11 @@ impl EverythingClient {
     fn put_value(&self, path: &str, body: &Value, auth: bool) -> Result<Value, ApiError> {
         let req = self.apply_headers(self.agent.put(&self.url(path)?), auth);
         decode_response(req.send_json(body))
+    }
+
+    fn delete_value(&self, path: &str, auth: bool) -> Result<Value, ApiError> {
+        let req = self.apply_headers(self.agent.delete(&self.url(path)?), auth);
+        decode_response(req.call())
     }
 }
 

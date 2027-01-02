@@ -18,7 +18,7 @@ const ALL_SCOPES: &str = "read:health,write:health,read:activity,write:activity"
 async fn server() -> Result<(SocketAddr, String, String, String), Box<dyn std::error::Error>> {
     let conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 17);
+    assert_eq!(version, 18);
     let (_, full) = issue_token(&conn, "full", &parse_scopes_csv(ALL_SCOPES)?, None, None)?;
     let (_, reader) = issue_token(
         &conn,

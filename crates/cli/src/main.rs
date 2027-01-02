@@ -1,4 +1,5 @@
 mod activity;
+mod career;
 mod commands;
 mod goals;
 mod issues;
@@ -161,6 +162,11 @@ enum Commands {
     Habits {
         #[command(subcommand)]
         action: goals::HabitsCommands,
+    },
+    /// Track work history and salary.
+    Career {
+        #[command(subcommand)]
+        action: career::CareerCommands,
     },
 }
 
@@ -355,5 +361,6 @@ fn main() -> ExitCode {
         },
         Commands::Goals { action } => goals::cmd_goals(json, action),
         Commands::Habits { action } => goals::cmd_habits(json, action),
+        Commands::Career { action } => career::cmd_career(json, action),
     }
 }

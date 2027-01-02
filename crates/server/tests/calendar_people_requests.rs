@@ -129,7 +129,7 @@ fn v16_migration_creates_people_and_request_tables() -> Result<(), Box<dyn std::
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 17);
+    assert_eq!(ver, 18);
     let tables: Vec<String> = {
         let mut stmt = conn.prepare(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'calendar_event_%' ORDER BY name",
