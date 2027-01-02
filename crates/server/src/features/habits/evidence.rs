@@ -3,11 +3,23 @@ use chrono::NaiveDate;
 use chrono::{DateTime, TimeZone, Utc};
 use everything_domain::{
     HabitEvidence, SleepEvent, SleepNight, SleepSignal, bkk_offset, merge_sleep_with_phone,
+    sleep_window_ms,
 };
 use serde_json::Value;
 use std::collections::HashSet;
 
 pub const SLEEP_KINDS: &[&str] = &["screen", "app", "laptop", "web", "nfc", "location"];
+
+pub const MAX_EVENTS_PER_NIGHT: i64 = 20_000;
+
+/// Query windows (end exclusive) for the nights that end on `dates`.
+pub fn sleep_windows(dates: &[NaiveDate]) -> Vec<(i64, i64)> {
+    dates
+        .iter()
+        .filter_map(|date| sleep_window_ms(*date))
+        .map(|(start, end)| (start, end.saturating_add(1)))
+        .collect()
+}
 
 pub fn bkk_day_from_ms(ms: i64) -> Option<String> {
     let bkk = bkk_offset().ok()?;

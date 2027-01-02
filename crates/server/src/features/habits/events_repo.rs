@@ -20,6 +20,7 @@ impl fmt::Debug for HabitEventRow {
     }
 }
 
+/// Newest first, so a result cut off at `limit` loses the oldest rows.
 pub fn list_events_by_kinds(
     conn: &Connection,
     kinds: &[&str],
@@ -37,10 +38,10 @@ pub fn list_events_by_kinds(
         "SELECT device_id, id, kind, occurred_ms, data_json
          FROM activity_events
          WHERE kind IN ({placeholders}) AND occurred_ms >= ? AND occurred_ms < ?
-         ORDER BY occurred_ms ASC, id ASC
+         ORDER BY occurred_ms DESC, id ASC
          LIMIT ?"
     );
-    let mut stmt = conn.prepare(&sql)?;
+    let mut stmt = conn.prepare_cached(&sql)?;
     let mut bound: Vec<&dyn rusqlite::ToSql> = Vec::with_capacity(kinds.len() + 3);
     for k in kinds {
         bound.push(k);
@@ -58,6 +59,22 @@ pub fn list_events_by_kinds(
         })
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+}
+
+/// Reads each window on its own, so a long span never shares one limit across all its nights.
+pub fn list_events_in_windows(
+    conn: &Connection,
+    kinds: &[&str],
+    windows: &[(i64, i64)],
+    per_window: i64,
+) -> Result<Vec<HabitEventRow>, AppError> {
+    let mut rows = Vec::new();
+    for &(from_ms, to_ms) in windows {
+        rows.extend(list_events_by_kinds(
+            conn, kinds, from_ms, to_ms, per_window,
+        )?);
+    }
+    Ok(rows)
 }
 
 /// Distinct Asia/Bangkok dates that have any phone activity event in `[from_ms, to_ms)`.

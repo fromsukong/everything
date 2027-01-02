@@ -12,6 +12,8 @@ const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 3_600_000;
 const MAX_BRIDGE_WAKE_MS: i64 = 5 * MINUTE_MS;
 const MIN_SLEEP_MS: i64 = 3 * HOUR_MS;
+/// A longer quiet stretch means the phone was left alone, not that its owner slept.
+const MAX_SLEEP_MS: i64 = 14 * HOUR_MS;
 const OPEN_EVENT_CAP_MS: i64 = 4 * HOUR_MS;
 const LAPTOP_TRUST_MS: i64 = HOUR_MS / 2;
 const MAX_FIX_ACCURACY_M: f64 = 100.0;
@@ -162,12 +164,12 @@ fn fmt_utc_ms(ms: i64) -> Option<String> {
 }
 
 /// Estimates a single night of sleep for `wake_date` from events in `[D-1 18:00, D 14:00]` BKK.
-/// Returns `None` if phone tracking events do not bracket the night or no stretch is >= 3 hours.
+/// Returns `None` if phone use does not bracket the night or no stretch is 3 to 14 hours long.
 pub fn estimate_sleep_night(wake_date: NaiveDate, events: &[SleepEvent]) -> Option<SleepNight> {
     let (win_start, win_end) = sleep_window_ms(wake_date)?;
     let (mut min_phone, mut max_phone): (Option<i64>, Option<i64>) = (None, None);
     for ev in events {
-        if ev.at_ms >= win_start && ev.at_ms <= win_end && ev.signal.is_phone_tracking() {
+        if ev.at_ms >= win_start && ev.at_ms <= win_end && ev.signal.is_phone_use() {
             min_phone = Some(min_phone.map_or(ev.at_ms, |m| m.min(ev.at_ms)));
             max_phone = Some(max_phone.map_or(ev.at_ms, |m| m.max(ev.at_ms)));
         }
@@ -209,7 +211,7 @@ pub fn estimate_sleep_night(wake_date: NaiveDate, events: &[SleepEvent]) -> Opti
             quiet_ms += quiets[i].1 - quiets[i].0;
             end = quiets[i].1;
         }
-        if quiet_ms >= MIN_SLEEP_MS
+        if (MIN_SLEEP_MS..=MAX_SLEEP_MS).contains(&quiet_ms)
             && best.is_none_or(|(_, be, bq)| quiet_ms > bq || (quiet_ms == bq && end > be))
         {
             best = Some((start, end, quiet_ms));

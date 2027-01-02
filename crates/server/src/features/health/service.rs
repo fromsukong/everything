@@ -1,13 +1,14 @@
 use crate::error::AppError;
 use crate::features::habits::events_repo;
-use crate::features::habits::evidence::{SLEEP_KINDS, build_sleep_events};
+use crate::features::habits::evidence::{
+    MAX_EVENTS_PER_NIGHT, SLEEP_KINDS, build_sleep_events, sleep_windows,
+};
 use crate::features::health::repo;
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
 use chrono::{DateTime, Days, Duration, NaiveDate, SecondsFormat, Utc};
 use everything_domain::{
     HealthSummary, SleepNight, SleepSession, TokenScope, local_day_bkk, merge_sleep_with_phone,
-    sleep_window_ms,
 };
 use uuid::Uuid;
 
@@ -16,7 +17,6 @@ pub use super::weight_service::{LogWeightInput, delete_weight, list_weight, log_
 const TARGET_SLEEP_MINUTES: i64 = 480;
 const MAX_FUTURE_SKEW_MINUTES: i64 = 10;
 const SUMMARY_NIGHTS: usize = 14;
-const MAX_PHONE_SLEEP_EVENTS: i64 = 60_000;
 
 #[derive(Debug)]
 pub struct LogSleepInput {
@@ -83,23 +83,16 @@ pub async fn get_summary(state: &AppState) -> Result<HealthSummary, AppError> {
     let dates: Vec<NaiveDate> = (0..SUMMARY_NIGHTS)
         .filter_map(|i| today.checked_sub_days(Days::new(i as u64)))
         .collect();
-    let oldest = dates.last().copied().unwrap_or(today);
-    let win = sleep_window_ms(oldest)
-        .zip(sleep_window_ms(today))
-        .map(|((s, _), (_, e))| (s, e));
+    let windows = sleep_windows(&dates);
     let (recorded, sleep_rows, weight_history) = state
         .read(move |conn| {
             let sleep = repo::list_sleep(conn, SUMMARY_NIGHTS as i64)?;
-            let rows = match win {
-                Some((ws, we)) => events_repo::list_events_by_kinds(
-                    conn,
-                    SLEEP_KINDS,
-                    ws,
-                    we,
-                    MAX_PHONE_SLEEP_EVENTS,
-                )?,
-                None => Vec::new(),
-            };
+            let rows = events_repo::list_events_in_windows(
+                conn,
+                SLEEP_KINDS,
+                &windows,
+                MAX_EVENTS_PER_NIGHT,
+            )?;
             let weights = repo::list_weight(conn, 30)?;
             Ok((sleep, rows, weights))
         })

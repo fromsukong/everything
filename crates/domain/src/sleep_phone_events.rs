@@ -79,11 +79,9 @@ impl SleepSignal {
         }
     }
 
-    pub(crate) fn is_phone_tracking(&self) -> bool {
-        matches!(
-            self,
-            Self::Screen { .. } | Self::App { .. } | Self::Location(_) | Self::Nfc
-        )
+    /// Location fixes keep arriving without usage access, so they cannot bound a night.
+    pub(crate) fn is_phone_use(&self) -> bool {
+        matches!(self, Self::Screen { .. } | Self::App { .. } | Self::Nfc)
     }
 
     pub(crate) fn order(&self) -> u8 {

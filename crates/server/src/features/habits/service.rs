@@ -1,6 +1,8 @@
 use crate::error::AppError;
 use crate::features::habits::events_repo;
-use crate::features::habits::evidence::{SLEEP_KINDS, build_evidence};
+use crate::features::habits::evidence::{
+    MAX_EVENTS_PER_NIGHT, SLEEP_KINDS, build_evidence, sleep_windows,
+};
 use crate::features::habits::repo;
 use crate::features::habits::validate::{ValidatedHabitInput, validate_id};
 use crate::features::health::repo as health_repo;
@@ -9,14 +11,13 @@ use crate::state::AppState;
 use chrono::{Datelike, Days, NaiveDate, NaiveTime, TimeZone, Utc};
 use everything_domain::{
     HabitDefinition, HabitKind, HabitProgress, TokenScope, bkk_offset, evaluate_habit,
-    local_day_bkk, sleep_window_ms,
+    local_day_bkk,
 };
 
 pub const DEFAULT_DAYS: usize = 35;
 pub const MAX_DAYS: usize = 366;
 const MIN_EVAL_DAYS: usize = 84;
 const MAX_METRIC_EVENTS: i64 = 60_000;
-const MAX_SLEEP_EVENTS: i64 = 60_000;
 const DAY_MS: i64 = 86_400_000;
 
 fn today_bkk() -> Result<NaiveDate, AppError> {
@@ -96,14 +97,7 @@ async fn evaluate_all(
     } else {
         Vec::new()
     };
-    let sleep_bounds = if need_sleep {
-        let oldest = sleep_dates.last().copied().unwrap_or(today);
-        let win_start = sleep_window_ms(oldest).map(|(s, _)| s).unwrap_or(from_ms);
-        let win_end = sleep_window_ms(today).map(|(_, e)| e).unwrap_or(to_ms);
-        Some((win_start, win_end))
-    } else {
-        None
-    };
+    let windows = sleep_windows(&sleep_dates);
 
     let (metric_rows, sleep_rows, recorded_sleep, phone_days) = state
         .read(move |conn| {
@@ -114,20 +108,17 @@ async fn evaluate_all(
                 to_ms,
                 MAX_METRIC_EVENTS,
             )?;
-            let (sleep_rows, recorded_sleep) = match sleep_bounds {
-                Some((ws, we)) => {
-                    let srows = events_repo::list_events_by_kinds(
-                        conn,
-                        SLEEP_KINDS,
-                        ws,
-                        we,
-                        MAX_SLEEP_EVENTS,
-                    )?;
-                    let limit = i64::try_from(eval_len.saturating_add(7)).unwrap_or(120);
-                    let recorded = health_repo::list_sleep(conn, limit)?;
-                    (srows, recorded)
-                }
-                None => (Vec::new(), Vec::new()),
+            let sleep_rows = events_repo::list_events_in_windows(
+                conn,
+                SLEEP_KINDS,
+                &windows,
+                MAX_EVENTS_PER_NIGHT,
+            )?;
+            let recorded_sleep = if need_sleep {
+                let limit = i64::try_from(eval_len.saturating_add(7)).unwrap_or(120);
+                health_repo::list_sleep(conn, limit)?
+            } else {
+                Vec::new()
             };
             let phone_days = if need_phone_days {
                 events_repo::list_phone_data_days(conn, phone_from_ms, phone_to_ms)?

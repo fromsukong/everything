@@ -280,3 +280,35 @@ fn recorded_sleep_always_wins_over_phone_estimate() -> TestResult {
     assert_eq!(merged[1].duration_minutes, 450);
     Ok(())
 }
+
+#[test]
+fn location_alone_or_a_phone_left_all_day_gives_no_night() -> TestResult {
+    let fix = json!({"lat": 13.75, "lon": 100.50, "accuracyM": 15.0});
+    let location_only = vec![
+        ev(
+            "phone",
+            "2027-01-01T18:30:00+07:00",
+            "location",
+            fix.clone(),
+        )?,
+        ev("phone", "2027-01-02T13:30:00+07:00", "location", fix)?,
+    ];
+    assert!(estimate_sleep_night(d("2027-01-02")?, &location_only).is_none());
+
+    let left_alone = vec![
+        ev(
+            "phone",
+            "2027-01-01T18:05:00+07:00",
+            "screen",
+            json!({"state": "off"}),
+        )?,
+        ev(
+            "phone",
+            "2027-01-02T13:55:00+07:00",
+            "screen",
+            json!({"state": "on"}),
+        )?,
+    ];
+    assert!(estimate_sleep_night(d("2027-01-02")?, &left_alone).is_none());
+    Ok(())
+}
