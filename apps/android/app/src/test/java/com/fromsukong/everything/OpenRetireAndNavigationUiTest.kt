@@ -51,11 +51,11 @@ import com.fromsukong.everything.profile.ProfileViewDto
 import com.fromsukong.everything.profile.QuarterPeriodDto
 import com.fromsukong.everything.tracking.TrackingStatus
 import com.fromsukong.everything.ui.AccountStatsUiState
-import com.fromsukong.everything.ui.AleoFamily
+import com.fromsukong.everything.ui.AnuphanFamily
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
 import com.fromsukong.everything.ui.EverythingTheme
-import com.fromsukong.everything.ui.IbmPlexSansThaiFamily
+import com.fromsukong.everything.ui.GeistMonoFamily
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.MoneyOwesUiState
 import com.fromsukong.everything.ui.NavRoute
@@ -138,7 +138,22 @@ class OpenRetireAndNavigationUiTest {
                     startEpochMs = msBkk(d, 17, 30),
                     endEpochMs = msBkk(d, 18, 30),
                 ),
-            )
+            ) + if (dayOffset == 0) {
+                // A fourth remaining row today keeps Home taller than the viewport for scroll tests.
+                listOf(
+                    DeviceCalendarEvent(
+                        id = 999L,
+                        calendarId = 2L,
+                        calendarName = "Calendar 2",
+                        color = 0xFFC2410C.toInt(),
+                        title = "Late call",
+                        startEpochMs = msBkk(d, 19, 0),
+                        endEpochMs = msBkk(d, 20, 0),
+                    ),
+                )
+            } else {
+                emptyList()
+            }
         }
         val blocks = listOf(
             PlanBlockDto(
@@ -303,19 +318,19 @@ class OpenRetireAndNavigationUiTest {
     }
 
     @Test
-    fun typographyUsesAleoOnlyForLatinFiguresAndIbmPlexSansThaiForThai() {
+    fun typographyUsesGeistMonoForFiguresAndAnuphanForThai() {
         val base = TextStyle(fontSize = 24.sp)
         assertFalse(containsThai("7h 45m"))
         assertFalse(containsThai("12,600 left"))
-        // U+0E3F (฿) is inside the Thai block, so it safely uses IBM Plex Sans Thai.
-        assertTrue(containsThai("฿12,600 left"))
+        // U+0E3F (฿) is included in Geist Mono, so money figures stay monospaced.
+        assertFalse(containsThai("฿12,600 left"))
         assertTrue(containsThai("ซื้อนมและไข่"))
         assertTrue(containsThai("ประชุม 10:00"))
-        assertEquals(AleoFamily, figureTextStyle("7h 45m", base).fontFamily)
-        assertEquals(AleoFamily, figureTextStyle("12,600 left", base).fontFamily)
-        assertEquals(IbmPlexSansThaiFamily, figureTextStyle("฿12,600 left", base).fontFamily)
-        assertEquals(IbmPlexSansThaiFamily, figureTextStyle("ซื้อนมและไข่", base).fontFamily)
-        assertEquals(IbmPlexSansThaiFamily, figureTextStyle("ประชุม 10:00", base).fontFamily)
+        assertEquals(GeistMonoFamily, figureTextStyle("7h 45m", base).fontFamily)
+        assertEquals(GeistMonoFamily, figureTextStyle("12,600 left", base).fontFamily)
+        assertEquals(GeistMonoFamily, figureTextStyle("฿12,600 left", base).fontFamily)
+        assertEquals(AnuphanFamily, figureTextStyle("ซื้อนมและไข่", base).fontFamily)
+        assertEquals(AnuphanFamily, figureTextStyle("ประชุม 10:00", base).fontFamily)
     }
 
     @Test

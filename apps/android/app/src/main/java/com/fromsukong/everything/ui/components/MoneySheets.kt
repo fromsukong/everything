@@ -41,6 +41,7 @@ import com.fromsukong.everything.money.formatBaht
 import com.fromsukong.everything.money.formatTxDateShort
 import com.fromsukong.everything.money.isGenericPayee
 import com.fromsukong.everything.ui.EverythingThemeTokens
+import com.fromsukong.everything.ui.figureTextStyle
 
 @Composable
 fun MoneyTransactionSheetContent(
@@ -86,7 +87,7 @@ fun MoneyTransactionSheetContent(
         }.joinToString(" · ")
         Text(
             text = subline,
-            style = MaterialTheme.typography.bodyMedium,
+            style = figureTextStyle(subline, MaterialTheme.typography.bodyMedium),
             color = if (tx.provisional) colors.warn else colors.muted,
         )
         tx.note?.takeIf { it.isNotBlank() }?.let { note ->

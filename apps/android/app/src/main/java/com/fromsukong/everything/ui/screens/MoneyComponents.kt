@@ -30,6 +30,7 @@ import com.fromsukong.everything.money.formatTxDateShort
 import com.fromsukong.everything.money.treatmentLabel
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.components.HairlineDivider
+import com.fromsukong.everything.ui.figureTextStyle
 
 @Composable
 internal fun MoneyHistoryBars(
@@ -71,14 +72,18 @@ internal fun MoneyHistoryBars(
                             .fillMaxWidth(0.68f)
                             .height(maxBarHeight * fraction)
                             .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
-                            .background(if (selected) colors.accent else colors.line),
+                            .background(if (selected) colors.accentGraphic else colors.line),
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
+                val monthLabel = formatShortMonth(point.month)
                 Text(
-                    text = formatShortMonth(point.month),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    text = monthLabel,
+                    style = figureTextStyle(
+                        monthLabel,
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        ),
                     ),
                     color = if (selected) colors.ink else colors.muted,
                     maxLines = 1,
@@ -107,17 +112,19 @@ internal fun MoneyPayeeRow(payee: MoneyMonthPayeeDto) {
         )
         if (payee.count > 1) {
             Spacer(modifier = Modifier.width(8.dp))
+            val countText = "${payee.count}×"
             Text(
-                text = "${payee.count}×",
-                style = MaterialTheme.typography.bodySmall,
+                text = countText,
+                style = figureTextStyle(countText, MaterialTheme.typography.bodySmall),
                 color = colors.muted,
                 maxLines = 1,
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
+        val amountText = formatBaht(payee.spentSatang)
         Text(
-            text = formatBaht(payee.spentSatang),
-            style = MaterialTheme.typography.bodyMedium,
+            text = amountText,
+            style = figureTextStyle(amountText, MaterialTheme.typography.bodyMedium),
             color = colors.ink,
             maxLines = 1,
         )
@@ -140,9 +147,10 @@ internal fun MoneySimpleAmountRow(label: String, amountSatang: Long) {
             style = MaterialTheme.typography.bodyMedium,
             color = colors.muted,
         )
+        val amountText = formatBaht(amountSatang)
         Text(
-            text = formatBaht(amountSatang),
-            style = MaterialTheme.typography.bodyMedium,
+            text = amountText,
+            style = figureTextStyle(amountText, MaterialTheme.typography.bodyMedium),
             color = colors.ink,
         )
     }
@@ -206,14 +214,15 @@ internal fun MoneyTxRow(
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 text = amountText,
-                style = MaterialTheme.typography.bodyMedium,
+                style = figureTextStyle(amountText, MaterialTheme.typography.bodyMedium),
                 color = amountColor,
                 maxLines = 1,
             )
             if (hasOwes) {
+                val totalText = "of ${formatBaht(kotlin.math.abs(tx.amountSatang))}"
                 Text(
-                    text = "of ${formatBaht(kotlin.math.abs(tx.amountSatang))}",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = totalText,
+                    style = figureTextStyle(totalText, MaterialTheme.typography.bodySmall),
                     color = colors.muted,
                     maxLines = 1,
                 )

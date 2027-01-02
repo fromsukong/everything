@@ -61,6 +61,7 @@ import com.fromsukong.everything.ui.components.HomeQuickActionsGrid
 import com.fromsukong.everything.ui.components.HomeTarget
 import com.fromsukong.everything.ui.components.SectionHeader
 import com.fromsukong.everything.ui.components.SeeMoreLink
+import com.fromsukong.everything.ui.figureTextStyle
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -414,13 +415,13 @@ fun TodayScreen(
             if (todayMoney != null) {
                 Text(
                     text = todayMoney.primary,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = figureTextStyle(todayMoney.primary, MaterialTheme.typography.bodyLarge),
                     color = if (todayMoney.isOverBudget) colors.warn else colors.ink,
                 )
                 todayMoney.subtitle?.let { sub ->
                     Text(
                         text = sub,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = figureTextStyle(sub, MaterialTheme.typography.bodySmall),
                         color = colors.muted,
                     )
                 }

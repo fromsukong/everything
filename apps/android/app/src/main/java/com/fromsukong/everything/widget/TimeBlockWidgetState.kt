@@ -86,7 +86,7 @@ fun buildWidgetItems(
     calendars: List<DeviceCalendarInfo>,
     day: LocalDate,
     zone: ZoneId = BangkokZone,
-    colorForParaId: (String) -> Int = { 0xFFC2410C.toInt() },
+    colorForParaId: (String) -> Int = { 0xFF2E5BFF.toInt() },
 ): List<TimeBlockWidgetItem> {
     val dayStartMs = day.atStartOfDay(zone).toInstant().toEpochMilli()
     val dayEndMs = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()

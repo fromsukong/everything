@@ -39,6 +39,7 @@ import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.money.formatContactBalanceStatus
 import com.fromsukong.everything.money.oweErrorMessage
 import com.fromsukong.everything.ui.EverythingThemeTokens
+import com.fromsukong.everything.ui.figureTextStyle
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -161,9 +162,10 @@ fun ContactPickerDialog(
                                 )
                                 if (showBalances && contact.balanceSatang != 0L) {
                                     Spacer(modifier = Modifier.width(8.dp))
+                                    val balanceText = formatContactBalanceStatus(contact.balanceSatang)
                                     Text(
-                                        text = formatContactBalanceStatus(contact.balanceSatang),
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = balanceText,
+                                        style = figureTextStyle(balanceText, MaterialTheme.typography.bodySmall),
                                         color = if (contact.balanceSatang > 0L) colors.accent else colors.warn,
                                         maxLines = 1,
                                     )

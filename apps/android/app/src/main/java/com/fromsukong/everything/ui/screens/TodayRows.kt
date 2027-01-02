@@ -56,9 +56,10 @@ internal fun TodayEventRow(
             .padding(horizontal = 20.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val timeLabel = formatEventTimeLabel(event, BangkokZone)
         Text(
-            text = formatEventTimeLabel(event, BangkokZone),
-            style = MaterialTheme.typography.bodyMedium,
+            text = timeLabel,
+            style = figureTextStyle(timeLabel, MaterialTheme.typography.bodyMedium),
             color = colors.muted,
             modifier = Modifier.width(50.dp),
             maxLines = 1,
@@ -207,9 +208,10 @@ internal fun BodySummaryRow(
                     val arrow = if (delta < -0.04) "▼" else if (delta > 0.04) "▲" else ""
                     " $arrow${String.format(Locale.US, "%.1f", abs(delta))}"
                 }.orEmpty()
+                val weightText = "${formatWeightKg(weightKg)}$deltaText"
                 Text(
-                    text = "${formatWeightKg(weightKg)}$deltaText",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = weightText,
+                    style = figureTextStyle(weightText, MaterialTheme.typography.bodySmall),
                     color = colors.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -245,7 +247,7 @@ fun SleepSevenPills(
         horizontalArrangement = Arrangement.spacedBy(3.5.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        pills.forEach { pill ->
+        pills.forEachIndexed { index, pill ->
             if (pill.isMissing) {
                 Box(
                     modifier = Modifier
@@ -256,13 +258,14 @@ fun SleepSevenPills(
                 )
             } else {
                 val visualFraction = pill.heightFraction.coerceIn(0.22f, 1f)
+                val isCurrentNight = index == pills.lastIndex
                 Box(
                     modifier = Modifier
                         .width(7.dp)
                         .height(maxBarHeight * visualFraction)
                         .alpha(if (pill.isFull) 1f else 0.45f)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(colors.accent),
+                        .background(if (isCurrentNight) colors.accentGraphic else colors.muted),
                 )
             }
         }

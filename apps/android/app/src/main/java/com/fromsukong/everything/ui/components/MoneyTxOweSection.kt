@@ -47,6 +47,7 @@ import com.fromsukong.everything.money.oweKindLabel
 import com.fromsukong.everything.money.parseBahtToSatang
 import com.fromsukong.everything.money.remainingTxAmountSatang
 import com.fromsukong.everything.ui.EverythingThemeTokens
+import com.fromsukong.everything.ui.figureTextStyle
 import java.util.UUID
 import kotlin.math.abs
 
@@ -159,9 +160,10 @@ fun MoneyTxOweSection(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val oweLine = "${oweKindLabel(owe.kind)} · ${formatBaht(owe.amountSatang)}"
                         Text(
-                            text = "${oweKindLabel(owe.kind)} · ${formatBaht(owe.amountSatang)}",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = oweLine,
+                            style = figureTextStyle(oweLine, MaterialTheme.typography.bodySmall),
                             color = colors.muted,
                         )
                     }
@@ -256,9 +258,13 @@ fun MoneyTxOweSection(
         // Live owner part preview
         if (tx.owes.isNotEmpty() || draftEntries.isNotEmpty()) {
             Spacer(modifier = Modifier.height(4.dp))
+            val partLine = "Your part ${formatBaht(abs(liveOwnerPart))} of ${formatBaht(abs(tx.amountSatang))}"
             Text(
-                text = "Your part ${formatBaht(abs(liveOwnerPart))} of ${formatBaht(abs(tx.amountSatang))}",
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                text = partLine,
+                style = figureTextStyle(
+                    partLine,
+                    MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                ),
                 color = if (exceedsRemaining) colors.warn else colors.ink,
             )
         }

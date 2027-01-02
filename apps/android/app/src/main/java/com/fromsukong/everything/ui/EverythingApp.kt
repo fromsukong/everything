@@ -345,8 +345,8 @@ fun EverythingApp(
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                containerColor = colors.primary,
-                contentColor = colors.onPrimary,
+                containerColor = colors.softFill,
+                contentColor = colors.ink,
                 actionColor = colors.accent,
             )
         }

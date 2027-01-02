@@ -109,9 +109,10 @@ fun MoneyScreen(
                     .clickable(onClick = onPrevMonth)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             )
+            val monthLabel = formatMonthLabel(monthKey)
             Text(
-                text = formatMonthLabel(monthKey),
-                style = MaterialTheme.typography.titleMedium,
+                text = monthLabel,
+                style = figureTextStyle(monthLabel, MaterialTheme.typography.titleMedium),
                 color = colors.ink,
             )
             Text(
@@ -143,9 +144,10 @@ fun MoneyScreen(
                     color = if (isOver) colors.danger else colors.ink,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
+                val breakdownText = "${formatBaht(spent)} spent of ${formatBaht(budget)}"
                 Text(
-                    text = "${formatBaht(spent)} spent of ${formatBaht(budget)}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = breakdownText,
+                    style = figureTextStyle(breakdownText, MaterialTheme.typography.bodyMedium),
                     color = colors.muted,
                 )
             } else {
@@ -166,17 +168,19 @@ fun MoneyScreen(
             }
             if ((month?.provisionalSatang ?: 0L) > 0L) {
                 Spacer(modifier = Modifier.height(4.dp))
+                val provisionalText = "includes ${formatBaht(month?.provisionalSatang ?: 0L)} estimated from alerts"
                 Text(
-                    text = "includes ${formatBaht(month?.provisionalSatang ?: 0L)} estimated from alerts",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = provisionalText,
+                    style = figureTextStyle(provisionalText, MaterialTheme.typography.bodySmall),
                     color = colors.warn,
                 )
             }
             month?.statementThrough?.takeIf { it.isNotBlank() }?.let { through ->
                 Spacer(modifier = Modifier.height(2.dp))
+                val statementText = "Statement to ${formatStatementDate(through)}"
                 Text(
-                    text = "Statement to ${formatStatementDate(through)}",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = statementText,
+                    style = figureTextStyle(statementText, MaterialTheme.typography.bodySmall),
                     color = colors.muted,
                 )
             }

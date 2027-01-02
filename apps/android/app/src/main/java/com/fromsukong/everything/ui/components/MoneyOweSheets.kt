@@ -45,6 +45,7 @@ import com.fromsukong.everything.money.formatStatementDate
 import com.fromsukong.everything.money.oweKindLabel
 import com.fromsukong.everything.ui.ContactSheetState
 import com.fromsukong.everything.ui.EverythingThemeTokens
+import com.fromsukong.everything.ui.figureTextStyle
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.abs
@@ -94,9 +95,10 @@ fun MoneyContactSheetContent(
         )
         if (contact != null) {
             Spacer(modifier = Modifier.height(2.dp))
+            val balanceText = formatContactBalanceStatus(contact.balanceSatang)
             Text(
-                text = formatContactBalanceStatus(contact.balanceSatang),
-                style = MaterialTheme.typography.bodyMedium,
+                text = balanceText,
+                style = figureTextStyle(balanceText, MaterialTheme.typography.bodyMedium),
                 color = when {
                     contact.balanceSatang > 0L -> colors.accent
                     contact.balanceSatang < 0L -> colors.warn
@@ -200,9 +202,10 @@ fun MoneyContactSheetContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                val entryLine = "${oweKindLabel(entry.kind)} · ${formatBaht(entry.amountSatang)}"
                                 Text(
-                                    text = "${oweKindLabel(entry.kind)} · ${formatBaht(entry.amountSatang)}",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = entryLine,
+                                    style = figureTextStyle(entryLine, MaterialTheme.typography.bodyMedium),
                                     color = colors.ink,
                                 )
                                 val meta = buildList {

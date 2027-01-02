@@ -200,11 +200,11 @@ private fun GoalCard(
         else -> colors.muted
     }
     val paceBg = when {
-        !isActive && goal.status == GoalStatus.DONE -> colors.success.copy(alpha = 0.14f)
+        !isActive && goal.status == GoalStatus.DONE -> colors.successSoft
         !isActive -> colors.softFill
-        goal.progress.pace == GoalPace.ON_TRACK -> colors.success.copy(alpha = 0.14f)
-        goal.progress.pace == GoalPace.BEHIND -> colors.warn.copy(alpha = 0.14f)
-        goal.progress.pace == GoalPace.OVER -> colors.danger.copy(alpha = 0.14f)
+        goal.progress.pace == GoalPace.ON_TRACK -> colors.successSoft
+        goal.progress.pace == GoalPace.BEHIND -> colors.warnSoft
+        goal.progress.pace == GoalPace.OVER -> colors.dangerSoft
         else -> colors.softFill
     }
     val metaParts = listOfNotNull(

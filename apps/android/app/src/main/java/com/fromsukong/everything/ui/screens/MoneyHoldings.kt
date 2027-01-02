@@ -24,6 +24,7 @@ import com.fromsukong.everything.money.oldestPriceLabel
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.SectionHeader
+import com.fromsukong.everything.ui.figureTextStyle
 import java.time.LocalDate
 
 @Composable
@@ -65,9 +66,10 @@ internal fun MoneyHoldingsSection(
         return
     }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        val totalText = "${formatBaht(holdings.totalSatang)} total"
         Text(
-            text = "${formatBaht(holdings.totalSatang)} total",
-            style = MaterialTheme.typography.headlineSmall,
+            text = totalText,
+            style = figureTextStyle(totalText, MaterialTheme.typography.headlineSmall),
             color = colors.ink,
         )
         if (holdings.unpriced > 0) {
@@ -117,9 +119,14 @@ private fun MoneyHoldingRow(holding: MoneyHoldingDto, today: LocalDate, onClick:
         }
         Spacer(modifier = Modifier.width(12.dp))
         val value = holding.valueSatang
+        val valueText = if (value != null) formatBaht(value) else "No price"
         Text(
-            text = if (value != null) formatBaht(value) else "No price",
-            style = MaterialTheme.typography.bodyMedium,
+            text = valueText,
+            style = if (value != null) {
+                figureTextStyle(valueText, MaterialTheme.typography.bodyMedium)
+            } else {
+                MaterialTheme.typography.bodyMedium
+            },
             color = if (value != null) colors.ink else colors.muted,
             maxLines = 1,
         )

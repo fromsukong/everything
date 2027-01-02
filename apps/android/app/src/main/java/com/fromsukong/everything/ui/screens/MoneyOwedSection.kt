@@ -24,6 +24,7 @@ import com.fromsukong.everything.money.formatContactBalanceStatus
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.SectionHeader
+import com.fromsukong.everything.ui.figureTextStyle
 
 @Composable
 internal fun MoneyOwedSection(
@@ -76,9 +77,13 @@ internal fun MoneyOwedSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                 )
+                val owedText = formatBaht(owedToMe)
                 Text(
-                    text = formatBaht(owedToMe),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    text = owedText,
+                    style = figureTextStyle(
+                        owedText,
+                        MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    ),
                     color = if (owedToMe > 0L) colors.accent else colors.ink,
                 )
             }
@@ -88,9 +93,13 @@ internal fun MoneyOwedSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                 )
+                val oweText = formatBaht(iOwe)
                 Text(
-                    text = formatBaht(iOwe),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    text = oweText,
+                    style = figureTextStyle(
+                        oweText,
+                        MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    ),
                     color = if (iOwe > 0L) colors.warn else colors.ink,
                 )
             }
@@ -170,9 +179,10 @@ private fun MoneyContactRow(
             }
         }
         Spacer(modifier = Modifier.width(12.dp))
+        val balanceText = formatContactBalanceStatus(contact.balanceSatang)
         Text(
-            text = formatContactBalanceStatus(contact.balanceSatang),
-            style = MaterialTheme.typography.bodyMedium,
+            text = balanceText,
+            style = figureTextStyle(balanceText, MaterialTheme.typography.bodyMedium),
             color = statusColor,
             maxLines = 1,
         )
