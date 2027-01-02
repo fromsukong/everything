@@ -13,4 +13,6 @@
     <string name="notification_action_done">Done</string>
     <string name="notification_action_tomorrow">Tomorrow</string>
     <string name="notification_action_pick_day">Pick day</string>
+    <string name="widget_time_blocks_label">Time blocks</string>
+    <string name="widget_time_blocks_description">Current and upcoming time blocks and calendar events today.</string>
 </resources>

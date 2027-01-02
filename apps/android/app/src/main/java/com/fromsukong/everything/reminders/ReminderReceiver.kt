@@ -9,6 +9,7 @@ import com.fromsukong.everything.data.ServerConfigStore
 import com.fromsukong.everything.tracking.TrackingService
 import com.fromsukong.everything.ui.enqueueCompleteTask
 import com.fromsukong.everything.ui.enqueueRescheduleTask
+import com.fromsukong.everything.widget.TimeBlockWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -86,6 +87,7 @@ class BootReceiver : BroadcastReceiver() {
                 ReminderScheduler.rescheduleFromDatabase(appContext)
                 TrackingService.startIfEnabled(appContext)
                 CalendarChangeWorker.arm(appContext)
+                TimeBlockWidgetUpdater.refresh(appContext)
             } finally {
                 pendingResult.finish()
             }

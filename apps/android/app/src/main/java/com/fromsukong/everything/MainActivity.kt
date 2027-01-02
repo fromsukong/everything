@@ -28,6 +28,7 @@ import com.fromsukong.everything.money.StatementImportActivity
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.tracking.TrackingPrefs
 import com.fromsukong.everything.tracking.TrackingStatusHelper
+import com.fromsukong.everything.ui.AppDestination
 import com.fromsukong.everything.ui.CaptureKind
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
@@ -35,6 +36,9 @@ import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.MainViewModel
 import com.fromsukong.everything.ui.openDeviceCalendarEvent
 import com.fromsukong.everything.ui.rememberPhoneSourceRequester
+import com.fromsukong.everything.widget.TimeBlockWidget
+import com.fromsukong.everything.widget.defaultNewBlockStart
+import java.time.Instant
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -336,6 +340,12 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         when (intent.action) {
             ACTION_QUICK_CAPTURE -> viewModel.openCapture(initialText = "", kind = CaptureKind.TASK)
+            TimeBlockWidget.ACTION_OPEN_TIME -> viewModel.navigate(AppDestination.TIME)
+            TimeBlockWidget.ACTION_NEW_TIME_BLOCK -> {
+                val (date, startTime) = defaultNewBlockStart(Instant.now())
+                viewModel.navigate(AppDestination.TIME)
+                viewModel.openNewBlockSheet(date, startTime)
+            }
             ReminderScheduler.ACTION_OPEN_TASK -> {
                 intent.getStringExtra(ReminderScheduler.EXTRA_TASK_ID)?.let(viewModel::openTaskById)
             }

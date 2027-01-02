@@ -66,6 +66,7 @@ import com.fromsukong.everything.tracking.TrackingPrefs
 import com.fromsukong.everything.tracking.TrackingService
 import com.fromsukong.everything.tracking.TrackingStatusHelper
 import com.fromsukong.everything.tracking.UsageCollector
+import com.fromsukong.everything.widget.TimeBlockWidgetUpdater
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
@@ -94,7 +95,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val calendarReader = DeviceCalendarReader(appContext)
     private val calendarWriter = DeviceCalendarWriter(appContext)
     private val calendarSyncStore = CalendarSyncStore(appContext)
-    private val calendarSyncObserver = CalendarSyncObserver(appContext, viewModelScope) { syncCalendarsIfNeeded() }
+    private val calendarSyncObserver = CalendarSyncObserver(appContext, viewModelScope) {
+        TimeBlockWidgetUpdater.refresh(appContext)
+        syncCalendarsIfNeeded()
+    }
     private val blockWindowLoader = BlockWindowLoader()
     private val eventSheetController by lazy {
         EventSheetController(_uiState, viewModelScope, calendarReader, calendarWriter, ::refreshCalendars) { removed ->
@@ -414,6 +418,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val canWrite = calendarWriter.hasWritePermission()
             val events = hideRemovedCopies(snap.events, snap.calendars, uiPrefs.removedEventCopies(snap.now.toEpochMilli()))
             _uiState.update { it.copy(calendarPermissionGranted = snap.permissionGranted, writeCalendarPermissionGranted = canWrite, deviceCalendars = snap.calendars, calendarEvents = events, nowInstant = snap.now) }
+            TimeBlockWidgetUpdater.refresh(appContext)
         }
     }
 
@@ -534,6 +539,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.keyCalendarIds
             uiPrefs.setKeyCalendarIds(next)
         }
+        viewModelScope.launch(Dispatchers.IO) { TimeBlockWidgetUpdater.refresh(appContext) }
         calendarSyncObserver.scheduleDebounced()
     }
     fun setCalendarSpace(calendarId: Long, projectId: String?) {

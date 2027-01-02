@@ -53,6 +53,7 @@ import com.fromsukong.everything.money.StatementImport
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.ui.SNAPSHOT_TASKS_KEY
 import com.fromsukong.everything.ui.refreshBlocksSnapshot
+import com.fromsukong.everything.widget.TimeBlockWidgetUpdater
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -272,6 +273,10 @@ class SyncWorker(
                 runCatchingNonCancellation {
                     CalendarSyncRunner.syncFromContext(context, config, api, nowMs = nowMs)
                 }
+            }
+
+            if (refreshedToday || refreshedLists) {
+                runCatchingNonCancellation { TimeBlockWidgetUpdater.refresh(context) }
             }
 
             SyncOutcome(

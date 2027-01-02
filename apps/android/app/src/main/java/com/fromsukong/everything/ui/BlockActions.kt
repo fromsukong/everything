@@ -24,6 +24,7 @@ import com.fromsukong.everything.domain.buildBlockRemoveMutations
 import com.fromsukong.everything.domain.buildBlockSaveMutations
 import com.fromsukong.everything.domain.snapToHalfHourFloor
 import com.fromsukong.everything.sync.SyncWorker
+import com.fromsukong.everything.widget.TimeBlockWidgetUpdater
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -119,6 +120,7 @@ internal suspend fun enqueueBlockMutations(
         }
         dao.insertIgnore(entry)
     }
+    TimeBlockWidgetUpdater.refresh(context)
     if (isConfigured) SyncWorker.enqueueOneTime(context)
 }
 

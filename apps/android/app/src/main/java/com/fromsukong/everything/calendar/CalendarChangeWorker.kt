@@ -11,6 +11,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.ServerConfigStore
+import com.fromsukong.everything.data.runCatchingNonCancellation
+import com.fromsukong.everything.widget.TimeBlockWidgetUpdater
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -33,6 +35,7 @@ class CalendarChangeWorker(
         // Never retry or fail: the queued run waits for this one to succeed, and would fail
         // with it. Whatever was not sent goes with the next change or the periodic sync.
         try {
+            runCatchingNonCancellation { TimeBlockWidgetUpdater.refresh(applicationContext) }
             upload(reader)
         } catch (e: CancellationException) {
             throw e
