@@ -147,6 +147,7 @@
       blocks: snapshot?.blocks ?? [],
       calendars: snapshot?.calendars ?? [],
       events: snapshot?.events ?? [],
+      lastSyncedAt: snapshot?.lastSyncedAt ?? null,
       tasks: snapshot?.tasks ?? [],
       paraItems: items,
       savedAtIso: snapshot?.savedAtIso ?? new Date().toISOString(),
