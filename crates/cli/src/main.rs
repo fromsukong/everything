@@ -1,3 +1,4 @@
+mod activity;
 mod commands;
 mod issues;
 
@@ -144,6 +145,24 @@ enum Commands {
     Issues {
         #[command(subcommand)]
         action: IssuesCommands,
+    },
+    /// Record this laptop's activity and browsing history.
+    Activity {
+        #[command(subcommand)]
+        action: ActivityCommands,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ActivityCommands {
+    /// Queue new state changes and web visits, then upload them.
+    Collect {
+        /// Run a single pass (the default).
+        #[arg(long, conflicts_with = "watch")]
+        once: bool,
+        /// Keep sampling every 30 seconds.
+        #[arg(long)]
+        watch: bool,
     },
 }
 
@@ -312,6 +331,11 @@ fn main() -> ExitCode {
                 state.as_str(),
                 limit,
             ),
+        },
+        Commands::Activity { action } => match action {
+            ActivityCommands::Collect { once: _, watch } => {
+                activity::cmd_activity_collect(json, watch)
+            }
         },
     }
 }

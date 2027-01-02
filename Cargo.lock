@@ -903,8 +903,13 @@ dependencies = [
  "clap",
  "everything-client",
  "everything-domain",
+ "hex",
+ "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "url",
+ "uuid",
 ]
 
 [[package]]

@@ -1,3 +1,4 @@
+use crate::activity::{ActivityBatch, ActivityBatchResult, ActivityEvent};
 use crate::config::{ClientConfig, ConfigError, load_config, validate_base_url};
 use everything_domain::{
     BodyMetric, ExternalTaskUpsert, HealthSummary, ParaItem, SleepNight, Task,
@@ -187,6 +188,17 @@ impl EverythingClient {
         });
         let val = self.post_value("/v1/health/weight", &body, true)?;
         decode_wrapped_or_root(val, &["metric", "weight", "bodyMetric"])
+    }
+
+    /// Uploads one batch; size it with [`crate::activity_batch_len`].
+    pub fn post_activity_batch(
+        &self,
+        device_id: &str,
+        events: &[ActivityEvent],
+    ) -> Result<ActivityBatchResult, ApiError> {
+        let body = serde_json::to_value(ActivityBatch { device_id, events })?;
+        let val = self.post_value("/v1/activity/batch", &body, true)?;
+        Ok(serde_json::from_value(val)?)
     }
 
     fn url(&self, path: &str) -> Result<String, ApiError> {

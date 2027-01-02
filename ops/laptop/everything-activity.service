@@ -1,0 +1,36 @@
+[Unit]
+Description=Upload laptop activity and browsing history to Everything
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/ev activity collect --once
+TimeoutStartSec=4min
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+
+# Hardening. It needs the session D-Bus, read access to the browser profiles and
+# the token config, write access to its own state directory, and the network.
+
+# Filesystem restrictions. These need a mount namespace: where the user manager
+# cannot create one (Ubuntu's default AppArmor user-namespace restriction),
+# systemd skips them WITHOUT an error. See README.md.
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/everything
+InaccessiblePaths=-%h/.ssh -%h/.gnupg -%h/.local/share/keyrings
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+
+# Process and system-call restrictions; these apply on Ubuntu too.
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
