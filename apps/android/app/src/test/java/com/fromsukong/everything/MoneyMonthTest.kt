@@ -1,7 +1,6 @@
 package com.fromsukong.everything
 
 import com.fromsukong.everything.data.HttpStatusException
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.money.MoneyHistoryPointDto
 import com.fromsukong.everything.money.MoneyJson
 import com.fromsukong.everything.money.MoneyMonthDto
@@ -16,7 +15,6 @@ import com.fromsukong.everything.money.formatTxDateShort
 import com.fromsukong.everything.money.moneyErrorMessage
 import com.fromsukong.everything.money.parseBahtToSatang
 import com.fromsukong.everything.money.shiftMonthKey
-import com.fromsukong.everything.money.spaceToMoneyParam
 import java.io.IOException
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
@@ -57,11 +55,7 @@ class MoneyMonthTest {
     }
 
     @Test
-    fun mapsSpacesAndErrorsWithoutEchoingBodies() {
-        assertEquals("personal", spaceToMoneyParam(SpaceSelection.Personal))
-        assertEquals("all", spaceToMoneyParam(SpaceSelection.All))
-        assertEquals("proj-a", spaceToMoneyParam(SpaceSelection.Project("proj-a")))
-
+    fun mapsErrorsWithoutEchoingBodies() {
         val authMsg = moneyErrorMessage(HttpStatusException(403, "SECRET_BODY"))
         assertFalse(authMsg.contains("SECRET_BODY"))
         assertTrue(authMsg.contains("money access"))

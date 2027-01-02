@@ -198,10 +198,8 @@ class CalendarVisibilityAndSyncTest {
     }
 
     @Test
-    fun aSwitchedOffCalendarIsNotUploadedAndKeepsItsChoices() = runTest {
+    fun aSwitchedOffCalendarIsNotUploadedAndReturnsWhenVisible() = runTest {
         allowCalendar()
-        val prefs = UiPreferencesStore(app)
-        prefs.setCalendarSpaceIds(mapOf(2L to "proj-a"))
 
         answer()
         CalendarSyncRunner.syncFromContext(app, config(), api)
@@ -215,7 +213,6 @@ class CalendarVisibilityAndSyncTest {
         val back = uploaded()
         val returned = back.calendars.first { it.calendarId == 2L }
         assertTrue(returned.isKey)
-        assertEquals("proj-a", returned.spaceId)
         assertEquals(setOf("Kept event", "Hidden event"), back.events.map { it.title }.toSet())
     }
 

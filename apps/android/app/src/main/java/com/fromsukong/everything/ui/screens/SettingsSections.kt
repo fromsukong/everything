@@ -1,68 +1,46 @@
 package com.fromsukong.everything.ui.screens
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.CalendarSendState
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.calendar.formatCalendarLastSent
-import com.fromsukong.everything.calendar.resolveCalendarSpace
-import java.time.Instant
-import com.fromsukong.everything.data.ParaItemDto
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthPermissionState
 import com.fromsukong.everything.ui.EverythingThemeTokens
-import com.fromsukong.everything.ui.components.ChevronDownGlyph
 import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.SectionHeader
 import com.fromsukong.everything.ui.components.SpaceDot
-import com.fromsukong.everything.ui.spaceColorFor
+import java.time.Instant
 
 @Composable
 internal fun CalendarsSettingsSection(
     permissionGranted: Boolean,
     calendars: List<DeviceCalendarInfo>,
-    calendarSpaceIds: Map<Long, String>,
-    activeProjects: List<ParaItemDto>,
     lastSentAtMs: Long? = null,
     syncError: String? = null,
     nowInstant: Instant = Instant.now(),
     serverConfigured: Boolean = false,
     send: CalendarSendState? = null,
     onSyncNow: () -> Unit = {},
-    onSetCalendarSpace: (Long, String?) -> Unit,
     onRequestPermission: () -> Unit,
     showHeader: Boolean = true,
 ) {
     val colors = EverythingThemeTokens.colors
-    val activeProjectIds = remember(activeProjects) { activeProjects.mapTo(LinkedHashSet()) { it.id } }
     if (showHeader) {
         SectionHeader(title = "CALENDARS")
     }
@@ -87,10 +65,6 @@ internal fun CalendarsSettingsSection(
         )
     } else {
         calendars.forEach { cal ->
-            val assignedSpace = resolveCalendarSpace(cal.id, calendarSpaceIds, activeProjectIds)
-            val assignedProject = (assignedSpace as? SpaceSelection.Project)?.let { project ->
-                activeProjects.firstOrNull { it.id == project.projectId }
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -117,11 +91,6 @@ internal fun CalendarsSettingsSection(
                         )
                     }
                 }
-                CalendarSpacePicker(
-                    selectedProject = assignedProject,
-                    activeProjects = activeProjects,
-                    onSelectProject = { projectId -> onSetCalendarSpace(cal.id, projectId) },
-                )
             }
             HairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
         }
@@ -185,71 +154,6 @@ private fun CalendarSyncNowRow(send: CalendarSendState?, nowInstant: Instant, on
             color = colors.warn,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
         )
-    }
-}
-
-@Composable
-private fun CalendarSpacePicker(
-    selectedProject: ParaItemDto?,
-    activeProjects: List<ParaItemDto>,
-    onSelectProject: (String?) -> Unit,
-) {
-    val colors = EverythingThemeTokens.colors
-    var expanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
-    val label = "Space: ${selectedProject?.title ?: "Life"}"
-
-    Box {
-        Row(
-            modifier = Modifier
-                .widthIn(max = 152.dp)
-                .clip(shape)
-                .border(1.dp, colors.line, shape)
-                .clickable { expanded = true }
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            ChevronDownGlyph(color = colors.muted)
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = colors.sheet,
-        ) {
-            DropdownMenuItem(
-                text = { Text("Life", color = colors.ink) },
-                onClick = {
-                    expanded = false
-                    onSelectProject(null)
-                },
-            )
-            activeProjects.forEach { project ->
-                DropdownMenuItem(
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SpaceDot(color = spaceColorFor(project.id), size = 8.dp)
-                            Text(project.title, color = colors.ink)
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelectProject(project.id)
-                    },
-                )
-            }
-        }
     }
 }
 

@@ -4,7 +4,6 @@ import com.fromsukong.everything.data.EverythingApi
 import com.fromsukong.everything.data.OutboxDao
 import com.fromsukong.everything.data.ServerConfig
 import com.fromsukong.everything.data.SnapshotEntity
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.money.MoneyJson
 import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
@@ -13,17 +12,19 @@ import com.fromsukong.everything.money.SetMoneyTxOverrideRequest
 import com.fromsukong.everything.money.isGenericPayee
 import com.fromsukong.everything.money.moneyErrorMessage
 import com.fromsukong.everything.money.parseBahtToSatang
-import com.fromsukong.everything.money.spaceToMoneyParam
 import kotlinx.serialization.encodeToString
 
-internal fun moneyMonthCacheKey(space: SpaceSelection): String =
-    "money_month_latest:${spaceToMoneyParam(space)}"
+internal const val DEFAULT_MONEY_SPACE_PARAM = "all"
+internal const val DEFAULT_BUDGET_SPACE_PARAM = "personal"
+
+internal fun moneyMonthCacheKey(spaceParam: String = DEFAULT_MONEY_SPACE_PARAM): String =
+    "money_month_latest:$spaceParam"
 
 internal suspend fun loadCachedMoneyMonth(
     dao: OutboxDao,
-    space: SpaceSelection,
+    spaceParam: String = DEFAULT_MONEY_SPACE_PARAM,
 ): MoneyMonthDto? {
-    val raw = dao.getSnapshot(moneyMonthCacheKey(space))?.payloadJson ?: return null
+    val raw = dao.getSnapshot(moneyMonthCacheKey(spaceParam))?.payloadJson ?: return null
     return runCatching { MoneyJson.decodeFromString<MoneyMonthDto>(raw) }.getOrNull()
 }
 
@@ -31,15 +32,14 @@ internal suspend fun fetchAndCacheMoneyMonth(
     api: EverythingApi,
     dao: OutboxDao,
     config: ServerConfig,
-    space: SpaceSelection,
     monthKey: String,
+    spaceParam: String = DEFAULT_MONEY_SPACE_PARAM,
 ): Result<MoneyMonthDto> {
-    val spaceParam = spaceToMoneyParam(space)
     val result = api.fetchMoneyMonth(config, monthKey, spaceParam)
     result.onSuccess { dto ->
         dao.upsertSnapshot(
             SnapshotEntity(
-                key = moneyMonthCacheKey(space),
+                key = moneyMonthCacheKey(spaceParam),
                 payloadJson = MoneyJson.encodeToString(dto),
                 fetchedAtMs = System.currentTimeMillis(),
             ),

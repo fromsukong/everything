@@ -193,11 +193,11 @@ class BlockSheetFocusUiTest {
                     QuickCaptureSheetContent(
                         initialText = "",
                         kind = CaptureKind.TASK,
-                        selectedSpaceId = null,
-                        spaces = emptyList(),
+                        selectedParaItemId = null,
+                        paraChoices = emptyList(),
                         today = today,
                         onKindChange = { kind = it },
-                        onSpaceChange = {},
+                        onParaItemChange = {},
                         onSubmitTask = { true },
                         onSubmitWeight = { true },
                     )

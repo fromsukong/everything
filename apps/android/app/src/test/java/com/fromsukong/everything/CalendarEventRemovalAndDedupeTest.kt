@@ -17,11 +17,9 @@ import com.fromsukong.everything.calendar.eventCopyKey
 import com.fromsukong.everything.calendar.hideRemovedCopies
 import com.fromsukong.everything.calendar.formatEventDateTimeRange
 import com.fromsukong.everything.calendar.planCalendarEventRemoval
-import com.fromsukong.everything.calendar.scopeEventsForSpace
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.domain.DayTimelineItem
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildDaySchedule
 import java.time.Instant
 import java.time.LocalDate
@@ -193,7 +191,7 @@ class CalendarEventRemovalAndDedupeTest {
     }
 
     @Test
-    fun dedupeRunsAfterSpaceAndKeyFilteringAcrossDayAndTodayAndStrips() {
+    fun dedupeRunsAcrossAllCalendarsInDaySchedule() {
         val calendars = listOf(
             cal(1L, accessLevel = CalendarContract.Calendars.CAL_ACCESS_OWNER, ownerAccount = "shared@example.com"),
             cal(2L, accessLevel = CalendarContract.Calendars.CAL_ACCESS_READ, ownerAccount = "shared@example.com"),
@@ -203,7 +201,6 @@ class CalendarEventRemovalAndDedupeTest {
         val paraItems = listOf(
             ParaItemDto(id = "proj-a", title = "Project A", type = "project", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
         )
-        val calSpaces = mapOf(3L to "proj-a", 4L to "proj-a")
         val events = listOf(
             ev(101L, 1L, "Shared meeting", ms(1, 10, 0), ms(1, 11, 0)), // OWNER
             ev(102L, 2L, "Shared meeting", ms(1, 10, 0), ms(1, 11, 0)), // READ
@@ -213,25 +210,8 @@ class CalendarEventRemovalAndDedupeTest {
             ev(302L, 2L, "Shared holiday", allDayMs(1), allDayMs(2), allDay = true), // READ
         )
 
-        // Personal includes every personal calendar, so OWNER copy (101L, 301L) wins dedupe
-        val scoped = scopeEventsForSpace(events, SpaceSelection.Personal, calSpaces, setOf("proj-a"), true, calendars)
-        assertEquals(listOf(101L, 301L), scoped.map { it.id })
-
-        val dayPersonal = buildDaySchedule(
-            date = today, events = events, blocks = emptyList(),
-            space = SpaceSelection.Personal, calendarSpaceMap = calSpaces,
-            paraItems = paraItems, calendarPermissionGranted = true,
-            zone = BangkokZone, calendars = calendars,
-        )
-        assertEquals(listOf(301L), dayPersonal.allDayEvents.map { it.id })
-        assertEquals(listOf(101L), dayPersonal.timedItems.map { (it as DayTimelineItem.EventItem).event.id })
-        assertEquals(1, dayPersonal.projectStrips.size)
-        assertEquals("Project A time", dayPersonal.projectStrips.single().rowLabel())
-
-        // All: both copies pass filtering, so OWNER copy (101L, 202L, 301L) wins
         val dayAll = buildDaySchedule(
             date = today, events = events, blocks = emptyList(),
-            space = SpaceSelection.All, calendarSpaceMap = calSpaces,
             paraItems = paraItems, calendarPermissionGranted = true,
             zone = BangkokZone, calendars = calendars,
         )

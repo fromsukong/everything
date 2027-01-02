@@ -14,10 +14,8 @@ import com.fromsukong.everything.data.SummaryCardKey
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.domain.AccountActivitySnapshot
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.activeProjectIdsOf
 import com.fromsukong.everything.domain.activeProjectsOf
-import com.fromsukong.everything.domain.resolveStoredSpace
 import com.fromsukong.everything.domain.spaceColorArgbFor
 import com.fromsukong.everything.goals.GoalDto
 import com.fromsukong.everything.habits.HabitProgressDto
@@ -40,9 +38,10 @@ enum class AppDestination(val id: String, val label: String) {
     TASKS("tasks", "Tasks"),
     TIME("time", "Time"),
     HABITS("habits", "Habits"),
-    GOALS("goals", "Goals"),
+    GOALS("goals", "Purpose"),
+    PEACE_OF_MIND("peace_of_mind", "Peace of mind"),
     BODY("body", "Body"),
-    MONEY("money", "Wealth"),
+    MONEY("money", "Money"),
     PARA("para", "PARA"),
     CONTACTS("contacts", "Contacts"),
     ACCOUNT("account", "Account"),
@@ -54,6 +53,7 @@ enum class AppDestination(val id: String, val label: String) {
         TIME -> NavRoute.Time
         HABITS -> NavRoute.Habits
         GOALS -> NavRoute.Goals
+        PEACE_OF_MIND -> NavRoute.PeaceOfMind
         BODY -> NavRoute.Body
         MONEY -> NavRoute.Money
         PARA -> NavRoute.Projects
@@ -81,7 +81,7 @@ data class PendingTaskUndo(
 
 data class NewTaskInput(
     val rawText: String,
-    val spaceId: String? = null,
+    val paraItemId: String? = null,
     val plannedDate: String? = null,
     val plannedTime: String? = null,
     val dueDate: String? = null,
@@ -156,23 +156,20 @@ data class MainUiState(
     val requestNotificationPermissionNonce: Long = 0L,
     val deviceCalendars: List<DeviceCalendarInfo> = emptyList(),
     val calendarEvents: List<DeviceCalendarEvent> = emptyList(),
-    val calendarSpaceIds: Map<Long, String> = emptyMap(),
-    val lastEventCalendarBySpace: Map<String, Long> = emptyMap(),
+    val lastEventCalendarId: Long? = null,
     val calendarLastSentAtMs: Long? = null,
     val calendarSyncError: String? = null,
     val calendarSend: CalendarSendState? = null,
     val trackingStatus: TrackingStatus = TrackingStatus(),
     val navStack: NavStack = NavStack.Home,
-    val selectedSpace: SpaceSelection = SpaceSelection.Personal,
     val timeSelectedDate: LocalDate? = null,
     val expandedSummaryCards: Set<SummaryCardKey> = emptySet(),
     val blockSheet: BlockSheetState? = null,
     val eventSheet: EventSheetState? = null,
-    val showSpacesSheet: Boolean = false,
     val showQuickCaptureSheet: Boolean = false,
     val quickCaptureInitialText: String = "",
     val quickCaptureKind: CaptureKind = CaptureKind.TASK,
-    val quickCaptureSpaceId: String? = null,
+    val quickCaptureParaItemId: String? = null,
     /** Text shared from another app, which can become a task or grocery items. */
     val quickCaptureShared: Boolean = false,
     val quickCaptureError: String? = null,
@@ -211,6 +208,7 @@ data class MainUiState(
     val profilePhotoBytes: ByteArray? = null,
     val profilePhotoSaving: Boolean = false,
     val showProfileEditSheet: Boolean = false,
+    val showPurposeEditSheet: Boolean = false,
     val profileSheetError: String? = null,
     val profileLoading: Boolean = false,
     val profileError: String? = null,
@@ -234,14 +232,6 @@ data class MainUiState(
 
     val activeProjectIds: Set<String>
         get() = activeProjectIdsOf(paraItems)
-
-    val effectiveSpace: SpaceSelection
-        get() = resolveStoredSpace(selectedSpace, paraItems)
-
-    val selectedProject: ParaItemDto?
-        get() = (effectiveSpace as? SpaceSelection.Project)?.let { project ->
-            activeProjects.firstOrNull { it.id == project.projectId }
-        }
 
     val todayBkk: LocalDate
         get() = today?.todayDateBkk

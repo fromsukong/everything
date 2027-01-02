@@ -8,6 +8,7 @@ const MAX_NAME_CHARS: usize = 120;
 const MAX_PHONE_CHARS: usize = 40;
 const MAX_EMAIL_CHARS: usize = 200;
 const MAX_LOCATION_CHARS: usize = 200;
+const MAX_PURPOSE_CHARS: usize = 500;
 
 pub struct ValidatedProfileInput {
     pub birth_date: Option<Option<String>>,
@@ -15,6 +16,7 @@ pub struct ValidatedProfileInput {
     pub phone: Option<Option<String>>,
     pub email: Option<Option<String>>,
     pub location: Option<Option<String>>,
+    pub purpose: Option<Option<String>>,
 }
 
 impl fmt::Debug for ValidatedProfileInput {
@@ -28,6 +30,7 @@ impl fmt::Debug for ValidatedProfileInput {
             .field("phone", &self.phone.as_ref().map(|_| "<redacted>"))
             .field("email", &self.email.as_ref().map(|_| "<redacted>"))
             .field("location", &self.location.as_ref().map(|_| "<redacted>"))
+            .field("purpose", &self.purpose.as_ref().map(|_| "<redacted>"))
             .finish()
     }
 }
@@ -73,6 +76,7 @@ fn parse_text_field(
     obj: &Map<String, Value>,
     key: &'static str,
     max_chars: usize,
+    allow_newlines: bool,
 ) -> Result<Option<Option<String>>, AppError> {
     let Some(raw_val) = obj.get(key) else {
         return Ok(None);
@@ -80,13 +84,21 @@ fn parse_text_field(
     match raw_val {
         Value::Null => Ok(Some(None)),
         Value::String(raw) => {
-            let trimmed = raw.trim();
+            let normalized = if allow_newlines {
+                raw.replace("\r\n", "\n")
+            } else {
+                raw.clone()
+            };
+            let trimmed = normalized.trim();
             if trimmed.is_empty() {
                 return Ok(Some(None));
             }
-            if trimmed.chars().count() > max_chars || trimmed.chars().any(char::is_control) {
+            let has_bad_ctrl = trimmed
+                .chars()
+                .any(|c| c.is_control() && !(allow_newlines && c == '\n'));
+            if trimmed.chars().count() > max_chars || has_bad_ctrl {
                 return Err(AppError::BadRequest(format!(
-                    "{key} must be at most {max_chars} non-control characters"
+                    "{key} must be at most {max_chars} characters"
                 )));
             }
             Ok(Some(Some(trimmed.to_string())))
@@ -107,9 +119,10 @@ pub fn parse_put_body(
         .ok_or_else(|| bad("request body must be an object"))?;
     Ok(ValidatedProfileInput {
         birth_date: parse_birth_date(obj, today_bkk)?,
-        name: parse_text_field(obj, "name", MAX_NAME_CHARS)?,
-        phone: parse_text_field(obj, "phone", MAX_PHONE_CHARS)?,
-        email: parse_text_field(obj, "email", MAX_EMAIL_CHARS)?,
-        location: parse_text_field(obj, "location", MAX_LOCATION_CHARS)?,
+        name: parse_text_field(obj, "name", MAX_NAME_CHARS, false)?,
+        phone: parse_text_field(obj, "phone", MAX_PHONE_CHARS, false)?,
+        email: parse_text_field(obj, "email", MAX_EMAIL_CHARS, false)?,
+        location: parse_text_field(obj, "location", MAX_LOCATION_CHARS, false)?,
+        purpose: parse_text_field(obj, "purpose", MAX_PURPOSE_CHARS, true)?,
     })
 }

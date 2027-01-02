@@ -220,9 +220,6 @@ class MainActivity : ComponentActivity() {
                         onSwitchTab = viewModel::switchTab,
                         onResetTo = viewModel::resetTo,
                         onBack = viewModel::pop,
-                        onOpenSpaces = { viewModel.setSpacesSheetVisible(true) },
-                        onDismissSpaces = { viewModel.setSpacesSheetVisible(false) },
-                        onSelectSpace = viewModel::selectSpace,
                         onTimeDateChange = viewModel::setTimeDate,
                         onSummaryToggle = viewModel::setSummaryExpanded,
                         onEventClick = viewModel::openEventSheet,
@@ -237,6 +234,7 @@ class MainActivity : ComponentActivity() {
                         onConfirmRemoveEvent = viewModel::confirmRemoveEvent,
                         onDismissEventSheet = viewModel::dismissEventSheet,
                         onOpenNewBlock = viewModel::openNewBlockSheet,
+                        onOpenNewBlockForPara = viewModel::openNewBlockForPara,
                         onOpenBlockForTask = viewModel::openBlockForTask,
                         onOpenExistingBlock = viewModel::openExistingBlockSheet,
                         onBlockMoveOrResize = viewModel::moveOrResizeBlock,
@@ -249,9 +247,10 @@ class MainActivity : ComponentActivity() {
                         onSaveBlock = viewModel::saveBlock,
                         onRemoveBlock = viewModel::removeBlock,
                         onOpenCapture = { kind -> viewModel.openCapture(kind = kind) },
+                        onOpenCaptureForPara = { paraId -> viewModel.openCapture(kind = CaptureKind.TASK, paraItemId = paraId) },
                         onDismissCapture = viewModel::closeCapture,
                         onCaptureKindChange = viewModel::setCaptureKind,
-                        onCaptureSpaceChange = viewModel::setCaptureSpace,
+                        onCaptureParaChange = viewModel::setCaptureParaItem,
                         onSubmitTask = viewModel::captureTask,
                         onSubmitWeight = viewModel::logManualWeight,
                         onSubmitGrocery = viewModel::saveGroceryList,
@@ -288,7 +287,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         },
-                        onSetCalendarSpace = viewModel::setCalendarSpace,
                         onSyncCalendarsNow = viewModel::syncCalendarsNow,
                         onOpenSettingsPage = viewModel::openSettings,
                         onOpenTrackingSettings = viewModel::openSettingsToTracking,
@@ -338,6 +336,8 @@ class MainActivity : ComponentActivity() {
                         onSaveBirthDate = { viewModel.profile.saveBirthDate(it) },
                         onOpenProfileEdit = { viewModel.profile.openEditSheet() },
                         onDismissProfileEdit = { viewModel.profile.closeEditSheet() },
+                        onOpenPurposeEdit = { viewModel.profile.openPurposeEditSheet() },
+                        onDismissPurposeEdit = { viewModel.profile.closePurposeEditSheet() },
                         onSaveProfile = { viewModel.profile.saveProfile(it) },
                         onPickProfilePhoto = {
                             runCatching {
@@ -525,10 +525,10 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         when (intent.action) {
             ACTION_QUICK_CAPTURE -> viewModel.openCapture(initialText = "", kind = CaptureKind.TASK)
-            TimeBlockWidget.ACTION_OPEN_TIME -> viewModel.resetTo(NavRoute.Home, NavRoute.Time)
+            TimeBlockWidget.ACTION_OPEN_TIME -> viewModel.switchTab(NavRoute.Time)
             TimeBlockWidget.ACTION_NEW_TIME_BLOCK -> {
                 val (date, startTime) = defaultNewBlockStart(Instant.now())
-                viewModel.resetTo(NavRoute.Home, NavRoute.Time)
+                viewModel.switchTab(NavRoute.Time)
                 viewModel.openNewBlockSheet(date, startTime)
             }
             ReminderScheduler.ACTION_OPEN_TASK -> {

@@ -13,12 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
-import com.fromsukong.everything.calendar.filterCalendarsForSpace
 import com.fromsukong.everything.calendar.formatMonthHeading
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.domain.DragTimeRange
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildDaySchedule
 import com.fromsukong.everything.domain.computeScheduledStats
 import com.fromsukong.everything.ui.EverythingThemeTokens
@@ -33,10 +31,8 @@ import java.time.LocalTime
 @Composable
 fun TimeScreen(
     state: MainUiState,
-    onOpenSpaces: () -> Unit,
     onTimeDateChange: (LocalDate) -> Unit = {},
     onRequestCalendarPermission: () -> Unit,
-    onOpenSettings: () -> Unit = {},
     onEventClick: (DeviceCalendarEvent) -> Unit = {},
     onBlockClick: (PlanBlockDto) -> Unit = {},
     onBlockMoveOrResize: (PlanBlockDto, LocalDate, DragTimeRange) -> Unit = { _, _, _ -> },
@@ -44,27 +40,16 @@ fun TimeScreen(
     summaryExpanded: Boolean = false,
     onSummaryToggle: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
-    onBack: () -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
     val selectedDate = state.effectiveTimeDate
-    val effectiveSpace = state.effectiveSpace
-    val activeProjectIds = state.activeProjectIds
-    val isProjectSpace = effectiveSpace is SpaceSelection.Project
 
-    val calendarsInSpace = filterCalendarsForSpace(
-        calendars = state.deviceCalendars,
-        space = effectiveSpace,
-        calendarSpaceMap = state.calendarSpaceIds,
-        activeProjectIds = activeProjectIds,
-    )
     val scheduledStats = computeScheduledStats(
         today = today,
         blocks = state.blocks,
         events = state.calendarEvents,
         calendars = state.deviceCalendars,
-        calendarSpaceMap = state.calendarSpaceIds,
         paraItems = state.paraItems,
         calendarPermissionGranted = state.calendarPermissionGranted,
         zone = BangkokZone,
@@ -75,8 +60,6 @@ fun TimeScreen(
         date = selectedDate,
         events = state.calendarEvents,
         blocks = state.blocks,
-        space = effectiveSpace,
-        calendarSpaceMap = state.calendarSpaceIds,
         paraItems = state.paraItems,
         calendarPermissionGranted = state.calendarPermissionGranted,
         zone = BangkokZone,
@@ -91,10 +74,6 @@ fun TimeScreen(
     ) {
         HeaderBar(
             leadingText = formatMonthHeading(selectedDate),
-            selectedSpace = effectiveSpace,
-            selectedProject = state.selectedProject,
-            onOpenSpaces = onOpenSpaces,
-            onBack = onBack,
             onAdd = {
                 val defaultStart = if (selectedDate == today) {
                     defaultNewBlockStart(state.nowInstant).second
@@ -114,11 +93,8 @@ fun TimeScreen(
             onToggle = onSummaryToggle,
         )
 
-        when {
-            !state.calendarPermissionGranted ->
-                QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
-            isProjectSpace && calendarsInSpace.isEmpty() ->
-                QuietActionRow("No calendar in this space yet", "Settings", onOpenSettings)
+        if (!state.calendarPermissionGranted) {
+            QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
         }
 
         TimeDayView(

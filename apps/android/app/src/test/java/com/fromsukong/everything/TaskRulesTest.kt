@@ -4,11 +4,9 @@ import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.TaskItemDto
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildTaskSecondLine
 import com.fromsukong.everything.domain.groupTasksForTab
 import com.fromsukong.everything.domain.orderTasks
-import com.fromsukong.everything.domain.partitionTasksForSpace
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,25 +130,5 @@ class TaskRulesTest {
         val warnLine = buildTaskSecondLine(pastDeadline, today, BangkokZone)!!
         assertEquals("deadline yesterday", warnLine.text)
         assertTrue(warnLine.isWarn)
-    }
-
-    @Test
-    fun keepsGithubIssuesSeparatedBySpace() {
-        val tasks = listOf(
-            task("t-own", dueDate = "2026-12-30", paraItemId = "p-a"),
-            task("t-gh", paraItemId = "p-a", externalSource = "github"),
-            task("t-other", plannedDate = "2027-01-02", paraItemId = "p-b"),
-        )
-        val para = listOf(
-            ParaItemDto(id = "p-a", title = "Project A", type = "project", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
-            ParaItemDto(id = "p-b", title = "Project B", type = "project", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
-        )
-        val partA = partitionTasksForSpace(tasks, SpaceSelection.Project("p-a"), para)
-        assertEquals(listOf("t-own"), partA.ownTasks.map { it.id })
-        assertEquals(listOf("t-gh"), partA.githubIssues.map { it.id })
-
-        val partAll = partitionTasksForSpace(tasks, SpaceSelection.All, para)
-        assertEquals(listOf("t-own", "t-other"), partAll.ownTasks.map { it.id })
-        assertTrue(partAll.githubIssues.isEmpty())
     }
 }

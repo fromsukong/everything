@@ -189,7 +189,6 @@ class AccountHistoryAndInfoUiTest {
             calendarPermissionGranted = true,
             deviceCalendars = calendars,
             calendarEvents = events,
-            calendarSpaceIds = mapOf(2L to "proj-alpha"),
             healthAvailability = HealthAvailability.AVAILABLE,
             healthPermissionsGranted = true,
             healthPermissionState = HealthPermissionState(sleepGranted = true, weightGranted = true),
@@ -575,7 +574,7 @@ class AccountHistoryAndInfoUiTest {
         composeRule.onNodeWithTag("summary_card_time").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("6h · 3h today").assertIsDisplayed()
-        composeRule.onNodeWithText("Studio Site").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Studio Site", useUnmergedTree = true).onFirst().assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/time_summary_light.png")
     }
 

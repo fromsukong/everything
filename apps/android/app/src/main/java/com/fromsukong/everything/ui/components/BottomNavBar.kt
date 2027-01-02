@@ -21,7 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.NavRoute
@@ -40,12 +43,16 @@ import com.fromsukong.everything.ui.NavRoute
 fun BottomNavBar(
     activeRoot: NavRoute,
     onHome: () -> Unit,
+    onTime: () -> Unit,
     onAdd: () -> Unit,
+    onMoney: () -> Unit,
     onAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
     val isHome = activeRoot == NavRoute.Home
+    val isTime = activeRoot == NavRoute.Time
+    val isMoney = activeRoot == NavRoute.Money
     val isAccount = activeRoot == NavRoute.Account
 
     Column(
@@ -59,7 +66,7 @@ fun BottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
@@ -72,6 +79,15 @@ fun BottomNavBar(
                 HomeNavGlyph(color = tint, filled = isHome)
             }
 
+            BottomNavTab(
+                label = "Time",
+                isSelected = isTime,
+                onClick = onTime,
+                modifier = Modifier.weight(1f),
+            ) { tint ->
+                TimeNavGlyph(color = tint, filled = isTime)
+            }
+
             Box(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.Center,
@@ -80,9 +96,18 @@ fun BottomNavBar(
                     onClick = onAdd,
                     contentDescriptionText = "Quick capture",
                     modifier = Modifier
-                        .size(width = 56.dp, height = 42.dp)
+                        .size(width = 50.dp, height = 40.dp)
                         .clip(RoundedCornerShape(12.dp)),
                 )
+            }
+
+            BottomNavTab(
+                label = "Money",
+                isSelected = isMoney,
+                onClick = onMoney,
+                modifier = Modifier.weight(1f),
+            ) { tint ->
+                MoneyNavGlyph(color = tint, filled = isMoney)
             }
 
             BottomNavTab(
@@ -132,6 +157,8 @@ private fun BottomNavTab(
             ),
             color = tint,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -163,6 +190,64 @@ private fun HomeNavGlyph(
             drawPath(path = house, color = color.copy(alpha = 0.16f))
         }
         drawPath(path = house, color = color, style = stroke)
+    }
+}
+
+@Composable
+private fun TimeNavGlyph(
+    color: Color,
+    filled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(21.dp)) {
+        val w = size.width
+        val h = size.height
+        val strokeWidth = 1.85.dp.toPx()
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val center = Offset(w * 0.50f, h * 0.50f)
+        val radius = w * 0.36f
+        if (filled) {
+            drawCircle(color = color.copy(alpha = 0.16f), radius = radius, center = center)
+        }
+        drawCircle(color = color, radius = radius, center = center, style = stroke)
+        val hands = Path().apply {
+            moveTo(w * 0.50f, h * 0.30f)
+            lineTo(w * 0.50f, h * 0.52f)
+            lineTo(w * 0.66f, h * 0.60f)
+        }
+        drawPath(path = hands, color = color, style = stroke)
+    }
+}
+
+@Composable
+private fun MoneyNavGlyph(
+    color: Color,
+    filled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(21.dp)) {
+        val w = size.width
+        val h = size.height
+        val strokeWidth = 1.85.dp.toPx()
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val topLeft = Offset(w * 0.14f, h * 0.24f)
+        val rectSize = Size(w * 0.72f, h * 0.52f)
+        val corner = CornerRadius(w * 0.12f, w * 0.12f)
+        if (filled) {
+            drawRoundRect(color = color.copy(alpha = 0.16f), topLeft = topLeft, size = rectSize, cornerRadius = corner)
+        }
+        drawRoundRect(color = color, topLeft = topLeft, size = rectSize, cornerRadius = corner, style = stroke)
+        drawLine(
+            color = color,
+            start = Offset(w * 0.14f, h * 0.42f),
+            end = Offset(w * 0.86f, h * 0.42f),
+            strokeWidth = strokeWidth,
+        )
+        drawCircle(
+            color = color,
+            radius = w * 0.06f,
+            center = Offset(w * 0.68f, h * 0.59f),
+        )
     }
 }
 

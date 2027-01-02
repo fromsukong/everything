@@ -94,7 +94,7 @@ class OpenRetireAndNavigationUiTest {
             id = "task-$i",
             title = if (i == 2) "ซื้อนมและไข่ที่ตลาด" else "Sample task item $i",
             status = "todo",
-            plannedDate = "2027-01-02",
+            plannedDate = if (i == 2) "2027-01-01" else "2027-01-02",
         )
     }
 
@@ -186,10 +186,14 @@ class OpenRetireAndNavigationUiTest {
             leftSatang = 1_260_000L,
             statementThrough = "2027-01-01",
         )
-        val habits = listOf(
-            HabitProgressDto(id = "h1", name = "Morning stretch", kind = HabitKind.NFC, today = HabitDayState.DONE),
-            HabitProgressDto(id = "h2", name = "Evening read", kind = HabitKind.NFC, today = HabitDayState.PENDING),
-        )
+        val habits = (1..8).map { i ->
+            HabitProgressDto(
+                id = "h$i",
+                name = if (i == 1) "Morning stretch" else if (i == 2) "Evening read" else "Daily habit $i",
+                kind = HabitKind.NFC,
+                today = if (i % 2 == 0) HabitDayState.PENDING else HabitDayState.DONE,
+            )
+        }
         val goals = listOf(
             GoalDto(
                 id = "g1",
@@ -341,7 +345,7 @@ class OpenRetireAndNavigationUiTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("ประชุมทีมตอนสาย").assertIsDisplayed()
+        composeRule.onNodeWithText("ซื้อนมและไข่ที่ตลาด").assertIsDisplayed()
         composeRule.onNodeWithTag(HEADER_SCROLL_DIVIDER_TAG).assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/openretire_home_light.png")
     }

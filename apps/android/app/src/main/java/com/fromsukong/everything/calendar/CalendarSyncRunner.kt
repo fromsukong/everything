@@ -71,7 +71,6 @@ object CalendarSyncRunner {
             today = today,
             calendars = calendars,
             events = events,
-            calendarSpaceIds = prefs.calendarSpaceIds,
             zone = BangkokZone,
         )
         val hash = computeCalendarSyncHash(request)

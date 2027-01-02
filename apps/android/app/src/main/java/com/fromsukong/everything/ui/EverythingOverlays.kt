@@ -4,14 +4,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.fromsukong.everything.calendar.matchPeopleForEvent
-import com.fromsukong.everything.calendar.writableCalendarsForSpace
+import com.fromsukong.everything.calendar.writableCalendarsOf
 import com.fromsukong.everything.domain.GROCERY_TASK_TITLE
+import com.fromsukong.everything.domain.activeProjectsAndAreasOf
 import com.fromsukong.everything.domain.findGroceryTask
 import com.fromsukong.everything.domain.isTaskClosed
-import com.fromsukong.everything.domain.SpaceSelection
-import com.fromsukong.everything.domain.partitionTasksForSpace
-import com.fromsukong.everything.domain.spaceDisplayLabel
-import com.fromsukong.everything.money.spaceToMoneyParam
+import com.fromsukong.everything.domain.isTaskGitHubSynced
 import com.fromsukong.everything.ui.components.BlockSheetContent
 import com.fromsukong.everything.ui.components.CareerPaySheetContent
 import com.fromsukong.everything.ui.components.CareerRoleSheetContent
@@ -28,9 +26,9 @@ import com.fromsukong.everything.ui.components.NfcLinkSheetContent
 import com.fromsukong.everything.ui.components.PlaceSheetContent
 import com.fromsukong.everything.ui.components.ProfileEditSheetContent
 import com.fromsukong.everything.ui.components.ParaEditSheetContent
+import com.fromsukong.everything.ui.components.PurposeEditSheetContent
 import com.fromsukong.everything.ui.components.QuickCaptureSheetContent
 import com.fromsukong.everything.ui.components.SheetOverlayFrame
-import com.fromsukong.everything.ui.components.SpacesSheetContent
 import com.fromsukong.everything.ui.components.TaskDetailSheetContent
 
 @Composable
@@ -38,19 +36,6 @@ internal fun EverythingOverlays(
     state: MainUiState,
     actions: EverythingAppActions,
 ) {
-    if (state.showSpacesSheet) {
-        SheetOverlayFrame(
-            onDismiss = actions.onDismissSpaces,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            SpacesSheetContent(
-                projects = state.activeProjects,
-                selectedSpace = state.effectiveSpace,
-                onSelectSpace = actions.onSelectSpace,
-            )
-        }
-    }
-
     state.selectedTask?.let { task ->
         SheetOverlayFrame(
             onDismiss = { actions.onSelectTask(null) },
@@ -80,20 +65,11 @@ internal fun EverythingOverlays(
     }
 
     state.blockSheet?.let { sheet ->
-        val openTasksInSpace = partitionTasksForSpace(state.allTasks, state.effectiveSpace, state.paraItems)
-            .ownTasks
-            .filterNot { isTaskClosed(it) || it.id in state.optimisticallyCompletedIds }
-        val paraChoices = state.paraItems.filter {
-            it.status.equals("active", ignoreCase = true) &&
-                (it.type.equals("project", ignoreCase = true) || it.type.equals("area", ignoreCase = true))
-        }
-        val writableCalendars = writableCalendarsForSpace(
-            calendars = state.deviceCalendars,
-            space = state.effectiveSpace,
-            calendarSpaceMap = state.calendarSpaceIds,
-            activeProjectIds = state.activeProjectIds,
-        )
-        val rememberedCalendarId = state.lastEventCalendarBySpace[state.effectiveSpace.storageKey]
+        val openTasks = state.allTasks
+            .filterNot { isTaskClosed(it) || isTaskGitHubSynced(it) || it.id in state.optimisticallyCompletedIds }
+        val paraChoices = activeProjectsAndAreasOf(state.paraItems)
+        val writableCalendars = writableCalendarsOf(state.deviceCalendars)
+        val rememberedCalendarId = state.lastEventCalendarId
         SheetOverlayFrame(
             onDismiss = actions.onDismissBlockSheet,
             modifier = Modifier.fillMaxSize(),
@@ -101,7 +77,7 @@ internal fun EverythingOverlays(
         ) {
             BlockSheetContent(
                 sheet = sheet,
-                openTasks = openTasksInSpace,
+                openTasks = openTasks,
                 paraChoices = paraChoices,
                 today = state.todayBkk,
                 onSave = { scope, draft -> actions.onSaveBlock(sheet.existing, scope, draft) },
@@ -160,21 +136,16 @@ internal fun EverythingOverlays(
     }
 
     if (state.showMoneyBudgetSheet) {
-        val budgetSpaceKey = (state.moneyBudgetSpace ?: spaceToMoneyParam(state.effectiveSpace))
-            .takeUnless { it == "all" } ?: "personal"
-        val budgetSpace = if (budgetSpaceKey == "personal") {
-            SpaceSelection.Personal
-        } else {
-            SpaceSelection.Project(budgetSpaceKey)
-        }
+        val budgetSpaceKey = (state.moneyBudgetSpace ?: DEFAULT_BUDGET_SPACE_PARAM)
+            .takeUnless { it == "all" } ?: DEFAULT_BUDGET_SPACE_PARAM
+        val budgetLabel = state.paraItems.firstOrNull { it.id == budgetSpaceKey }?.title ?: "Personal"
         val budgetMonth = state.moneySpaceMonths[budgetSpaceKey]
-            ?: state.moneyMonth?.takeIf { it.space == budgetSpaceKey }
         SheetOverlayFrame(
             onDismiss = actions.onDismissMoneyBudget,
             modifier = Modifier.fillMaxSize(),
         ) {
             MoneyBudgetSheetContent(
-                spaceLabel = spaceDisplayLabel(budgetSpace, state.paraItems),
+                spaceLabel = budgetLabel,
                 currentBudgetSatang = budgetMonth?.budgetSatang,
                 isSaving = state.moneySheetSaving,
                 errorMessage = state.moneySheetError,
@@ -353,6 +324,21 @@ internal fun EverythingOverlays(
         }
     }
 
+    if (state.showPurposeEditSheet) {
+        SheetOverlayFrame(
+            onDismiss = actions.onDismissPurposeEdit,
+            modifier = Modifier.fillMaxSize(),
+            clearFocusOnNonTextTap = true,
+        ) {
+            PurposeEditSheetContent(
+                profile = state.profile,
+                saving = state.profileSaving,
+                error = state.profileSheetError,
+                onSave = actions.onSaveProfile,
+            )
+        }
+    }
+
     state.places.sheet?.let { sheet ->
         SheetOverlayFrame(
             onDismiss = actions.onDismissPlaceSheet,
@@ -395,8 +381,8 @@ internal fun EverythingOverlays(
             QuickCaptureSheetContent(
                 initialText = state.quickCaptureInitialText,
                 kind = state.quickCaptureKind,
-                selectedSpaceId = state.quickCaptureSpaceId,
-                spaces = state.activeProjects,
+                selectedParaItemId = state.quickCaptureParaItemId,
+                paraChoices = activeProjectsAndAreasOf(state.paraItems),
                 today = state.todayBkk,
                 shared = state.quickCaptureShared,
                 groceryListTitle = findGroceryTask(
@@ -405,7 +391,7 @@ internal fun EverythingOverlays(
                 error = state.quickCaptureError,
                 onSubmitGrocery = actions.onSubmitGrocery,
                 onKindChange = actions.onCaptureKindChange,
-                onSpaceChange = actions.onCaptureSpaceChange,
+                onParaItemChange = actions.onCaptureParaChange,
                 onSubmitTask = actions.onSubmitTask,
                 onSubmitWeight = actions.onSubmitWeight,
             )

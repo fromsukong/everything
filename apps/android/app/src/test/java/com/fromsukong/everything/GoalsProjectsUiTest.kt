@@ -121,8 +121,10 @@ class GoalsProjectsUiTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithText("THIS YEAR").assertIsDisplayed()
         composeRule.onNodeWithText("This quarter · age 30 Q3").assertIsDisplayed()
         composeRule.onNodeWithText("Next quarter").assertIsDisplayed()
+        composeRule.onNodeWithText("LONG TERM").assertIsDisplayed()
         composeRule.onNodeWithText("Done when you leave this job").assertIsDisplayed()
         composeRule.onNodeWithText("Tracked on a newer version").assertIsDisplayed()
         composeRule.onNodeWithText("20 Jan").assertIsDisplayed()
@@ -214,8 +216,8 @@ class GoalsProjectsUiTest {
     }
 
     @Test
-    fun paraScreenHasNoNewTaskButtonAndOpensAreaEdit() {
-        var openedItem: ParaItemDto? = null
+    fun paraScreenHasNoNewTaskButtonAndOpensParaDetail() {
+        var navigated: NavRoute? = null
         val project = ParaItemDto(id = "p-1", slug = "studio", title = "Studio Site", type = "project", status = "active")
         val area = ParaItemDto(id = "a-1", slug = "health", title = "Health", type = "area", status = "active")
 
@@ -229,7 +231,7 @@ class GoalsProjectsUiTest {
                         profile = demoProfile,
                         nowInstant = now,
                     ),
-                    actions = EverythingAppActions(onEditParaItem = { openedItem = it }),
+                    actions = EverythingAppActions(onNavigate = { navigated = it }),
                 )
             }
         }
@@ -237,7 +239,7 @@ class GoalsProjectsUiTest {
 
         composeRule.onAllNodesWithContentDescription("New task").assertCountEquals(0)
         composeRule.onNodeWithText("Health").performClick()
-        assertEquals("a-1", openedItem?.id)
+        assertEquals(NavRoute.ParaDetail("a-1"), navigated)
     }
 
     @Test

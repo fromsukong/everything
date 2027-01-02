@@ -54,10 +54,10 @@ import com.fromsukong.everything.domain.formatRelativeDateLabel
 import com.fromsukong.everything.domain.parseChecklistDraft
 import com.fromsukong.everything.domain.parseQuickCaptureDate
 import com.fromsukong.everything.domain.parseSharedGroceryText
+import com.fromsukong.everything.para.paraAccentArgbFor
 import com.fromsukong.everything.ui.CaptureKind
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.NewTaskInput
-import com.fromsukong.everything.ui.spaceColorFor
 import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -65,11 +65,11 @@ import java.time.LocalDate
 fun QuickCaptureSheetContent(
     initialText: String,
     kind: CaptureKind,
-    selectedSpaceId: String?,
-    spaces: List<ParaItemDto>,
+    selectedParaItemId: String?,
+    paraChoices: List<ParaItemDto>,
     today: LocalDate,
     onKindChange: (CaptureKind) -> Unit,
-    onSpaceChange: (String?) -> Unit,
+    onParaItemChange: (String?) -> Unit,
     onSubmitTask: (NewTaskInput) -> Boolean,
     onSubmitWeight: (rawWeight: String) -> Boolean,
     shared: Boolean = false,
@@ -79,7 +79,7 @@ fun QuickCaptureSheetContent(
 ) {
     val colors = EverythingThemeTokens.colors
     var draft by remember(initialText) { mutableStateOf(initialText) }
-    var showSpaceMenu by remember { mutableStateOf(false) }
+    var showParaMenu by remember { mutableStateOf(false) }
     var plannedDate by remember { mutableStateOf<String?>(null) }
     var plannedTime by remember { mutableStateOf<String?>(null) }
     var dueDate by remember { mutableStateOf<String?>(null) }
@@ -89,7 +89,7 @@ fun QuickCaptureSheetContent(
         mutableStateOf(parseSharedGroceryText(initialText).joinToString("\n"))
     }
 
-    val selectedSpace = selectedSpaceId?.let { id -> spaces.firstOrNull { it.id == id } }
+    val selectedParaItem = selectedParaItemId?.let { id -> paraChoices.firstOrNull { it.id == id } }
     val parsedChecklist = remember(draft, kind) {
         if (kind == CaptureKind.TASK) parseChecklistDraft(draft) else null
     }
@@ -118,7 +118,7 @@ fun QuickCaptureSheetContent(
             CaptureKind.TASK -> onSubmitTask(
                 NewTaskInput(
                     rawText = draft,
-                    spaceId = selectedSpaceId,
+                    paraItemId = selectedParaItemId,
                     plannedDate = plannedDate,
                     plannedTime = plannedTime,
                     dueDate = dueDate,
@@ -295,43 +295,43 @@ fun QuickCaptureSheetContent(
             ) {
                 Box {
                     TaskMetaChip(
-                        label = selectedSpace?.title ?: "Life",
-                        active = selectedSpace != null,
+                        label = selectedParaItem?.title ?: "Project or area",
+                        active = selectedParaItem != null,
                         showChevron = true,
                         leading = {
                             SpaceDot(
-                                color = selectedSpace?.let { spaceColorFor(it.id) } ?: colors.muted,
+                                color = selectedParaItem?.let { Color(paraAccentArgbFor(it)) } ?: colors.muted,
                                 size = 8.dp,
                             )
                         },
-                        onClick = { showSpaceMenu = true },
+                        onClick = { showParaMenu = true },
                     )
                     DropdownMenu(
-                        expanded = showSpaceMenu,
-                        onDismissRequest = { showSpaceMenu = false },
+                        expanded = showParaMenu,
+                        onDismissRequest = { showParaMenu = false },
                         containerColor = colors.sheet,
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Life", color = colors.ink) },
+                            text = { Text("None", color = colors.ink) },
                             onClick = {
-                                onSpaceChange(null)
-                                showSpaceMenu = false
+                                onParaItemChange(null)
+                                showParaMenu = false
                             },
                         )
-                        spaces.forEach { space ->
+                        paraChoices.forEach { item ->
                             DropdownMenuItem(
                                 text = {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        SpaceDot(color = spaceColorFor(space.id), size = 8.dp)
-                                        Text(space.title, color = colors.ink)
+                                        SpaceDot(color = Color(paraAccentArgbFor(item)), size = 8.dp)
+                                        Text(item.title, color = colors.ink)
                                     }
                                 },
                                 onClick = {
-                                    onSpaceChange(space.id)
-                                    showSpaceMenu = false
+                                    onParaItemChange(item.id)
+                                    showParaMenu = false
                                 },
                             )
                         }

@@ -226,7 +226,7 @@ class SummaryCardUiTest {
         composeRule.onNodeWithText("4h 30m").assertIsDisplayed()
         assertEquals("Collapsed", headerState("summary_card_time"))
         composeRule.onNodeWithText("4h 30m · 3h today").assertDoesNotExist()
-        composeRule.onNodeWithText("Studio Site").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Studio Site", substring = true).assertCountEquals(1)
         composeRule.onNodeWithText("2h 30m · 1h today").assertDoesNotExist()
         composeRule.onNodeWithText("2h · 2h today").assertDoesNotExist()
 
@@ -234,7 +234,7 @@ class SummaryCardUiTest {
         composeRule.waitForIdle()
         assertEquals("Expanded", headerState("summary_card_time"))
         composeRule.onNodeWithText("4h 30m · 3h today").assertIsDisplayed()
-        composeRule.onNodeWithText("Studio Site").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Studio Site", substring = true).assertCountEquals(2)
         composeRule.onNodeWithText("2h 30m · 1h today").assertIsDisplayed()
         composeRule.onNodeWithText("2h · 2h today").assertIsDisplayed()
 

@@ -7,21 +7,24 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.fromsukong.everything.calendar.DeviceCalendarEvent
-import com.fromsukong.everything.data.BangkokZone
+import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.ServerConfig
+import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.domain.contrastRatio
-import com.fromsukong.everything.domain.SpaceSelection
+import com.fromsukong.everything.habits.HabitDayState
+import com.fromsukong.everything.habits.HabitKind
+import com.fromsukong.everything.habits.HabitProgressDto
 import com.fromsukong.everything.ui.DarkEverythingColors
-import com.fromsukong.everything.ui.EverythingColors
 import com.fromsukong.everything.ui.EverythingApp
 import com.fromsukong.everything.ui.EverythingAppActions
+import com.fromsukong.everything.ui.EverythingColors
 import com.fromsukong.everything.ui.EverythingTheme
 import com.fromsukong.everything.ui.LightEverythingColors
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.components.HOME_QUICK_TILE_TAG_PREFIX
 import com.fromsukong.everything.ui.components.HomeQuickActions
 import com.fromsukong.everything.ui.components.paletteForHomeAction
+import com.fromsukong.everything.data.BangkokZone
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,55 +43,59 @@ class HomeScreenUiTest {
 
     private val now = ZonedDateTime.of(2027, 1, 1, 11, 20, 0, 0, BangkokZone).toInstant()
 
-    private fun msBkk(hour: Int, min: Int = 0): Long =
-        ZonedDateTime.of(2027, 1, 1, hour, min, 0, 0, BangkokZone).toInstant().toEpochMilli()
-
     private val demoConfig = ServerConfig(
         baseUrl = "https://example.invalid",
         bearerToken = "demo",
         deviceId = "demo",
     )
 
-    private fun inProgressEventState(): MainUiState = MainUiState(
-        config = demoConfig,
-        selectedSpace = SpaceSelection.All,
-        calendarPermissionGranted = true,
-        calendarEvents = listOf(
-            DeviceCalendarEvent(
-                id = 42L,
-                calendarId = 1L,
-                calendarName = "Work",
-                color = 0xFFE0762B.toInt(),
-                title = "Design review",
-                startEpochMs = msBkk(11, 0),
-                endEpochMs = msBkk(12, 0),
-            ),
-        ),
-        nowInstant = now,
-    )
-
     @Test
-    fun headlineIsGoneAndInProgressEventStillShowsInTime() {
+    fun homeShowsPillarsTasksAndHabitsWithoutTimeBodyWealthOrGithubIssues() {
+        val proj = ParaItemDto(id = "proj-1", title = "Studio Site", type = "project", status = "active")
+        val state = MainUiState(
+            config = demoConfig,
+            paraItems = listOf(proj),
+            allTasks = listOf(
+                TaskDto(id = "t1", title = "Renew pass", status = "todo"),
+                TaskDto(
+                    id = "gh1",
+                    title = "Fix build script",
+                    status = "todo",
+                    paraItemId = proj.id,
+                    externalSource = "github",
+                    externalId = "owner/repo#42",
+                ),
+            ),
+            habits = listOf(
+                HabitProgressDto(id = "h1", name = "Morning stretch", kind = HabitKind.NFC, today = HabitDayState.DONE, weekDone = 3, perWeek = 5),
+            ),
+            nowInstant = now,
+        )
         composeRule.setContent {
             EverythingTheme(darkTheme = false) {
-                EverythingApp(state = inProgressEventState(), actions = EverythingAppActions())
+                EverythingApp(state = state, actions = EverythingAppActions())
             }
         }
         composeRule.waitForIdle()
 
-        // Date header stays, but the old top headline is gone.
         composeRule.onNodeWithText("Fri 1 Jan").assertIsDisplayed()
-        composeRule.onNodeWithText("In Design review until 12:00").assertDoesNotExist()
-        composeRule.onNodeWithText("Free until", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Free for the rest of today").assertDoesNotExist()
+        composeRule.onNodeWithText("TASKS").assertIsDisplayed()
+        composeRule.onNodeWithText("Renew pass").assertIsDisplayed()
+        composeRule.onNodeWithText("HABITS").assertIsDisplayed()
+        composeRule.onNodeWithText("Morning stretch").assertIsDisplayed()
 
-        // The in-progress event is still listed in TIME below.
-        composeRule.onNodeWithText("TIME").assertIsDisplayed()
-        composeRule.onNodeWithText("Design review").assertIsDisplayed()
+        composeRule.onNodeWithText("TIME").assertDoesNotExist()
+        composeRule.onNodeWithText("BODY").assertDoesNotExist()
+        composeRule.onNodeWithText("WEALTH").assertDoesNotExist()
+        composeRule.onNodeWithText("GITHUB ISSUES").assertDoesNotExist()
+        composeRule.onNodeWithText("Fix build script").assertDoesNotExist()
+        // Space switcher chip must not exist.
+        composeRule.onNodeWithText("Life").assertDoesNotExist()
+        composeRule.onNodeWithText("All").assertDoesNotExist()
     }
 
     @Test
-    fun quickActionGridIsTwoByTwoWithFourDistinctColours() {
+    fun pillarGridIsTwoByTwoInOrderWithFourDistinctColours() {
         composeRule.setContent {
             EverythingTheme(darkTheme = false) {
                 EverythingApp(
@@ -99,13 +106,13 @@ class HomeScreenUiTest {
         }
         composeRule.waitForIdle()
 
-        val tiles = listOf("habits", "goals", "projects", "contacts").map { id ->
+        val tiles = listOf("health", "purpose", "peace_of_mind", "relationship").map { id ->
             composeRule.onNodeWithTag("$HOME_QUICK_TILE_TAG_PREFIX$id").assertIsDisplayed()
                 .fetchSemanticsNode().boundsInRoot
         }
         assertEquals(4, tiles.size)
 
-        // Habits and Goals on the first row; Projects and Contacts on the second.
+        // Health & Purpose on top row; Peace of mind & Relationship on bottom row.
         assertEquals(tiles[0].top, tiles[1].top, 0.5f)
         assertEquals(tiles[2].top, tiles[3].top, 0.5f)
         assertEquals(tiles[0].left, tiles[2].left, 0.5f)

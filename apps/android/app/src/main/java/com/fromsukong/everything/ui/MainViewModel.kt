@@ -41,13 +41,11 @@ import com.fromsukong.everything.domain.BlockDateRange
 import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.DragTimeRange
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.applyPendingOutboxToTasks
 import com.fromsukong.everything.domain.buildBlockDragDraft
 import com.fromsukong.everything.domain.mergeBlocksWithOutbox
 import com.fromsukong.everything.domain.parseChecklistDraft
 import com.fromsukong.everything.domain.parseQuickCaptureDate
-import com.fromsukong.everything.domain.resolveStoredSpace
 import com.fromsukong.everything.domain.splitPastedChecklistLines
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.health.HealthConnectReader
@@ -61,7 +59,6 @@ import com.fromsukong.everything.money.MoneyMonthTxDto
 import com.fromsukong.everything.money.currentMonthKey
 import com.fromsukong.everything.money.moneyErrorMessage
 import com.fromsukong.everything.money.shiftMonthKey
-import com.fromsukong.everything.money.spaceToMoneyParam
 import com.fromsukong.everything.profile.ProfilePhotoStore
 import com.fromsukong.everything.reminders.ReminderScheduler
 import com.fromsukong.everything.reminders.ReminderStore
@@ -140,7 +137,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val moneySelectionMutex = Mutex()
     private val moneyMonthSeq = AtomicLong(0L)
     private val moneySpaceMonthsSeq = AtomicLong(0L)
-    private val calendarSpaceLock = Any()
     private val undoSeq = AtomicLong(1L)
     private val notifPermSeq = AtomicLong(1L)
     private var syncedTasks: List<TaskDto> = emptyList()
@@ -179,14 +175,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         places.loadCached()
         career.loadCached()
         viewModelScope.launch {
-            val cached = loadCachedMoneyMonth(dao, _uiState.value.effectiveSpace)
+            val cached = loadCachedMoneyMonth(dao)
             if (cached != null && _uiState.value.moneyMonth == null) {
                 _uiState.update { it.copy(moneyMonth = cached, moneyMonthKey = it.moneyMonthKey ?: cached.month) }
             }
             val cachedSpaces = buildMap {
-                loadCachedMoneyMonth(dao, SpaceSelection.Personal)?.let { put("personal", it) }
+                loadCachedMoneyMonth(dao, DEFAULT_BUDGET_SPACE_PARAM)?.let { put("personal", it) }
                 _uiState.value.activeProjects.forEach { project ->
-                    loadCachedMoneyMonth(dao, SpaceSelection.Project(project.id))?.let { put(project.id, it) }
+                    loadCachedMoneyMonth(dao, project.id)?.let { put(project.id, it) }
                 }
             }
             if (cachedSpaces.isNotEmpty()) {
@@ -211,11 +207,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             calendarPermissionGranted = calendarReader.hasPermission(),
             writeCalendarPermissionGranted = calendarWriter.hasWritePermission(),
             notificationPermissionGranted = ReminderScheduler.hasNotificationPermission(appContext),
-            calendarSpaceIds = prefs.calendarSpaceIds,
-            lastEventCalendarBySpace = prefs.lastEventCalendarBySpace,
+            lastEventCalendarId = prefs.lastEventCalendarId,
             calendarLastSentAtMs = calSync.lastSentAtMs,
             calendarSyncError = calSync.lastError,
-            selectedSpace = prefs.selectedSpace,
             expandedSummaryCards = prefs.expandedSummaryCards,
         )
     }
@@ -250,18 +244,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.observeSnapshot(EverythingDatabase.SNAPSHOT_TODAY_KEY).collect { snapshot ->
                 val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<TodayResponse>(it.payloadJson) }.getOrNull() }
-                var migratedSpace: SpaceSelection? = null
                 _uiState.update { s ->
                     val nextPara = s.paraItems.ifEmpty { decoded?.paraItems.orEmpty() }
-                    val resolved = resolveStoredSpace(s.selectedSpace, nextPara)
-                    if (resolved != s.selectedSpace) migratedSpace = resolved
-                    s.copy(today = decoded, paraItems = nextPara, selectedSpace = resolved, snapshotFetchedAtMs = snapshot?.fetchedAtMs)
+                    s.copy(today = decoded, paraItems = nextPara, snapshotFetchedAtMs = snapshot?.fetchedAtMs)
                 }
                 if (syncedTasks.isEmpty() && decoded != null && decoded.topTasks.isNotEmpty()) {
                     syncedTasks = decoded.topTasks
                     applyTaskOverlayAndReschedule()
                 }
-                migratedSpace?.let(uiPrefs::setSelectedSpace)
             }
         }
         viewModelScope.launch {
@@ -311,13 +301,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dao.observeSnapshot(SNAPSHOT_PARA_KEY).collect { snapshot ->
                 val decoded = snapshot?.let { runCatching { EverythingJson.decodeFromString<ParaListResponse>(it.payloadJson) }.getOrNull() }
                 if (decoded != null) {
-                    var migratedSpace: SpaceSelection? = null
-                    _uiState.update { s ->
-                        val resolved = resolveStoredSpace(s.selectedSpace, decoded.items)
-                        if (resolved != s.selectedSpace) migratedSpace = resolved
-                        s.copy(paraItems = decoded.items, selectedSpace = resolved)
-                    }
-                    migratedSpace?.let(uiPrefs::setSelectedSpace)
+                    _uiState.update { s -> s.copy(paraItems = decoded.items) }
                 }
             }
         }
@@ -364,7 +348,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         TrackingService.startIfEnabled(appContext)
         refreshTrackingStatus()
         when (val top = _uiState.value.navStack.top) {
-            NavRoute.Home -> refreshMoneySummary()
+            NavRoute.Home -> {
+                refreshMoneySummary()
+                habits.refresh()
+            }
             NavRoute.Money -> {
                 refreshMoneySummary()
                 holdings.refresh()
@@ -387,7 +374,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 profile.refresh()
                 if (_uiState.value.career == null) career.refresh()
             }
-            NavRoute.Projects -> {
+            NavRoute.Projects, is NavRoute.ParaDetail -> {
                 projects.refreshPara()
                 profile.refresh()
             }
@@ -620,6 +607,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshForRoute(route: NavRoute) {
         when (route) {
+            NavRoute.Home -> habits.refresh()
             NavRoute.Money -> {
                 refreshMoneyStatus()
                 refreshMoneySummary()
@@ -644,7 +632,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (_uiState.value.habits.isEmpty()) habits.refresh()
                 if (_uiState.value.career == null) career.refresh()
             }
-            NavRoute.Projects -> {
+            NavRoute.Projects, is NavRoute.ParaDetail -> {
                 projects.refreshPara()
                 profile.refresh()
             }
@@ -721,7 +709,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!s.config.isConfigured) return
         val monthKey = currentMonthKey(s.todayBkk)
         viewModelScope.launch {
-            fetchAndCacheMoneyMonth(api, dao, s.config, s.effectiveSpace, monthKey)
+            fetchAndCacheMoneyMonth(api, dao, s.config, monthKey)
                 .onSuccess { dto ->
                     _uiState.update { cur ->
                         cur.copy(
@@ -790,7 +778,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun openNewBlockSheet(date: java.time.LocalDate, startTime: java.time.LocalTime) {
-        _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForNewBlock(date, startTime, 60, it.effectiveSpace.projectIdOrNull))) }
+        _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForNewBlock(date, startTime, 60, null))) }
+    }
+    fun openNewBlockForPara(paraItemId: String) {
+        val (date, startTime) = com.fromsukong.everything.widget.defaultNewBlockStart(_uiState.value.nowInstant)
+        _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForNewBlock(date, startTime, 60, paraItemId))) }
     }
     fun openBlockForTask(task: TaskDto) {
         _uiState.update { it.copy(blockSheet = BlockSheetState(null, draftForTask(task, it.todayBkk, it.nowInstant))) }
@@ -805,15 +797,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveBlock(block, BlockEditScope.THIS_DAY, buildBlockDragDraft(block, date, range))
     }
     fun createCalendarEvent(draft: NewCalendarEventDraft) {
-        val space = _uiState.value.effectiveSpace
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { calendarWriter.insertEvent(draft) }
             result.onSuccess {
-                uiPrefs.setLastEventCalendar(space, draft.calendarId)
+                uiPrefs.setLastEventCalendarId(draft.calendarId)
                 _uiState.update { s ->
                     s.copy(
                         blockSheet = null,
-                        lastEventCalendarBySpace = s.lastEventCalendarBySpace + (space.storageKey to draft.calendarId),
+                        lastEventCalendarId = draft.calendarId,
                         transientMessage = "Event saved",
                     )
                 }
@@ -847,22 +838,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             removeBlockViaOutbox(dao, appContext, _uiState.value.config.isConfigured, existing, scope)
             syncNow()
         }
-    }
-    fun setSpacesSheetVisible(visible: Boolean) { _uiState.update { it.copy(showSpacesSheet = visible) } }
-    fun setCalendarSpace(calendarId: Long, projectId: String?) {
-        synchronized(calendarSpaceLock) {
-            val trimmed = projectId?.trim()?.takeIf { it.isNotEmpty() }
-            val next = _uiState.updateAndGet { s ->
-                val updated = if (trimmed == null) {
-                    s.calendarSpaceIds - calendarId
-                } else {
-                    s.calendarSpaceIds + (calendarId to trimmed)
-                }
-                s.copy(calendarSpaceIds = updated)
-            }.calendarSpaceIds
-            uiPrefs.setCalendarSpaceIds(next)
-        }
-        calendarSyncObserver.scheduleDebounced()
     }
     private suspend fun syncCalendarsIfNeeded() {
         val config = _uiState.value.config
@@ -922,56 +897,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun refreshMoneyMonth(targetMonth: String? = null) {
         val s = _uiState.value
-        val space = s.effectiveSpace
-        val spaceKey = spaceToMoneyParam(space)
         val monthKey = targetMonth ?: s.moneyMonthKey ?: currentMonthKey(s.todayBkk)
         val seq = moneyMonthSeq.incrementAndGet()
         _uiState.update { it.copy(moneyMonthKey = monthKey, moneyLoading = s.config.isConfigured) }
         if (!s.config.isConfigured) return
         viewModelScope.launch {
-            fetchAndCacheMoneyMonth(api, dao, s.config, space, monthKey)
+            fetchAndCacheMoneyMonth(api, dao, s.config, monthKey)
                 .onSuccess { dto ->
                     if (moneyMonthSeq.get() == seq) {
                         _uiState.update { cur ->
                             val updatedTx = cur.selectedMoneyTx?.let { open ->
                                 dto.transactions.firstOrNull { it.id == open.id } ?: open
                             }
-                            val updatedSpaces = if (spaceKey != "all") {
-                                cur.moneySpaceMonths + (spaceKey to dto)
-                            } else {
-                                cur.moneySpaceMonths
-                            }
                             cur.copy(
                                 moneyMonth = dto,
                                 moneyMonthKey = monthKey,
-                                moneySpaceMonths = updatedSpaces,
                                 selectedMoneyTx = updatedTx,
                                 moneyLoading = false,
                                 moneyError = null,
                             )
                         }
-                        refreshMoneySpaceMonths(monthKey, skipSpaceKey = spaceKey.takeIf { it != "all" })
+                        refreshMoneySpaceMonths(monthKey)
                     }
                 }
                 .onFailure { err -> if (moneyMonthSeq.get() == seq) _uiState.update { it.copy(moneyLoading = false, moneyError = moneyErrorMessage(err)) } }
         }
     }
-    private fun refreshMoneySpaceMonths(monthKey: String, skipSpaceKey: String? = null) {
+    private fun refreshMoneySpaceMonths(monthKey: String) {
         val s = _uiState.value
         if (!s.config.isConfigured) return
-        val targets = buildList {
-            if (skipSpaceKey != "personal") add(SpaceSelection.Personal)
-            s.activeProjects.forEach { project ->
-                if (project.id != skipSpaceKey) add(SpaceSelection.Project(project.id))
-            }
-        }
-        if (targets.isEmpty()) return
+        val targets = listOf(DEFAULT_BUDGET_SPACE_PARAM) + s.activeProjects.map { it.id }
         val seq = moneySpaceMonthsSeq.incrementAndGet()
         viewModelScope.launch {
             val fetched = buildMap {
                 for (target in targets) {
-                    val result = fetchAndCacheMoneyMonth(api, dao, s.config, target, monthKey)
-                    result.getOrNull()?.let { put(spaceToMoneyParam(target), it) }
+                    val result = fetchAndCacheMoneyMonth(api, dao, s.config, monthKey, target)
+                    result.getOrNull()?.let { put(target, it) }
                 }
             }
             if (fetched.isNotEmpty() && moneySpaceMonthsSeq.get() == seq) {
@@ -989,7 +950,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cur = _uiState.value.moneyMonthKey ?: currentMonthKey(_uiState.value.todayBkk)
         refreshMoneyMonth(shiftMonthKey(cur, delta))
     }
-    fun openMoneyBudgetSheet() = openMoneyBudgetSheetFor(spaceToMoneyParam(_uiState.value.effectiveSpace))
+    fun openMoneyBudgetSheet() = openMoneyBudgetSheetFor(DEFAULT_BUDGET_SPACE_PARAM)
     fun openMoneyBudgetSheetFor(spaceKey: String) {
         val normalized = spaceKey.takeUnless { it == "all" } ?: "personal"
         _uiState.update { it.copy(showMoneyBudgetSheet = true, moneyBudgetSpace = normalized, moneySheetError = null) }
@@ -1003,7 +964,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveMoneyBudget(rawAmount: String) {
         val s = _uiState.value
         if (!s.config.isConfigured || s.moneySheetSaving) return
-        val spaceParam = (s.moneyBudgetSpace ?: spaceToMoneyParam(s.effectiveSpace)).takeUnless { it == "all" } ?: "personal"
+        val spaceParam = (s.moneyBudgetSpace ?: DEFAULT_BUDGET_SPACE_PARAM)
+            .takeUnless { it == "all" } ?: DEFAULT_BUDGET_SPACE_PARAM
         _uiState.update { it.copy(moneySheetSaving = true, moneySheetError = null) }
         viewModelScope.launch {
             submitMoneyBudget(api, s.config, spaceParam, rawAmount)
@@ -1028,28 +990,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
         }
     }
-    fun selectSpace(space: SpaceSelection) {
-        uiPrefs.setSelectedSpace(space)
+    fun openCapture(
+        initialText: String = "",
+        kind: CaptureKind = CaptureKind.TASK,
+        shared: Boolean = false,
+        paraItemId: String? = null,
+    ) {
         _uiState.update {
             it.copy(
-                selectedSpace = space,
-                showSpacesSheet = false,
-                moneyError = null,
-                accountStats = it.accountStats.copy(accountMoneyMonth = null, accountMoneyError = null),
+                showQuickCaptureSheet = true,
+                quickCaptureInitialText = initialText,
+                quickCaptureKind = kind,
+                quickCaptureShared = shared,
+                quickCaptureError = null,
+                quickCaptureParaItemId = paraItemId,
             )
         }
-        viewModelScope.launch {
-            val cached = loadCachedMoneyMonth(dao, space)
-            _uiState.update { it.copy(moneyMonth = cached) }
-            refreshMoneyMonth()
-        }
-    }
-    fun openCapture(initialText: String = "", kind: CaptureKind = CaptureKind.TASK, shared: Boolean = false) {
-        _uiState.update { it.copy(showQuickCaptureSheet = true, quickCaptureInitialText = initialText, quickCaptureKind = kind, quickCaptureShared = shared, quickCaptureError = null, quickCaptureSpaceId = it.effectiveSpace.projectIdOrNull) }
     }
     fun closeCapture() { _uiState.update { it.copy(showQuickCaptureSheet = false, quickCaptureInitialText = "") } }
     fun setCaptureKind(kind: CaptureKind) { _uiState.update { it.copy(quickCaptureKind = kind) } }
-    fun setCaptureSpace(spaceId: String?) { _uiState.update { it.copy(quickCaptureSpaceId = spaceId) } }
+    fun setCaptureParaItem(paraItemId: String?) { _uiState.update { it.copy(quickCaptureParaItemId = paraItemId) } }
     fun selectTask(task: TaskDto?) { _uiState.update { it.copy(selectedTask = task) } }
     fun openSettings(page: SettingsPage = SettingsPage.SERVER) {
         navigate(NavRoute.Settings(page))
@@ -1200,7 +1160,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 context = appContext,
                 isConfigured = _uiState.value.config.isConfigured,
                 title = cleanTitle,
-                spaceId = input.spaceId,
+                spaceId = input.paraItemId,
                 dueDate = input.dueDate?.takeIf { it.isNotBlank() },
                 plannedDate = effectivePlannedDate,
                 plannedTime = input.plannedTime?.takeIf { it.isNotBlank() },
@@ -1214,8 +1174,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    fun captureTask(rawText: String, spaceId: String?): Boolean =
-        captureTask(NewTaskInput(rawText = rawText, spaceId = spaceId))
+    fun captureTask(rawText: String, paraItemId: String?): Boolean =
+        captureTask(NewTaskInput(rawText = rawText, paraItemId = paraItemId))
 
     fun saveGroceryList(lines: List<String>) {
         if (grocerySaveJob?.isActive == true) return

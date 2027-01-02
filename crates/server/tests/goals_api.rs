@@ -26,7 +26,7 @@ struct Tokens {
 async fn server() -> Result<(SocketAddr, Tokens), Box<dyn std::error::Error>> {
     let conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 22);
+    assert_eq!(version, 23);
     let (_, full) = issue_token(&conn, "full", &parse_scopes_csv(ALL_SCOPES)?, None, None)?;
     let (_, read_both) = issue_token(
         &conn,

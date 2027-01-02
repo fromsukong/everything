@@ -93,6 +93,8 @@ pub struct ProfileView {
     #[serde(default)]
     pub location: Option<String>,
     #[serde(default)]
+    pub purpose: Option<String>,
+    #[serde(default)]
     pub has_photo: bool,
     #[serde(default)]
     pub photo_updated_at: Option<String>,
@@ -110,6 +112,7 @@ impl fmt::Debug for ProfileView {
             .field("phone", &self.phone.as_ref().map(|_| "<redacted>"))
             .field("email", &self.email.as_ref().map(|_| "<redacted>"))
             .field("location", &self.location.as_ref().map(|_| "<redacted>"))
+            .field("purpose", &self.purpose.as_ref().map(|_| "<redacted>"))
             .field("has_photo", &self.has_photo)
             .field("photo_updated_at", &self.photo_updated_at)
             .finish()

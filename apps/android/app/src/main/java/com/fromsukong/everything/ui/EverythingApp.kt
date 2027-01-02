@@ -45,7 +45,6 @@ import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.domain.BlockDraft
 import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.DragTimeRange
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.goals.GoalDto
 import com.fromsukong.everything.goals.PutGoalRequest
 import com.fromsukong.everything.habits.HabitProgressDto
@@ -72,7 +71,9 @@ import com.fromsukong.everything.ui.screens.FirstRunScreen
 import com.fromsukong.everything.ui.screens.GoalsScreen
 import com.fromsukong.everything.ui.screens.HabitsScreen
 import com.fromsukong.everything.ui.screens.MoneyScreen
+import com.fromsukong.everything.ui.screens.ParaDetailScreen
 import com.fromsukong.everything.ui.screens.ParaScreen
+import com.fromsukong.everything.ui.screens.PeaceOfMindScreen
 import com.fromsukong.everything.ui.screens.PlacesScreen
 import com.fromsukong.everything.ui.screens.SettingsScreen
 import com.fromsukong.everything.ui.screens.TasksScreen
@@ -88,9 +89,6 @@ data class EverythingAppActions(
     val onSwitchTab: (NavRoute) -> Unit = onNavigate,
     val onResetTo: (NavRoute, NavRoute) -> Unit = { _, target -> onNavigate(target) },
     val onBack: () -> Unit = {},
-    val onOpenSpaces: () -> Unit = {},
-    val onDismissSpaces: () -> Unit = {},
-    val onSelectSpace: (SpaceSelection) -> Unit = {},
     val onTimeDateChange: (LocalDate) -> Unit = {},
     val onSummaryToggle: (SummaryCardKey, Boolean) -> Unit = { _, _ -> },
     val onEventClick: (DeviceCalendarEvent) -> Unit = {},
@@ -101,6 +99,7 @@ data class EverythingAppActions(
     val onConfirmRemoveEvent: () -> Unit = {},
     val onDismissEventSheet: () -> Unit = {},
     val onOpenNewBlock: (LocalDate, LocalTime) -> Unit = { _, _ -> },
+    val onOpenNewBlockForPara: (String) -> Unit = {},
     val onOpenBlockForTask: (TaskDto) -> Unit = {},
     val onOpenExistingBlock: (PlanBlockDto) -> Unit = {},
     val onBlockMoveOrResize: (PlanBlockDto, LocalDate, DragTimeRange) -> Unit = { _, _, _ -> },
@@ -111,9 +110,10 @@ data class EverythingAppActions(
     val onSaveBlock: (PlanBlockDto?, BlockEditScope, BlockDraft) -> Unit = { _, _, _ -> },
     val onRemoveBlock: (PlanBlockDto, BlockEditScope) -> Unit = { _, _ -> },
     val onOpenCapture: (CaptureKind) -> Unit = {},
+    val onOpenCaptureForPara: (String?) -> Unit = { onOpenCapture(CaptureKind.TASK) },
     val onDismissCapture: () -> Unit = {},
     val onCaptureKindChange: (CaptureKind) -> Unit = {},
-    val onCaptureSpaceChange: (String?) -> Unit = {},
+    val onCaptureParaChange: (String?) -> Unit = {},
     val onSubmitTask: (NewTaskInput) -> Boolean = { false },
     val onSubmitWeight: (String) -> Boolean = { false },
     val onSubmitGrocery: (List<String>) -> Unit = {},
@@ -128,7 +128,6 @@ data class EverythingAppActions(
     val onSelectTask: (TaskDto?) -> Unit = {},
     val onRequestCalendarPermission: () -> Unit = {},
     val onRequestNotificationPermission: () -> Unit = {},
-    val onSetCalendarSpace: (Long, String?) -> Unit = { _, _ -> },
     val onSyncCalendarsNow: () -> Unit = {},
     val onOpenSettingsPage: (SettingsPage) -> Unit = { onNavigate(NavRoute.Settings(it)) },
     val onOpenTrackingSettings: () -> Unit = { onResetTo(NavRoute.Home, NavRoute.Settings(SettingsPage.TRACKING)) },
@@ -155,6 +154,8 @@ data class EverythingAppActions(
     val onSaveBirthDate: (String) -> Unit = {},
     val onOpenProfileEdit: () -> Unit = {},
     val onDismissProfileEdit: () -> Unit = {},
+    val onOpenPurposeEdit: () -> Unit = {},
+    val onDismissPurposeEdit: () -> Unit = {},
     val onSaveProfile: (PutProfileRequest) -> Unit = {},
     val onPickProfilePhoto: () -> Unit = {},
     val onRemoveProfilePhoto: () -> Unit = {},
@@ -256,9 +257,8 @@ fun EverythingApp(
 
     LaunchedEffect(state.navStack) {
         val currentIds = state.navStack.entries.map { it.id }.toSet()
-        // Keep root tab states alive across tab switches so Home and Account preserve scroll position.
-        val rootIds = setOf(NavRoute.Home.id, NavRoute.Account.id)
-        (previousIds.value - currentIds - rootIds).forEach { removedId ->
+        // Keep root tab states alive across tab switches so all four root tabs preserve scroll position.
+        (previousIds.value - currentIds - NavStack.RootIds).forEach { removedId ->
             stateHolder.removeState(removedId)
         }
         previousIds.value = currentIds
@@ -284,8 +284,7 @@ fun EverythingApp(
         actions.onClearTransientMessage()
     }
 
-    val anyOverlayOpen = state.showSpacesSheet ||
-        state.showQuickCaptureSheet ||
+    val anyOverlayOpen = state.showQuickCaptureSheet ||
         state.showMoneyBankPicker ||
         state.showMoneyBudgetSheet ||
         state.selectedMoneyTx != null ||
@@ -296,6 +295,7 @@ fun EverythingApp(
         state.nfcLinkSheet != null ||
         state.goalSheet != null ||
         state.showProfileEditSheet ||
+        state.showPurposeEditSheet ||
         state.places.sheet != null ||
         state.careerPaySheet != null ||
         state.careerRoleSheet != null ||
@@ -320,6 +320,7 @@ fun EverythingApp(
             state.habitSheet != null -> actions.onDismissHabitSheet()
             state.goalSheet != null -> actions.onDismissGoalSheet()
             state.showProfileEditSheet -> actions.onDismissProfileEdit()
+            state.showPurposeEditSheet -> actions.onDismissPurposeEdit()
             state.places.sheet != null -> actions.onDismissPlaceSheet()
             state.careerPaySheet != null -> actions.onDismissCareerPaySheet()
             state.careerRoleSheet != null -> actions.onDismissCareerRoleSheet()
@@ -327,7 +328,6 @@ fun EverythingApp(
             state.blockSheet != null -> actions.onDismissBlockSheet()
             state.eventSheet != null -> actions.onDismissEventSheet()
             state.selectedTask != null -> actions.onSelectTask(null)
-            state.showSpacesSheet -> actions.onDismissSpaces()
             !isFirstRun && state.navStack.shouldInterceptBack() -> actions.onBack()
         }
     }
@@ -414,7 +414,9 @@ private fun RootTabScaffold(
         BottomNavBar(
             activeRoot = activeRoot,
             onHome = { actions.onSwitchTab(NavRoute.Home) },
+            onTime = { actions.onSwitchTab(NavRoute.Time) },
             onAdd = { actions.onOpenCapture(CaptureKind.TASK) },
+            onMoney = { actions.onSwitchTab(NavRoute.Money) },
             onAccount = { actions.onSwitchTab(NavRoute.Account) },
         )
     }
@@ -431,21 +433,12 @@ private fun NavRouteContent(
         NavRoute.Home -> RootTabScaffold(activeRoot = NavRoute.Home, actions = actions) { contentMod ->
             TodayScreen(
                 state = state,
-                onOpenSpaces = actions.onOpenSpaces,
-                onOpenTime = { actions.onNavigate(NavRoute.Time) },
-                onSelectEvent = actions.onEventClick,
-                onSelectBlock = actions.onOpenExistingBlock,
                 onOpenTasks = { actions.onNavigate(NavRoute.Tasks) },
-                onOpenBody = { actions.onNavigate(NavRoute.Body) },
-                onOpenMoney = { actions.onNavigate(NavRoute.Money) },
+                onOpenHabits = { actions.onNavigate(NavRoute.Habits) },
                 onNavigate = actions.onNavigate,
-                onRequestCalendarPermission = actions.onRequestCalendarPermission,
-                onOpenSettings = actions.onOpenCalendarSettingsNotice,
                 onOpenTrackingSettings = actions.onOpenTrackingSettings,
                 onCompleteTask = actions.onCompleteTask,
                 onSelectTask = { actions.onSelectTask(it) },
-                onRequestHealthPermissions = actions.onRequestHealthPermissions,
-                onOpenHealthSettings = actions.onOpenHealthSettings,
                 onRetryFailedSync = actions.onRetryFailedSync,
                 onDiscardFailedSync = actions.onDiscardFailedSync,
                 modifier = contentMod,
@@ -453,28 +446,27 @@ private fun NavRouteContent(
         }
         NavRoute.Tasks -> TasksScreen(
             state = state,
-            onOpenSpaces = actions.onOpenSpaces,
             onBack = actions.onBack,
-            onAddTask = { actions.onOpenCapture(CaptureKind.TASK) },
+            onAddTask = actions.onOpenCaptureForPara,
             onCompleteTask = actions.onCompleteTask,
             onSelectTask = { actions.onSelectTask(it) },
             summaryExpanded = SummaryCardKey.TASKS in state.expandedSummaryCards,
             onSummaryToggle = { expanded -> actions.onSummaryToggle(SummaryCardKey.TASKS, expanded) },
         )
-        NavRoute.Time -> TimeScreen(
-            state = state,
-            onOpenSpaces = actions.onOpenSpaces,
-            onBack = actions.onBack,
-            onTimeDateChange = actions.onTimeDateChange,
-            onRequestCalendarPermission = actions.onRequestCalendarPermission,
-            onOpenSettings = actions.onOpenCalendarSettingsNotice,
-            onEventClick = actions.onEventClick,
-            onBlockClick = actions.onOpenExistingBlock,
-            onBlockMoveOrResize = actions.onBlockMoveOrResize,
-            onEmptySlotClick = actions.onOpenNewBlock,
-            summaryExpanded = SummaryCardKey.TIME in state.expandedSummaryCards,
-            onSummaryToggle = { expanded -> actions.onSummaryToggle(SummaryCardKey.TIME, expanded) },
-        )
+        NavRoute.Time -> RootTabScaffold(activeRoot = NavRoute.Time, actions = actions) { contentMod ->
+            TimeScreen(
+                state = state,
+                onTimeDateChange = actions.onTimeDateChange,
+                onRequestCalendarPermission = actions.onRequestCalendarPermission,
+                onEventClick = actions.onEventClick,
+                onBlockClick = actions.onOpenExistingBlock,
+                onBlockMoveOrResize = actions.onBlockMoveOrResize,
+                onEmptySlotClick = actions.onOpenNewBlock,
+                summaryExpanded = SummaryCardKey.TIME in state.expandedSummaryCards,
+                onSummaryToggle = { expanded -> actions.onSummaryToggle(SummaryCardKey.TIME, expanded) },
+                modifier = contentMod,
+            )
+        }
         NavRoute.Habits -> HabitsScreen(
             state = state,
             onBack = actions.onBack,
@@ -488,12 +480,19 @@ private fun NavRouteContent(
         NavRoute.Goals -> GoalsScreen(
             state = state,
             onBack = actions.onBack,
+            onEditPurpose = actions.onOpenPurposeEdit,
             onNewGoal = actions.onNewGoal,
             onEditGoal = actions.onEditGoal,
             onToggleStep = actions.onToggleGoalStep,
             onDropGoal = actions.onDropGoal,
             onReopenGoal = actions.onReopenGoal,
             onRefresh = actions.onRefreshGoals,
+        )
+        NavRoute.PeaceOfMind -> PeaceOfMindScreen(
+            state = state,
+            onBack = actions.onBack,
+            onAddRelaxBlock = actions.onOpenNewBlockForPara,
+            onBlockClick = actions.onOpenExistingBlock,
         )
         NavRoute.Body -> BodyScreen(
             state = state,
@@ -505,32 +504,41 @@ private fun NavRouteContent(
             summaryExpanded = SummaryCardKey.BODY in state.expandedSummaryCards,
             onSummaryToggle = { expanded -> actions.onSummaryToggle(SummaryCardKey.BODY, expanded) },
         )
-        NavRoute.Money -> MoneyScreen(
-            state = state,
-            onOpenSpaces = actions.onOpenSpaces,
-            onBack = actions.onBack,
-            onPrevMonth = actions.onMoneyPrevMonth,
-            onNextMonth = actions.onMoneyNextMonth,
-            onSelectMonth = actions.onMoneySelectMonth,
-            onOpenBudget = actions.onOpenMoneyBudget,
-            onSelectTransaction = { actions.onSelectMoneyTx(it) },
-            onAddHolding = actions.onAddHolding,
-            onSelectHolding = actions.onSelectHolding,
-            onAddPerson = actions.onAddPerson,
-            onSelectPerson = actions.onSelectPerson,
-            onRecordCashPayment = { actions.onOpenQuickOwe(OweKind.THEY_PAID) },
-            onTheyPaidForMe = { actions.onOpenQuickOwe(OweKind.I_OWE) },
-            onOpenNotificationAccessSettings = actions.onOpenNotificationAccessSettings,
-            onChooseApps = actions.onOpenMoneyBankPicker,
-            onImportStatement = actions.onImportStatement,
-            onSelectSegment = actions.onSelectMoneySegment,
-            onOpenBudgetForSpace = actions.onOpenMoneyBudgetForSpace,
-        )
+        NavRoute.Money -> RootTabScaffold(activeRoot = NavRoute.Money, actions = actions) { contentMod ->
+            MoneyScreen(
+                state = state,
+                onPrevMonth = actions.onMoneyPrevMonth,
+                onNextMonth = actions.onMoneyNextMonth,
+                onSelectMonth = actions.onMoneySelectMonth,
+                onOpenBudget = actions.onOpenMoneyBudget,
+                onSelectTransaction = { actions.onSelectMoneyTx(it) },
+                onAddHolding = actions.onAddHolding,
+                onSelectHolding = actions.onSelectHolding,
+                onAddPerson = actions.onAddPerson,
+                onSelectPerson = actions.onSelectPerson,
+                onRecordCashPayment = { actions.onOpenQuickOwe(OweKind.THEY_PAID) },
+                onTheyPaidForMe = { actions.onOpenQuickOwe(OweKind.I_OWE) },
+                onOpenNotificationAccessSettings = actions.onOpenNotificationAccessSettings,
+                onChooseApps = actions.onOpenMoneyBankPicker,
+                onImportStatement = actions.onImportStatement,
+                modifier = contentMod,
+                onSelectSegment = actions.onSelectMoneySegment,
+                onOpenBudgetForSpace = actions.onOpenMoneyBudgetForSpace,
+            )
+        }
         NavRoute.Projects -> ParaScreen(
             state = state,
-            onOpenSpaces = actions.onOpenSpaces,
             onBack = actions.onBack,
-            onEditParaItem = actions.onEditParaItem,
+            onOpenParaItem = { item -> actions.onNavigate(NavRoute.ParaDetail(item.id)) },
+        )
+        is NavRoute.ParaDetail -> ParaDetailScreen(
+            item = state.paraItems.firstOrNull { it.id == route.paraItemId },
+            state = state,
+            onBack = actions.onBack,
+            onEdit = actions.onEditParaItem,
+            onAddTask = actions.onOpenCaptureForPara,
+            onCompleteTask = actions.onCompleteTask,
+            onSelectTask = { actions.onSelectTask(it) },
         )
         NavRoute.Contacts -> ContactsScreen(
             state = state,
@@ -597,7 +605,6 @@ private fun NavRouteContent(
             onTestConnection = actions.onTestConnection,
             onSaveServer = actions.onSaveServer,
             onClearCredentials = actions.onClearCredentials,
-            onSetCalendarSpace = actions.onSetCalendarSpace,
             onSyncCalendarsNow = actions.onSyncCalendarsNow,
             onRequestCalendarPermission = actions.onRequestCalendarPermission,
             onRequestNotificationPermission = actions.onRequestNotificationPermission,

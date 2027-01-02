@@ -89,14 +89,14 @@ class AccountWeeklyStatsTest {
             DeviceCalendarInfo(id = 3L, displayName = "Personal", accountName = "home", ownerAccount = "home@example.invalid", accessLevel = 700, color = 0xFF4CAF50.toInt(), visible = true),
         )
         val events = listOf(
-            // Duplicate pair in Alpha (Mon 09:00-11:00) -> should count 120m once.
+            // Duplicate pair (Mon 09:00-11:00) -> should count 120m once.
             DeviceCalendarEvent(id = 10, calendarId = 1L, calendarName = "Alpha Primary", color = 0, title = "Sprint", startEpochMs = msBkk(2026, 12, 28, 9), endEpochMs = msBkk(2026, 12, 28, 11)),
             DeviceCalendarEvent(id = 11, calendarId = 2L, calendarName = "Alpha Copy", color = 0, title = "Sprint", startEpochMs = msBkk(2026, 12, 28, 9), endEpochMs = msBkk(2026, 12, 28, 11)),
             // All-day event -> ignored.
             DeviceCalendarEvent(id = 12, calendarId = 1L, calendarName = "Alpha Primary", color = 0, title = "Holiday", startEpochMs = msBkk(2026, 12, 29, 0), endEpochMs = msBkk(2026, 12, 30, 0), allDay = true),
             // Declined event -> ignored.
             DeviceCalendarEvent(id = 13, calendarId = 1L, calendarName = "Alpha Primary", color = 0, title = "Skipped", startEpochMs = msBkk(2026, 12, 29, 14), endEpochMs = msBkk(2026, 12, 29, 16), isDeclined = true),
-            // Life timed event on Saturday (today) 10:00-11:30 -> 90m.
+            // Timed event on Saturday (today) 10:00-11:30 -> 90m.
             DeviceCalendarEvent(id = 14, calendarId = 3L, calendarName = "Personal", color = 0, title = "Errands", startEpochMs = msBkk(2027, 1, 2, 10), endEpochMs = msBkk(2027, 1, 2, 11, 30)),
             // Event spanning Sunday midnight into next week (23:00-01:00) -> only 60m inside week.
             DeviceCalendarEvent(id = 15, calendarId = 3L, calendarName = "Personal", color = 0, title = "Late call", startEpochMs = msBkk(2027, 1, 3, 23), endEpochMs = msBkk(2027, 1, 4, 1)),
@@ -104,9 +104,9 @@ class AccountWeeklyStatsTest {
             DeviceCalendarEvent(id = 16, calendarId = 3L, calendarName = "Personal", color = 0, title = "Early", startEpochMs = msBkk(2026, 12, 27, 23), endEpochMs = msBkk(2026, 12, 28, 1)),
         )
         val blocks = listOf(
-            // Overlaps Sprint on Mon 10:00-12:00 in Alpha -> merged Alpha Monday = 09:00-12:00 (180m).
+            // Overlaps Sprint on Mon 10:00-12:00 -> merged total Monday = 09:00-12:00 (180m).
             PlanBlockDto(id = "b1", title = "Deep Alpha", paraItemId = "proj-alpha", date = "2026-12-28", startIso = "2026-12-28T10:00:00+07:00", endIso = "2026-12-28T12:00:00+07:00"),
-            // Today (Sat) Beta block 11:00-12:00 -> overlaps Life 11:00-11:30, so total today = 10:00-12:00 (120m).
+            // Today (Sat) Beta block 11:00-12:00 -> overlaps Errands 11:00-11:30, so total today = 10:00-12:00 (120m).
             PlanBlockDto(id = "b2", title = "Beta work", paraItemId = "proj-beta", date = "2027-01-02", startIso = "2027-01-02T11:00:00+07:00", endIso = "2027-01-02T12:00:00+07:00"),
         )
 
@@ -115,7 +115,6 @@ class AccountWeeklyStatsTest {
             blocks = blocks,
             events = events,
             calendars = calendars,
-            calendarSpaceMap = mapOf(1L to "proj-alpha", 2L to "proj-alpha"),
             paraItems = listOf(projAlpha, projBeta),
             calendarPermissionGranted = true,
             zone = BangkokZone,
@@ -123,13 +122,12 @@ class AccountWeeklyStatsTest {
 
         assertFalse(stats.calendarAccessOff)
         val byKey = stats.spaces.associateBy { it.key }
-        assertEquals(210L, byKey["__life__"]?.minutes) // 90 + 60 + 60
+        assertEquals(330L, byKey["__life__"]?.minutes) // 120 + 90 + 60 + 60
         assertEquals(90L, byKey["__life__"]?.todayMinutes)
-        assertEquals(180L, byKey["proj-alpha"]?.minutes) // merged 09:00-12:00
-        assertEquals(0L, byKey["proj-alpha"]?.todayMinutes)
+        assertEquals(120L, byKey["proj-alpha"]?.minutes)
         assertEquals(60L, byKey["proj-beta"]?.minutes)
         assertEquals(60L, byKey["proj-beta"]?.todayMinutes)
-        // Total merges the 30m overlap between Life (10:00-11:30) and Beta (11:00-12:00) on Saturday.
+        // Total merges overlaps: Mon 09:00-12:00 (180) + Mon 00:00-01:00 (60) + Sat 10:00-12:00 (120) + Sun 23:00-24:00 (60) = 420m.
         assertEquals(420L, stats.totalMinutes)
         assertEquals(120L, stats.todayMinutes)
     }
@@ -141,7 +139,6 @@ class AccountWeeklyStatsTest {
             blocks = emptyList(),
             events = emptyList(),
             calendars = emptyList(),
-            calendarSpaceMap = emptyMap(),
             paraItems = emptyList(),
             calendarPermissionGranted = false,
             zone = BangkokZone,

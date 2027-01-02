@@ -32,7 +32,6 @@ import com.fromsukong.everything.data.TaskItemDto
 import com.fromsukong.everything.data.TodayResponse
 import com.fromsukong.everything.data.WeightEntryDto
 import com.fromsukong.everything.domain.BlockDraft
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.health.HealthAvailability
 import com.fromsukong.everything.money.MoneyMonthDto
 import com.fromsukong.everything.ui.BlockSheetMode
@@ -177,8 +176,6 @@ class ScreenshotTest {
         ),
     )
 
-    private val demoCalendarSpaces = mapOf(1L to "proj-a")
-
     private fun baseState(): MainUiState = MainUiState(
         config = ServerConfig(baseUrl = "https://example.invalid", bearerToken = "demo", deviceId = "demo"),
         today = TodayResponse(todayDateBkk = "2027-01-01", topTasks = demoTasks.take(5), inboxCount = 2, openTaskCount = 7, paraItems = demoProjects, health = demoHealth),
@@ -191,7 +188,6 @@ class ScreenshotTest {
         calendarPermissionGranted = true,
         deviceCalendars = demoCalendars,
         calendarEvents = demoEvents,
-        calendarSpaceIds = demoCalendarSpaces,
         moneyMonthKey = "2027-01",
         moneyMonth = MoneyMonthDto(
             month = "2027-01",
@@ -225,7 +221,6 @@ class ScreenshotTest {
         "today_colored_project_light",
         dark = false,
         state = baseState().copy(
-            selectedSpace = SpaceSelection.All,
             blocks = demoBlocks.map {
                 if (it.id == "blk-1") it.copy(paraItemId = "proj-a") else it
             },
@@ -237,7 +232,6 @@ class ScreenshotTest {
         "today_colored_project_dark",
         dark = true,
         state = baseState().copy(
-            selectedSpace = SpaceSelection.All,
             blocks = demoBlocks.map {
                 if (it.id == "blk-1") it.copy(paraItemId = "proj-a") else it
             },
@@ -248,14 +242,7 @@ class ScreenshotTest {
     fun timeDayAll() = capture(
         "time_day_all",
         dark = false,
-        state = baseState().copy(navStack = NavStack.Home.push(NavRoute.Time)),
-    )
-
-    @Test
-    fun spacesSheet() = capture(
-        "spaces_sheet",
-        dark = false,
-        state = baseState().copy(showSpacesSheet = true),
+        state = baseState().copy(navStack = NavStack.Time),
     )
 
     @Test
@@ -264,17 +251,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Tasks),
-            selectedSpace = SpaceSelection.Personal,
-        ),
-    )
-
-    @Test
-    fun tasksProjectGithub() = capture(
-        "tasks_project_github",
-        dark = false,
-        state = baseState().copy(
-            navStack = NavStack.Home.push(NavRoute.Tasks),
-            selectedSpace = SpaceSelection.Project("proj-a"),
         ),
     )
 
@@ -286,7 +262,7 @@ class ScreenshotTest {
             showQuickCaptureSheet = true,
             quickCaptureKind = CaptureKind.TASK,
             quickCaptureInitialText = "Groceries tomorrow: milk, eggs, bread, coffee",
-            quickCaptureSpaceId = "proj-a",
+            quickCaptureParaItemId = "proj-a",
         ),
     )
 
@@ -315,7 +291,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Tasks),
-            selectedSpace = SpaceSelection.All,
             selectedTask = demoTasks.first { it.id == "t-2" },
         ),
     )
@@ -326,7 +301,6 @@ class ScreenshotTest {
         dark = false,
         state = baseState().copy(
             navStack = NavStack.Home.push(NavRoute.Tasks),
-            selectedSpace = SpaceSelection.All,
         ),
     )
 
@@ -335,8 +309,7 @@ class ScreenshotTest {
         "time_day_personal_strip",
         dark = false,
         state = baseState().copy(
-            navStack = NavStack.Home.push(NavRoute.Time),
-            selectedSpace = SpaceSelection.Personal,
+            navStack = NavStack.Time,
         ),
     )
 
@@ -345,8 +318,7 @@ class ScreenshotTest {
         "time_day_project",
         dark = false,
         state = baseState().copy(
-            navStack = NavStack.Home.push(NavRoute.Time),
-            selectedSpace = SpaceSelection.Project("proj-a"),
+            navStack = NavStack.Time,
         ),
     )
 
@@ -355,7 +327,7 @@ class ScreenshotTest {
         "block_sheet_repeating",
         dark = false,
         state = baseState().copy(
-            navStack = NavStack.Home.push(NavRoute.Time),
+            navStack = NavStack.Time,
             blockSheet = BlockSheetState(
                 existing = demoBlocks.first(),
                 initialDraft = BlockDraft(
@@ -375,8 +347,7 @@ class ScreenshotTest {
         "time_day_collapsed_summary_light",
         dark = false,
         state = baseState().copy(
-            navStack = NavStack.Home.push(NavRoute.Time),
-            selectedSpace = SpaceSelection.Personal,
+            navStack = NavStack.Time,
         ),
     )
 
@@ -424,10 +395,9 @@ class ScreenshotTest {
         "block_sheet_custom_length",
         dark = false,
         state = baseState().copy(
-            navStack = NavStack.Home.push(NavRoute.Time),
-            selectedSpace = SpaceSelection.Personal,
+            navStack = NavStack.Time,
             writeCalendarPermissionGranted = true,
-            lastEventCalendarBySpace = mapOf("personal" to 2L),
+            lastEventCalendarId = 2L,
             blockSheet = BlockSheetState(
                 existing = null,
                 mode = BlockSheetMode.BLOCK,
@@ -447,10 +417,9 @@ class ScreenshotTest {
         "block_sheet_event_mode",
         dark = false,
         state = baseState().copy(
-            navStack = NavStack.Home.push(NavRoute.Time),
-            selectedSpace = SpaceSelection.Personal,
+            navStack = NavStack.Time,
             writeCalendarPermissionGranted = true,
-            lastEventCalendarBySpace = mapOf("personal" to 2L),
+            lastEventCalendarId = 2L,
             blockSheet = BlockSheetState(
                 existing = null,
                 mode = BlockSheetMode.EVENT,
@@ -470,8 +439,7 @@ class ScreenshotTest {
         "event_sheet",
         dark = false,
         state = baseState().copy(
-            navStack = NavStack.Home.push(NavRoute.Time),
-            selectedSpace = SpaceSelection.All,
+            navStack = NavStack.Time,
             eventSheet = EventSheetState(
                 event = demoEvents.first { it.id == 5L },
                 calendar = demoCalendars.first { it.id == 1L },
@@ -484,8 +452,7 @@ class ScreenshotTest {
         "event_sheet_repeating_confirm",
         dark = false,
         state = baseState().copy(
-            navStack = NavStack.Home.push(NavRoute.Time),
-            selectedSpace = SpaceSelection.All,
+            navStack = NavStack.Time,
             eventSheet = EventSheetState(
                 event = demoEvents.first { it.id == 5L },
                 calendar = demoCalendars.first { it.id == 1L }.copy(

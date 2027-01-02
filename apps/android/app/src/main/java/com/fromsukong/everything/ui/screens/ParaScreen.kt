@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,7 +41,6 @@ import com.fromsukong.everything.ui.components.HairlineDivider
 import com.fromsukong.everything.ui.components.HeaderBar
 import com.fromsukong.everything.ui.components.SectionHeader
 import com.fromsukong.everything.ui.components.SpaceInitialBadge
-import androidx.compose.ui.graphics.toArgb
 
 private val ParaTypeOrder = listOf(
     "project" to "Projects",
@@ -52,10 +52,9 @@ private val ParaTypeOrder = listOf(
 @Composable
 fun ParaScreen(
     state: MainUiState,
-    onOpenSpaces: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
-    onEditParaItem: ((ParaItemDto) -> Unit)? = null,
+    onOpenParaItem: ((ParaItemDto) -> Unit)? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
@@ -70,10 +69,7 @@ fun ParaScreen(
         contentTestTag = "scroll_projects",
         header = {
             HeaderBar(
-                leadingText = "PARA",
-                selectedSpace = state.effectiveSpace,
-                selectedProject = state.selectedProject,
-                onOpenSpaces = onOpenSpaces,
+                leadingText = "Projects",
                 onBack = onBack,
             )
         },
@@ -91,7 +87,7 @@ fun ParaScreen(
                 items.forEach { item ->
                     val isProject = item.type.equals("project", ignoreCase = true)
                     val isArea = item.type.equals("area", ignoreCase = true)
-                    val isEditable = (isProject || isArea) && onEditParaItem != null
+                    val isOpenable = (isProject || isArea) && onOpenParaItem != null
                     val rawAccent = paraAccentArgbFor(item)
                     val accentColor = Color(
                         if (colors.isDark) ensureContrast(rawAccent, bgArgb, minRatio = 4.5) else rawAccent,
@@ -109,10 +105,10 @@ fun ParaScreen(
                     } else {
                         null
                     }
-                    val rowModifier = if (isEditable) {
+                    val rowModifier = if (isOpenable) {
                         Modifier
                             .fillMaxWidth()
-                            .clickable(role = Role.Button) { onEditParaItem?.invoke(item) }
+                            .clickable(role = Role.Button) { onOpenParaItem?.invoke(item) }
                     } else {
                         Modifier.fillMaxWidth()
                     }

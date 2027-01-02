@@ -151,21 +151,22 @@ class ContactsAndNavUiTest {
             }
         }
         composeRule.waitForIdle()
-        // Four shortcuts in one row
-        composeRule.onNodeWithText("Habits").assertIsDisplayed()
-        composeRule.onNodeWithText("Goals").assertIsDisplayed()
-        composeRule.onNodeWithText("Projects").assertIsDisplayed()
-        composeRule.onNodeWithText("Contacts").assertIsDisplayed()
-        // No Key/All toggle or Wealth renamed from Money
-        composeRule.onNodeWithText("Key").assertDoesNotExist()
-        composeRule.onNodeWithText("WEALTH").assertIsDisplayed()
-        composeRule.onNodeWithText("MONEY").assertDoesNotExist()
-        // Both calendars' events appear
-        composeRule.onNodeWithText("Morning standup").assertIsDisplayed()
-        composeRule.onNodeWithText("Running group").assertIsDisplayed()
-        // Bottom bar visible on root
+        // Four pillars in 2x2 order
+        composeRule.onNodeWithText("Health").assertIsDisplayed()
+        composeRule.onNodeWithText("Purpose").assertIsDisplayed()
+        composeRule.onNodeWithText("Peace of mind").assertIsDisplayed()
+        composeRule.onNodeWithText("Relationship").assertIsDisplayed()
+        // Tasks and Habits sections on Home; TIME/BODY/WEALTH removed
+        composeRule.onNodeWithText("TASKS").assertIsDisplayed()
+        composeRule.onNodeWithText("HABITS").assertIsDisplayed()
+        composeRule.onNodeWithText("TIME").assertDoesNotExist()
+        composeRule.onNodeWithText("BODY").assertDoesNotExist()
+        composeRule.onNodeWithText("WEALTH").assertDoesNotExist()
+        // 5-slot bottom bar visible on root
         composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Time").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Quick capture").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Money").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Account").assertIsDisplayed()
 
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/new_home_light.png")

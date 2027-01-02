@@ -2,7 +2,6 @@ package com.fromsukong.everything.money
 
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.HttpStatusException
-import com.fromsukong.everything.domain.SpaceSelection
 import java.io.IOException
 import java.text.NumberFormat
 import java.time.Instant
@@ -94,12 +93,6 @@ fun parseBahtToSatang(raw: String): Long? {
     } catch (_: ArithmeticException) {
         null
     }
-}
-
-fun spaceToMoneyParam(space: SpaceSelection): String = when (space) {
-    SpaceSelection.Personal -> "personal"
-    SpaceSelection.All -> "all"
-    is SpaceSelection.Project -> space.projectId
 }
 
 fun treatmentLabel(treatment: String): String = when (treatment) {

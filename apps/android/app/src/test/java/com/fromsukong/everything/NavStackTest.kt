@@ -25,44 +25,42 @@ class NavStackTest {
     }
 
     @Test
-    fun bottomBarOnlyVisibleOnRootTabs() {
-        val home = NavStack.Home
-        assertTrue(home.isRootOnTop)
-
-        val account = home.switchTab(NavRoute.Account)
-        assertTrue(account.isRootOnTop)
-        assertEquals(NavRoute.Account, account.top)
-        assertTrue(account.shouldInterceptBack())
+    fun bottomBarOnlyVisibleOnFourRootTabs() {
+        val roots = listOf(NavRoute.Home, NavRoute.Time, NavRoute.Money, NavRoute.Account)
+        for (root in roots) {
+            val stack = NavStack.Home.switchTab(root)
+            assertTrue("root $root must show bottom bar", stack.isRootOnTop)
+            assertEquals(root, stack.top)
+            assertEquals(root != NavRoute.Home, stack.shouldInterceptBack())
+        }
 
         val pushedPages = listOf(
-            NavRoute.Time,
             NavRoute.Tasks,
             NavRoute.Habits,
             NavRoute.Goals,
+            NavRoute.PeaceOfMind,
             NavRoute.Body,
-            NavRoute.Money,
             NavRoute.Projects,
+            NavRoute.ParaDetail("p1"),
             NavRoute.Contacts,
             NavRoute.Places,
             NavRoute.Settings(SettingsPage.CALENDARS),
             NavRoute.Settings(SettingsPage.SERVER),
             NavRoute.Settings(SettingsPage.TRACKING),
         )
-        for (page in pushedPages) {
-            val fromHome = home.push(page)
-            assertFalse("bar must hide on $page from Home", fromHome.isRootOnTop)
-            assertTrue("back must intercept on $page from Home", fromHome.shouldInterceptBack())
-            assertEquals(page, fromHome.top)
-
-            val fromAccount = account.push(page)
-            assertFalse("bar must hide on $page from Account", fromAccount.isRootOnTop)
-            assertTrue("back must intercept on $page from Account", fromAccount.shouldInterceptBack())
-            assertEquals(page, fromAccount.top)
+        for (root in roots) {
+            val base = NavStack(listOf(root))
+            for (page in pushedPages) {
+                val pushed = base.push(page)
+                assertFalse("bar must hide on $page from $root", pushed.isRootOnTop)
+                assertTrue("back must intercept on $page from $root", pushed.shouldInterceptBack())
+                assertEquals(page, pushed.top)
+            }
         }
     }
 
     @Test
-    fun backOrderPopsToOriginThenAccountToHomeThenExits() {
+    fun backOrderPopsToOriginThenNonHomeRootsToHomeThenExits() {
         // Account -> Goals -> Back = Account -> Back = Home -> Back = exit
         val onGoalsFromAccount = NavStack.Home
             .switchTab(NavRoute.Account)
@@ -79,13 +77,21 @@ class NavStackTest {
         assertTrue(backToHome.isRootOnTop)
         assertFalse(backToHome.shouldInterceptBack())
 
-        // Deep chain: Home -> Time -> Settings(Calendars) -> pops step by step
-        val deep = NavStack.Home
-            .push(NavRoute.Time)
-            .push(NavRoute.Settings(SettingsPage.CALENDARS))
-        assertEquals(SettingsPage.CALENDARS, deep.currentSettingsPage)
-        assertEquals(listOf(NavRoute.Home, NavRoute.Time), deep.pop().entries)
-        assertEquals(listOf(NavRoute.Home), deep.pop().pop().entries)
+        // Time and Money roots also return to Home on back.
+        for (root in listOf(NavRoute.Time, NavRoute.Money)) {
+            val atRoot = NavStack.Home.switchTab(root)
+            assertEquals(listOf(root), atRoot.entries)
+            assertTrue(atRoot.shouldInterceptBack())
+            assertEquals(listOf(NavRoute.Home), atRoot.pop().entries)
+        }
+
+        // Deep chain: Account -> Projects -> ParaDetail -> pops step by step
+        val deep = NavStack.Account
+            .push(NavRoute.Projects)
+            .push(NavRoute.ParaDetail("proj-1"))
+        assertEquals(listOf(NavRoute.Account, NavRoute.Projects), deep.pop().entries)
+        assertEquals(listOf(NavRoute.Account), deep.pop().pop().entries)
+        assertEquals(listOf(NavRoute.Home), deep.pop().pop().pop().entries)
     }
 
     @Test
@@ -97,13 +103,12 @@ class NavStackTest {
 
         val onSettings = onTasks.push(NavRoute.Settings(SettingsPage.SERVER))
         assertSame(onSettings, onSettings.push(NavRoute.Settings(SettingsPage.SERVER)))
-        // Different settings page pushes normally.
         assertEquals(4, onSettings.push(NavRoute.Settings(SettingsPage.SYNC)).size)
     }
 
     @Test
     fun switchingTabsResetsToRootAndExternalEntryPointsResetToRootPlusTarget() {
-        val deep = NavStack.Home.push(NavRoute.Time).push(NavRoute.Contacts)
+        val deep = NavStack.Home.push(NavRoute.Tasks).push(NavRoute.Contacts)
         val account = deep.switchTab(NavRoute.Account)
         assertEquals(listOf(NavRoute.Account), account.entries)
         assertTrue(account.isRootOnTop)
@@ -112,28 +117,23 @@ class NavStackTest {
         val backHome = pushedFromAccount.push(NavRoute.Home)
         assertEquals(listOf(NavRoute.Home), backHome.entries)
 
-        // External entry points reset cleanly so Back returns to root.
         val fromNotification = pushedFromAccount.resetToRootAndPush(NavRoute.Home, NavRoute.Tasks)
         assertEquals(listOf(NavRoute.Home, NavRoute.Tasks), fromNotification.entries)
         assertEquals(listOf(NavRoute.Home), fromNotification.pop().entries)
 
         val fromWidget = pushedFromAccount.resetToRootAndPush(NavRoute.Home, NavRoute.Time)
-        assertEquals(listOf(NavRoute.Home, NavRoute.Time), fromWidget.entries)
+        assertEquals(listOf(NavRoute.Time), fromWidget.entries)
         assertEquals(listOf(NavRoute.Home), fromWidget.pop().entries)
 
         val fromTrackingNotice = pushedFromAccount.resetToRootAndPush(NavRoute.Home, NavRoute.Settings(SettingsPage.TRACKING))
         assertEquals(listOf(NavRoute.Home, NavRoute.Settings(SettingsPage.TRACKING)), fromTrackingNotice.entries)
         assertEquals(listOf(NavRoute.Home), fromTrackingNotice.pop().entries)
-
-        val fromNoCalendarNotice = pushedFromAccount.resetToRootAndPush(NavRoute.Home, NavRoute.Settings(SettingsPage.CALENDARS))
-        assertEquals(listOf(NavRoute.Home, NavRoute.Settings(SettingsPage.CALENDARS)), fromNoCalendarNotice.entries)
-        assertEquals(listOf(NavRoute.Home), fromNoCalendarNotice.pop().entries)
     }
 
     @Test
-    fun homeQuickActionsAreExactlyFourShortcuts() {
+    fun homePillarsAreInExactOrder() {
         assertEquals(
-            listOf("Habits", "Goals", "Projects", "Contacts"),
+            listOf("Health", "Purpose", "Peace of mind", "Relationship"),
             HomeQuickActions.map { it.label },
         )
     }

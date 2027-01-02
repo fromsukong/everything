@@ -1,39 +1,38 @@
 package com.fromsukong.everything.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fromsukong.everything.calendar.DeviceCalendarEvent
-import com.fromsukong.everything.calendar.filterCalendarsForSpace
 import com.fromsukong.everything.data.BangkokZone
-import com.fromsukong.everything.data.PlanBlockDto
 import com.fromsukong.everything.data.TaskDto
 import com.fromsukong.everything.data.formatAsOfTimeBkk
-import com.fromsukong.everything.data.issueBadgeLabel
-import com.fromsukong.everything.domain.AgendaRow
-import com.fromsukong.everything.domain.SpaceSelection
-import com.fromsukong.everything.domain.buildDaySchedule
-import com.fromsukong.everything.domain.buildSevenNightPills
 import com.fromsukong.everything.domain.buildTaskSecondLine
 import com.fromsukong.everything.domain.isTaskDueToday
+import com.fromsukong.everything.domain.isTaskGitHubSynced
 import com.fromsukong.everything.domain.isTaskOverdue
 import com.fromsukong.everything.domain.orderTasks
-import com.fromsukong.everything.domain.partitionTasksForSpace
-import com.fromsukong.everything.domain.remainingTodayRows
-import com.fromsukong.everything.domain.taskSpaceLabel
-import com.fromsukong.everything.domain.weightSevenDayDelta
-import com.fromsukong.everything.health.HealthAvailability
-import com.fromsukong.everything.money.formatTodayMoneySummary
+import com.fromsukong.everything.domain.taskParaLabel
+import com.fromsukong.everything.habits.HabitDayState
+import com.fromsukong.everything.habits.HabitProgressDto
+import com.fromsukong.everything.habits.formatHabitTodayLabel
+import com.fromsukong.everything.habits.formatHabitWeekSummary
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.NavRoute
@@ -44,7 +43,6 @@ import com.fromsukong.everything.ui.components.HomeQuickActionsGrid
 import com.fromsukong.everything.ui.components.HomeTarget
 import com.fromsukong.everything.ui.components.SectionHeader
 import com.fromsukong.everything.ui.components.SeeMoreLink
-import com.fromsukong.everything.ui.figureTextStyle
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -54,21 +52,12 @@ private val TodayDateFormatter: DateTimeFormatter =
 @Composable
 fun TodayScreen(
     state: MainUiState,
-    onOpenSpaces: () -> Unit,
-    onOpenTime: () -> Unit,
-    onSelectEvent: (DeviceCalendarEvent) -> Unit = {},
-    onSelectBlock: (PlanBlockDto) -> Unit = {},
     onOpenTasks: () -> Unit,
-    onOpenBody: () -> Unit,
-    onOpenMoney: () -> Unit,
+    onOpenHabits: () -> Unit = { },
     onNavigate: (NavRoute) -> Unit = {},
-    onRequestCalendarPermission: () -> Unit,
-    onOpenSettings: () -> Unit = {},
-    onOpenTrackingSettings: () -> Unit = onOpenSettings,
+    onOpenTrackingSettings: () -> Unit = {},
     onCompleteTask: (TaskDto) -> Unit,
     onSelectTask: (TaskDto) -> Unit,
-    onRequestHealthPermissions: () -> Unit,
-    onOpenHealthSettings: () -> Unit,
     onRetryFailedSync: () -> Unit = {},
     onDiscardFailedSync: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -76,62 +65,22 @@ fun TodayScreen(
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
     val dateLabel = today.format(TodayDateFormatter)
-    val effectiveSpace = state.effectiveSpace
-    val activeProjectIds = state.activeProjectIds
-    val isProjectSpace = effectiveSpace is SpaceSelection.Project
-
-    val calendarsInSpace = filterCalendarsForSpace(
-        calendars = state.deviceCalendars,
-        space = effectiveSpace,
-        calendarSpaceMap = state.calendarSpaceIds,
-        activeProjectIds = activeProjectIds,
-    )
-    val todaySchedule = buildDaySchedule(
-        date = today,
-        events = state.calendarEvents,
-        blocks = state.blocks,
-        space = effectiveSpace,
-        calendarSpaceMap = state.calendarSpaceIds,
-        paraItems = state.paraItems,
-        calendarPermissionGranted = state.calendarPermissionGranted,
-        zone = BangkokZone,
-        calendars = state.deviceCalendars,
-    )
-    val remainingRows = remainingTodayRows(todaySchedule, state.nowInstant, BangkokZone)
 
     val sourceTasks = state.allTasks.ifEmpty { state.today?.topTasks.orEmpty() }
-        .filterNot { it.id in state.optimisticallyCompletedIds }
-    val partitionedTasks = partitionTasksForSpace(sourceTasks, effectiveSpace, state.paraItems)
+        .filterNot { it.id in state.optimisticallyCompletedIds || isTaskGitHubSynced(it) }
     val filteredTasks = orderTasks(
-        tasks = partitionedTasks.ownTasks,
+        tasks = sourceTasks,
         today = today,
         zone = BangkokZone,
     )
-    val githubIssues = orderTasks(
-        tasks = partitionedTasks.githubIssues,
-        today = today,
-        zone = BangkokZone,
-    )
-
-    val health = state.today?.health
-    val targetSleep = health?.targetSleepMinutes?.takeIf { it > 0 } ?: 480
-    val latestSleep = health?.latestSleep
-    val pills = buildSevenNightPills(health?.sleepNights.orEmpty(), today, targetSleep)
-    val weightDelta = weightSevenDayDelta(health?.latestWeight, health?.weightHistory.orEmpty(), BangkokZone)
 
     FixedHeaderScaffold(
         modifier = modifier,
         contentTestTag = "scroll_home",
         header = {
-            HeaderBar(
-                leadingText = dateLabel,
-                selectedSpace = effectiveSpace,
-                selectedProject = state.selectedProject,
-                onOpenSpaces = onOpenSpaces,
-            )
+            HeaderBar(leadingText = dateLabel)
         },
     ) {
-
         if (!state.lastSyncError.isNullOrBlank()) {
             val statusLabel = if (state.authError) {
                 state.lastSyncError
@@ -181,38 +130,6 @@ fun TodayScreen(
             },
         )
 
-        SectionHeader(
-            title = "TIME",
-            trailing = {
-                SeeMoreLink(
-                    onClick = onOpenTime,
-                    contentDescriptionText = "See more time",
-                )
-            },
-        )
-        when {
-            !state.calendarPermissionGranted && remainingRows.isEmpty() ->
-                QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
-            isProjectSpace && calendarsInSpace.isEmpty() && remainingRows.isEmpty() ->
-                QuietActionRow("No calendar in this space yet", "Settings", onOpenSettings)
-            remainingRows.isEmpty() -> QuietActionRow("Clear for the rest of today", null, onOpenTime)
-            else -> {
-                if (!state.calendarPermissionGranted) {
-                    QuietActionRow("Calendar access is off", "Allow", onRequestCalendarPermission)
-                }
-                remainingRows.take(3).forEach { row ->
-                    when (row) {
-                        is AgendaRow.EventRow -> TodayEventRow(event = row.event, onClick = { onSelectEvent(row.event) })
-                        is AgendaRow.BlockRow -> AgendaBlockItemRow(row = row, onClick = { onSelectBlock(row.block) })
-                        is AgendaRow.StripRow -> AgendaStripItemRow(row = row, onClick = onOpenTime)
-                    }
-                }
-                if (remainingRows.size > 3) {
-                    QuietActionRow("+${remainingRows.size - 3} more", null, onOpenTime)
-                }
-            }
-        }
-
         val taskMoreCount = (filteredTasks.size - 3).coerceAtLeast(0)
         SectionHeader(
             title = "TASKS",
@@ -224,13 +141,7 @@ fun TodayScreen(
             },
         )
         if (filteredTasks.isEmpty()) {
-            val emptyLabel = when (effectiveSpace) {
-                SpaceSelection.Personal -> "No open tasks in Life"
-                SpaceSelection.All -> "No open tasks"
-                is SpaceSelection.Project -> state.selectedProject?.let { "No open tasks in ${it.title}" }
-                    ?: "No open tasks"
-            }
-            QuietActionRow(emptyLabel, null, onOpenTasks)
+            QuietActionRow("No open tasks", null, onOpenTasks)
         } else {
             filteredTasks.take(3).forEach { task ->
                 val badge = when {
@@ -242,7 +153,7 @@ fun TodayScreen(
                     task = task,
                     rightLabel = badge?.first,
                     isWarn = badge?.second == true,
-                    spaceLabel = taskSpaceLabel(task, state.paraItems, effectiveSpace),
+                    spaceLabel = taskParaLabel(task, state.paraItems),
                     secondLine = buildTaskSecondLine(task, today, BangkokZone),
                     onComplete = { onCompleteTask(task) },
                     onOpen = { onSelectTask(task) },
@@ -253,102 +164,92 @@ fun TodayScreen(
             }
         }
 
-        if (githubIssues.isNotEmpty()) {
-            val issueMoreCount = (githubIssues.size - 3).coerceAtLeast(0)
-            SectionHeader(
-                title = "GITHUB ISSUES",
-                trailing = if (issueMoreCount > 0) {
-                    {
-                        Text(
-                            text = "+$issueMoreCount more",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.muted,
-                            modifier = Modifier.clickable(onClick = onOpenTasks),
-                        )
-                    }
-                } else {
-                    null
-                },
-            )
-            githubIssues.take(3).forEach { issue ->
-                TodayTaskRow(
-                    task = issue,
-                    rightLabel = issue.issueBadgeLabel(),
-                    isWarn = false,
-                    spaceLabel = taskSpaceLabel(issue, state.paraItems, effectiveSpace),
-                    secondLine = buildTaskSecondLine(issue, today, BangkokZone),
-                    onComplete = { onCompleteTask(issue) },
-                    onOpen = { onSelectTask(issue) },
-                )
-            }
-        }
-
         SectionHeader(
-            title = "BODY",
+            title = "HABITS",
             trailing = {
                 SeeMoreLink(
-                    onClick = onOpenBody,
-                    contentDescriptionText = "See more body",
+                    onClick = onOpenHabits,
+                    contentDescriptionText = "See more habits",
                 )
             },
         )
-        if (state.healthAvailability != HealthAvailability.UNAVAILABLE && !state.healthPermissionsGranted) {
-            val isUpdate = state.healthAvailability == HealthAvailability.UPDATE_REQUIRED
-            QuietActionRow(
-                label = if (isUpdate) "Update Health Connect" else "Health Connect access off",
-                action = if (isUpdate) "Open" else "Allow",
-                onClick = if (isUpdate) onOpenHealthSettings else onRequestHealthPermissions,
-            )
-        }
-        BodySummaryRow(
-            sleepDurationMinutes = latestSleep?.durationMinutes,
-            napMinutes = latestSleep?.napMinutes ?: 0,
-            weightKg = health?.latestWeight?.valueNum,
-            weightDeltaKg = weightDelta,
-            pills = pills,
-            onClick = onOpenBody,
-        )
-
-        SectionHeader(
-            title = "WEALTH",
-            trailing = {
-                SeeMoreLink(
-                    onClick = onOpenMoney,
-                    contentDescriptionText = "See more wealth",
-                )
-            },
-        )
-        val todayMoney = formatTodayMoneySummary(state.moneyMonth)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenMoney)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            if (todayMoney != null) {
-                Text(
-                    text = todayMoney.primary,
-                    style = figureTextStyle(todayMoney.primary, MaterialTheme.typography.bodyLarge),
-                    color = if (todayMoney.isOverBudget) colors.warn else colors.ink,
-                )
-                todayMoney.subtitle?.let { sub ->
-                    Text(
-                        text = sub,
-                        style = figureTextStyle(sub, MaterialTheme.typography.bodySmall),
-                        color = colors.muted,
+        when {
+            !state.habitsError.isNullOrBlank() && state.habits.isEmpty() ->
+                QuietActionRow(state.habitsError, null, onOpenHabits)
+            state.habits.isEmpty() ->
+                QuietActionRow("No habits yet", null, onOpenHabits)
+            else -> {
+                state.habits.forEach { habit ->
+                    TodayHabitRow(
+                        habit = habit,
+                        onClick = onOpenHabits,
                     )
                 }
-            } else {
-                Text(
-                    text = "No activity yet",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.muted,
-                )
             }
         }
-        HairlineDivider()
         Spacer(modifier = Modifier.height(24.dp))
     }
+}
+
+@Composable
+private fun TodayHabitRow(
+    habit: HabitProgressDto,
+    onClick: () -> Unit,
+) {
+    val colors = EverythingThemeTokens.colors
+    val todayColor = when (habit.today) {
+        HabitDayState.DONE -> colors.success
+        HabitDayState.MISSED -> colors.warn
+        else -> colors.muted
+    }
+    val todayBg = when (habit.today) {
+        HabitDayState.DONE -> colors.success.copy(alpha = 0.14f)
+        HabitDayState.MISSED -> colors.warn.copy(alpha = 0.14f)
+        else -> colors.softFill
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = habit.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = formatHabitWeekSummary(habit.weekDone, habit.perWeek),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(todayBg)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = formatHabitTodayLabel(habit.today),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = todayColor,
+                maxLines = 1,
+            )
+        }
+    }
+    HairlineDivider()
 }

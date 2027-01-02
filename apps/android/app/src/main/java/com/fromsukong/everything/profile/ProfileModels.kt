@@ -16,6 +16,7 @@ const val PROFILE_MAX_NAME_CHARS = 120
 const val PROFILE_MAX_PHONE_CHARS = 40
 const val PROFILE_MAX_EMAIL_CHARS = 200
 const val PROFILE_MAX_LOCATION_CHARS = 200
+const val PROFILE_MAX_PURPOSE_CHARS = 500
 
 private val ShortDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.US)
 private val ShortDateYearFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
@@ -57,6 +58,7 @@ data class ProfileViewDto(
     val phone: String? = null,
     val email: String? = null,
     val location: String? = null,
+    val purpose: String? = null,
     val hasPhoto: Boolean = false,
     val photoUpdatedAt: String? = null,
 ) {
@@ -65,6 +67,7 @@ data class ProfileViewDto(
             !phone.isNullOrBlank() ||
             !email.isNullOrBlank() ||
             !location.isNullOrBlank() ||
+            !purpose.isNullOrBlank() ||
             !birthDate.isNullOrBlank() ||
             periods != null ||
             hasPhoto
@@ -77,6 +80,7 @@ data class ProfileViewDto(
             "phone=${redactedOrNull(phone)}, " +
             "email=${redactedOrNull(email)}, " +
             "location=${redactedOrNull(location)}, " +
+            "purpose=${redactedOrNull(purpose)}, " +
             "hasPhoto=$hasPhoto, " +
             "photoUpdatedAt=${photoUpdatedAt ?: "null"})"
 }
@@ -98,13 +102,15 @@ data class PutProfileRequest(
     val phone: TriState<String> = TriState.Absent,
     val email: TriState<String> = TriState.Absent,
     val location: TriState<String> = TriState.Absent,
+    val purpose: TriState<String> = TriState.Absent,
 ) {
     fun isEmpty(): Boolean =
         birthDate is TriState.Absent &&
             name is TriState.Absent &&
             phone is TriState.Absent &&
             email is TriState.Absent &&
-            location is TriState.Absent
+            location is TriState.Absent &&
+            purpose is TriState.Absent
 
     fun toJsonObject(): JsonObject = buildJsonObject {
         putTriStateString("birthDate", birthDate)
@@ -112,6 +118,7 @@ data class PutProfileRequest(
         putTriStateString("phone", phone)
         putTriStateString("email", email)
         putTriStateString("location", location)
+        putTriStateString("purpose", purpose)
     }
 
     override fun toString(): String =
@@ -120,7 +127,8 @@ data class PutProfileRequest(
             "name=${describeTriState(name)}, " +
             "phone=${describeTriState(phone)}, " +
             "email=${describeTriState(email)}, " +
-            "location=${describeTriState(location)})"
+            "location=${describeTriState(location)}, " +
+            "purpose=${describeTriState(purpose)})"
 }
 
 data class ProfileDraft(
@@ -162,8 +170,19 @@ private fun kotlinx.serialization.json.JsonObjectBuilder.putTriStateString(
     when (field) {
         TriState.Absent -> Unit
         TriState.Clear -> put(key, "")
-        is TriState.Value -> put(key, field.value.trim())
+        is TriState.Value -> put(key, field.value.replace("\r\n", "\n").trim())
     }
+}
+
+fun buildPurposePatch(existing: ProfileViewDto?, newPurpose: String): PutProfileRequest {
+    val oldVal = existing?.purpose?.replace("\r\n", "\n")?.trim()?.takeIf { it.isNotEmpty() }
+    val newVal = newPurpose.replace("\r\n", "\n").trim().takeIf { it.isNotEmpty() }
+    val field = when {
+        oldVal == newVal -> TriState.Absent
+        newVal == null -> TriState.Clear
+        else -> TriState.Value(newVal)
+    }
+    return PutProfileRequest(purpose = field)
 }
 
 private fun redactedOrNull(value: String?): String =

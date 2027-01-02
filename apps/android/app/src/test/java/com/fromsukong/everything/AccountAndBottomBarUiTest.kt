@@ -145,7 +145,6 @@ class AccountAndBottomBarUiTest {
             calendarPermissionGranted = true,
             deviceCalendars = calendars,
             calendarEvents = events,
-            calendarSpaceIds = mapOf(2L to "proj-alpha"),
             healthAvailability = HealthAvailability.AVAILABLE,
             healthPermissionsGranted = true,
             healthPermissionState = HealthPermissionState(sleepGranted = true, weightGranted = true),
@@ -184,10 +183,11 @@ class AccountAndBottomBarUiTest {
 
     @Test
     fun systemBackFollowsOverlayThenSettingsPageThenAccountThenHomeThenExit() {
+        // 1. Overlay closes first.
         var state by mutableStateOf(
             demoState().copy(
                 navStack = NavStack.Account.push(NavRoute.Settings(SettingsPage.CALENDARS)),
-                showSpacesSheet = true,
+                showQuickCaptureSheet = true,
             ),
         )
         composeRule.setContent {
@@ -198,7 +198,7 @@ class AccountAndBottomBarUiTest {
                         onNavigate = { route -> state = state.copy(navStack = state.navStack.push(route)) },
                         onSwitchTab = { root -> state = state.copy(navStack = state.navStack.switchTab(root)) },
                         onBack = { state = state.copy(navStack = state.navStack.pop()) },
-                        onDismissSpaces = { state = state.copy(showSpacesSheet = false) },
+                        onDismissCapture = { state = state.copy(showQuickCaptureSheet = false) },
                     ),
                 )
             }
@@ -209,7 +209,7 @@ class AccountAndBottomBarUiTest {
         composeRule.waitForIdle()
         composeRule.runOnIdle { dispatcher.onBackPressed() }
         composeRule.waitForIdle()
-        assertFalse(state.showSpacesSheet)
+        assertFalse(state.showQuickCaptureSheet)
         assertEquals(SettingsPage.CALENDARS, state.navStack.currentSettingsPage)
 
         // 2. Settings page closes to Account.
@@ -241,7 +241,9 @@ class AccountAndBottomBarUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Settings").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Time").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Quick capture").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Money").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Account").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/home_bottom_bar_light.png")
     }
@@ -329,20 +331,22 @@ class AccountAndBottomBarUiTest {
                 EverythingApp(state = state, actions = EverythingAppActions())
             }
         }
-        for (root in listOf(NavRoute.Home, NavRoute.Account)) {
+        for (root in listOf(NavRoute.Home, NavRoute.Time, NavRoute.Money, NavRoute.Account)) {
             composeRule.runOnIdle { state = state.copy(navStack = NavStack(listOf(root))) }
             composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription("Home").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Time").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("Quick capture").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Money").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("Account").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
         }
         val pushed = listOf(
-            NavRoute.Time,
             NavRoute.Tasks,
             NavRoute.Habits,
             NavRoute.Goals,
+            NavRoute.PeaceOfMind,
             NavRoute.Body,
-            NavRoute.Money,
             NavRoute.Projects,
             NavRoute.Contacts,
             NavRoute.Places,
@@ -352,7 +356,9 @@ class AccountAndBottomBarUiTest {
             composeRule.runOnIdle { state = state.copy(navStack = NavStack.Home.push(route)) }
             composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription("Home").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Time").assertDoesNotExist()
             composeRule.onNodeWithContentDescription("Quick capture").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Money").assertDoesNotExist()
             composeRule.onNodeWithContentDescription("Account").assertDoesNotExist()
             composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
         }

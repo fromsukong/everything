@@ -23,7 +23,7 @@ struct Tokens {
 async fn server() -> Result<(SocketAddr, Tokens), Box<dyn std::error::Error>> {
     let conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 22);
+    assert_eq!(version, 23);
     let (_, both) = issue_token(
         &conn,
         "both",
@@ -500,7 +500,7 @@ fn upgrades_from_v17_to_v18() -> TestResult {
     conn.execute_batch("PRAGMA user_version = 17;")?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 22);
+    assert_eq!(ver, 23);
     let tables: i64 = conn.query_row(
         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('career_roles', 'career_pay')",
         [],

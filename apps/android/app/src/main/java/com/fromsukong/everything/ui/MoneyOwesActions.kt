@@ -16,7 +16,6 @@ import com.fromsukong.everything.money.PutContactRequest
 import com.fromsukong.everything.money.PutOweRequest
 import com.fromsukong.everything.money.oweErrorMessage
 import com.fromsukong.everything.money.parseBahtToSatang
-import com.fromsukong.everything.money.spaceToMoneyParam
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -751,7 +750,6 @@ internal class MoneyOwesController(
             return
         }
         if (!state.config.isConfigured) return
-        val spaceParam = spaceToMoneyParam(state.effectiveSpace).takeUnless { it == "all" }
         val request = PutOweRequest(
             contactId = contactId,
             kind = kind,
@@ -759,7 +757,7 @@ internal class MoneyOwesController(
             txId = null,
             occurredOn = occurredOn.trim().ifEmpty { LocalDate.now().toString() },
             note = rawNote?.trim()?.takeIf { it.isNotEmpty() },
-            space = spaceParam,
+            space = DEFAULT_BUDGET_SPACE_PARAM,
         )
         setStandaloneSaving(closeQuickSheet, true)
         scope.launch {

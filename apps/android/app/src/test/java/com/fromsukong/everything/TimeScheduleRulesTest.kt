@@ -4,16 +4,10 @@ import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.ParaItemDto
 import com.fromsukong.everything.data.PlanBlockDto
-import com.fromsukong.everything.domain.RawProjectInterval
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.domain.buildDaySchedule
-import com.fromsukong.everything.domain.mergeProjectStripsForDay
-import com.fromsukong.everything.domain.remainingTodayRows
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,89 +17,26 @@ class TimeScheduleRulesTest {
     private val paraItems = listOf(
         ParaItemDto(id = "proj-a", title = "Project A", type = "project", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
         ParaItemDto(id = "proj-b", title = "Project B", type = "project", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
-        ParaItemDto(id = "proj-old", title = "Old Project", type = "project", status = "archived", updatedAt = "2027-01-01T00:00:00Z"),
-        ParaItemDto(id = "area-health", title = "Health", type = "area", status = "active", updatedAt = "2027-01-01T00:00:00Z"),
     )
 
     private fun ms(day: Int, hour: Int, min: Int): Long =
         ZonedDateTime.of(2027, 1, day, hour, min, 0, 0, BangkokZone).toInstant().toEpochMilli()
 
-    private fun ev(id: Long, calId: Long, title: String, day: Int, sh: Int, sm: Int, eh: Int, em: Int, allDay: Boolean = false) =
-        DeviceCalendarEvent(id, calId, "Cal $calId", 0xFF3B6FE0.toInt(), title, ms(day, sh, sm), ms(day, eh, em), allDay = allDay)
+    private fun ev(id: Long, calId: Long, title: String, day: Int, sh: Int, sm: Int, eh: Int, em: Int) =
+        DeviceCalendarEvent(id, calId, "Cal $calId", 0xFF3B6FE0.toInt(), title, ms(day, sh, sm), ms(day, eh, em))
 
-    private fun blk(id: String, title: String, paraId: String?, day: Int, sh: Int, sm: Int, eh: Int, em: Int, repeat: String? = null) =
+    private fun blk(id: String, title: String, paraId: String?, day: Int, sh: Int, sm: Int, eh: Int, em: Int) =
         PlanBlockDto(
             id = id,
             title = title,
             paraItemId = paraId,
             startIso = String.format("2027-01-%02dT%02d:%02d:00+07:00", day, sh, sm),
             endIso = String.format("2027-01-%02dT%02d:%02d:00+07:00", day, eh, em),
-            repeat = repeat,
             date = String.format("2027-01-%02d", day),
         )
 
     @Test
-    fun mergeProjectStripsCombinesOverlappingAndTouchingPerProjectAndClampsToDay() {
-        val raw = listOf(
-            RawProjectInterval("proj-a", "Project A", ms(1, 9, 0), ms(1, 10, 0)),
-            RawProjectInterval("proj-a", "Project A", ms(1, 10, 0), ms(1, 11, 30)), // touches
-            RawProjectInterval("proj-a", "Project A", ms(1, 10, 45), ms(1, 12, 0)), // overlaps
-            RawProjectInterval("proj-b", "Project B", ms(1, 9, 30), ms(1, 10, 15)),
-            RawProjectInterval("proj-a", "Project A", ms(1, 23, 0), ms(2, 2, 0)), // clamps at midnight
-        )
-        val strips = mergeProjectStripsForDay(raw, today, BangkokZone)
-        assertEquals(3, strips.size)
-        assertEquals("Project A \u00B7 09:00\u201312:00", strips[0].gridLabel(BangkokZone))
-        assertEquals("Project A time", strips[0].rowLabel())
-        assertEquals("Project B \u00B7 09:30\u201310:15", strips[1].gridLabel(BangkokZone))
-        assertEquals("Project A \u00B7 23:00\u201300:00", strips[2].gridLabel(BangkokZone))
-    }
-
-    @Test
-    fun personalSpaceHidesAllProjectTitlesInDayAgendaAndToday() {
-        val calSpaces = mapOf(2L to "proj-a", 3L to "proj-b")
-        val events = listOf(
-            ev(1, 1, "Dentist", 1, 13, 0, 14, 0),
-            ev(2, 2, "SECRET_PROJ_A_EVENT", 1, 9, 0, 10, 0),
-            ev(3, 2, "SECRET_PROJ_A_ALLDAY", 1, 0, 0, 23, 59, allDay = true),
-            ev(4, 3, "SECRET_PROJ_B_EVENT", 1, 16, 0, 17, 0),
-        )
-        val blocks = listOf(
-            blk("b-personal", "Stretch", "area-health", 1, 7, 30, 8, 0),
-            blk("b-proj-a", "SECRET_PROJ_A_BLOCK", "proj-a", 1, 9, 30, 11, 0),
-            blk("b-archived", "Archived note", "proj-old", 1, 18, 0, 18, 30),
-        )
-
-        val day = buildDaySchedule(
-            date = today, events = events, blocks = blocks,
-            space = SpaceSelection.Personal, calendarSpaceMap = calSpaces,
-            paraItems = paraItems, calendarPermissionGranted = true, zone = BangkokZone,
-        )
-        val rendered = day.toString()
-        assertFalse(rendered.contains("SECRET_PROJ_A_EVENT"))
-        assertFalse(rendered.contains("SECRET_PROJ_A_ALLDAY"))
-        assertFalse(rendered.contains("SECRET_PROJ_A_BLOCK"))
-        assertFalse(rendered.contains("SECRET_PROJ_B_EVENT"))
-        assertEquals(2, day.projectStrips.size)
-        assertEquals("Project A \u00B7 09:00\u201311:00", day.projectStrips[0].gridLabel(BangkokZone))
-        assertEquals("Project B \u00B7 16:00\u201317:00", day.projectStrips[1].gridLabel(BangkokZone))
-        assertEquals(
-            listOf("Stretch", "Dentist", "Archived note"),
-            day.timedItems.map {
-                when (it) {
-                    is com.fromsukong.everything.domain.DayTimelineItem.EventItem -> it.event.title
-                    is com.fromsukong.everything.domain.DayTimelineItem.BlockItem -> it.block.title
-                }
-            },
-        )
-
-        val now = ZonedDateTime.of(2027, 1, 1, 8, 30, 0, 0, BangkokZone).toInstant()
-        assertFalse(remainingTodayRows(day, now, BangkokZone).toString().contains("SECRET_PROJ"))
-    }
-
-    @Test
-    fun projectSpaceShowsOnlyThatProjectAndAllShowsEverything() {
-        val calSpaces = mapOf(2L to "proj-a", 3L to "proj-b")
+    fun dayScheduleShowsAllEventsAndAllBlocksWithNoSpaceFiltering() {
         val events = listOf(
             ev(1, 1, "Personal", 1, 8, 0, 9, 0),
             ev(2, 2, "Project A meeting", 1, 9, 0, 10, 0),
@@ -116,20 +47,25 @@ class TimeScheduleRulesTest {
             blk("b-b", "Project B build", "proj-b", 1, 12, 0, 13, 0),
         )
 
-        val projA = buildDaySchedule(
-            date = today, events = events, blocks = blocks,
-            space = SpaceSelection.Project("proj-a"), calendarSpaceMap = calSpaces,
-            paraItems = paraItems, calendarPermissionGranted = true, zone = BangkokZone,
-        )
-        assertEquals(2, projA.timedItems.size)
-        assertTrue(projA.projectStrips.isEmpty())
-
         val all = buildDaySchedule(
-            date = today, events = events, blocks = blocks,
-            space = SpaceSelection.All, calendarSpaceMap = calSpaces,
-            paraItems = paraItems, calendarPermissionGranted = true, zone = BangkokZone,
+            date = today,
+            events = events,
+            blocks = blocks,
+            paraItems = paraItems,
+            calendarPermissionGranted = true,
+            zone = BangkokZone,
         )
-        assertEquals(5, all.timedItems.size) // all 3 events + 2 blocks
+        assertEquals(5, all.timedItems.size)
         assertTrue(all.projectStrips.isEmpty())
+
+        val withoutPermission = buildDaySchedule(
+            date = today,
+            events = events,
+            blocks = blocks,
+            paraItems = paraItems,
+            calendarPermissionGranted = false,
+            zone = BangkokZone,
+        )
+        assertEquals(2, withoutPermission.timedItems.size)
     }
 }

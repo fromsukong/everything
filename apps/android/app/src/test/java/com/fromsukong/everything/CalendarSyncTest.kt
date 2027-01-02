@@ -117,14 +117,12 @@ class CalendarSyncTest {
             today = today,
             calendars = listOf(calA, calB),
             events = listOf(keptTimed, keptAllDay, declined, outOfWindow, unknownCal, keptTimed),
-            calendarSpaceIds = mapOf(2L to "proj-a"),
         )
         val req2 = buildDeviceCalendarSyncRequest(
             deviceId = "android-test",
             today = today,
             calendars = listOf(calB, calA),
             events = listOf(keptAllDay, keptTimed),
-            calendarSpaceIds = mapOf(2L to "proj-a"),
         )
 
         assertEquals(listOf(1L, 2L), req1.calendars.map { it.calendarId })
@@ -132,21 +130,12 @@ class CalendarSyncTest {
         assertNull(req1.calendars[0].spaceId)
         assertTrue(req1.calendars[0].isKey)
         assertEquals("#3B82E0", req1.calendars[1].color)
-        assertEquals("proj-a", req1.calendars[1].spaceId)
+        assertNull(req1.calendars[1].spaceId)
         assertTrue(req1.calendars[1].isKey)
         assertEquals("com.google", req1.calendars[1].accountType)
 
         assertEquals(listOf(20L, 10L), req1.events.map { it.eventId })
         assertEquals(computeCalendarSyncHash(req1), computeCalendarSyncHash(req2))
-
-        val movedSpace = buildDeviceCalendarSyncRequest(
-            deviceId = "android-test",
-            today = today,
-            calendars = listOf(calA, calB),
-            events = listOf(keptTimed, keptAllDay),
-            calendarSpaceIds = emptyMap(),
-        )
-        assertNotEquals(computeCalendarSyncHash(req1), computeCalendarSyncHash(movedSpace))
         assertEquals("#00FF0A", formatCalendarColorHex(0xAA00FF0A.toInt()))
     }
 
@@ -198,7 +187,7 @@ class CalendarSyncTest {
             hasPermission = true,
             readCalendars = { listOf(cal) },
             readEvents = { _, _ -> listOf(ev) },
-            prefs = UiPreferences(calendarSpaceIds = mapOf(1L to "proj-a")),
+            prefs = UiPreferences(),
             store = store,
             api = api,
             nowMs = now,
@@ -212,7 +201,7 @@ class CalendarSyncTest {
             hasPermission = true,
             readCalendars = { listOf(cal) },
             readEvents = { _, _ -> listOf(ev) },
-            prefs = UiPreferences(calendarSpaceIds = mapOf(1L to "proj-a")),
+            prefs = UiPreferences(),
             store = store,
             api = api,
             nowMs = now + 60_000L,
@@ -220,13 +209,14 @@ class CalendarSyncTest {
         assertEquals(CalendarSyncOutcome.Skipped, unchanged)
         assertEquals(1, server.requestCount)
 
-        // Assignment change triggers a new upload -> 403 stores message and backs off.
+        // New event triggers a new upload -> 403 stores message and backs off.
+        val ev2 = ev.copy(id = 2L, title = "Second Check")
         server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"forbidden"}"""))
         val forbidden = CalendarSyncRunner.syncIfNeeded(
             config = testConfig(),
             hasPermission = true,
             readCalendars = { listOf(cal) },
-            readEvents = { _, _ -> listOf(ev) },
+            readEvents = { _, _ -> listOf(ev, ev2) },
             prefs = UiPreferences(),
             store = store,
             api = api,
@@ -237,12 +227,13 @@ class CalendarSyncTest {
 
         // 404 clears warning message and backs off without throwing.
         store.clearBackoff()
+        val ev3 = ev.copy(id = 3L, title = "Third Check")
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
         val missingApi = CalendarSyncRunner.syncIfNeeded(
             config = testConfig(),
             hasPermission = true,
             readCalendars = { listOf(cal) },
-            readEvents = { _, _ -> listOf(ev) },
+            readEvents = { _, _ -> listOf(ev, ev2, ev3) },
             prefs = UiPreferences(),
             store = store,
             api = api,

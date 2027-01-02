@@ -213,6 +213,7 @@ fn debug_output_redacts_birth_date_and_period_dates() {
         phone: Some("0800000000".to_string()),
         email: Some("alex@example.test".to_string()),
         location: Some("Sample City".to_string()),
+        purpose: Some("Build calm useful tools\nCare for health".to_string()),
         has_photo: false,
         photo_updated_at: None,
     };
@@ -224,5 +225,6 @@ fn debug_output_redacts_birth_date_and_period_dates() {
     assert!(!dbg.contains("0800000000"));
     assert!(!dbg.contains("alex@example.test"));
     assert!(!dbg.contains("Sample City"));
+    assert!(!dbg.contains("Build calm useful tools"));
     assert!(dbg.contains("<redacted>"));
 }

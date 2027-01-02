@@ -10,6 +10,7 @@ pub struct ProfileRecord {
     pub phone: Option<String>,
     pub email: Option<String>,
     pub location: Option<String>,
+    pub purpose: Option<String>,
     pub photo_updated_at: Option<String>,
 }
 
@@ -24,6 +25,7 @@ impl fmt::Debug for ProfileRecord {
             .field("phone", &self.phone.as_ref().map(|_| "<redacted>"))
             .field("email", &self.email.as_ref().map(|_| "<redacted>"))
             .field("location", &self.location.as_ref().map(|_| "<redacted>"))
+            .field("purpose", &self.purpose.as_ref().map(|_| "<redacted>"))
             .field("photo_updated_at", &self.photo_updated_at)
             .finish()
     }
@@ -42,7 +44,7 @@ fn load_photo_updated_at(conn: &Connection) -> Result<Option<String>, AppError> 
 fn load_profile_row(conn: &Connection) -> Result<ProfileRecord, AppError> {
     let row = conn
         .query_row(
-            "SELECT birth_date, name, phone, email, location FROM profile WHERE id = 1",
+            "SELECT birth_date, name, phone, email, location, purpose FROM profile WHERE id = 1",
             [],
             |r| {
                 Ok(ProfileRecord {
@@ -51,6 +53,7 @@ fn load_profile_row(conn: &Connection) -> Result<ProfileRecord, AppError> {
                     phone: r.get(2)?,
                     email: r.get(3)?,
                     location: r.get(4)?,
+                    purpose: r.get(5)?,
                     photo_updated_at: None,
                 })
             },
@@ -78,17 +81,19 @@ pub fn upsert_profile(
         phone: input.phone.clone().unwrap_or(existing.phone),
         email: input.email.clone().unwrap_or(existing.email),
         location: input.location.clone().unwrap_or(existing.location),
+        purpose: input.purpose.clone().unwrap_or(existing.purpose),
         photo_updated_at: existing.photo_updated_at,
     };
     tx.execute(
-        "INSERT INTO profile (id, birth_date, name, phone, email, location, updated_at)
-         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
+        "INSERT INTO profile (id, birth_date, name, phone, email, location, purpose, updated_at)
+         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7)
          ON CONFLICT(id) DO UPDATE SET
            birth_date = excluded.birth_date,
            name = excluded.name,
            phone = excluded.phone,
            email = excluded.email,
            location = excluded.location,
+           purpose = excluded.purpose,
            updated_at = excluded.updated_at",
         params![
             merged.birth_date,
@@ -96,6 +101,7 @@ pub fn upsert_profile(
             merged.phone,
             merged.email,
             merged.location,
+            merged.purpose,
             now_iso,
         ],
     )?;

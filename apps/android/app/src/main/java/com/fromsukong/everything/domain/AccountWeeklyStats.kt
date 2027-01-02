@@ -3,7 +3,6 @@ package com.fromsukong.everything.domain
 import com.fromsukong.everything.calendar.DeviceCalendarEvent
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
 import com.fromsukong.everything.calendar.dedupeCalendarEvents
-import com.fromsukong.everything.calendar.resolveCalendarSpace
 import com.fromsukong.everything.data.BangkokZone
 import com.fromsukong.everything.data.HealthSummaryDto
 import com.fromsukong.everything.data.ParaItemDto
@@ -191,43 +190,34 @@ private fun mergedDurationMinutes(
 }
 
 /**
- * Computes weekly "Scheduled" hours per space from time blocks and timed (not all-day)
- * calendar events. Deduplicates calendar copies within each resolved space, merges overlapping
- * intervals within each space and across spaces for totals, and maps unmapped entries to "Life".
+ * Computes weekly "Scheduled" hours per project/area from time blocks and timed (not all-day)
+ * calendar events. Deduplicates calendar copies, merges overlapping intervals per group and across
+ * groups for totals, and maps unmapped entries to "Life".
  */
 fun computeScheduledStats(
     today: LocalDate,
     blocks: List<PlanBlockDto>,
     events: List<DeviceCalendarEvent>,
     calendars: List<DeviceCalendarInfo>,
-    calendarSpaceMap: Map<Long, String>,
     paraItems: List<ParaItemDto>,
     calendarPermissionGranted: Boolean,
     zone: ZoneId = BangkokZone,
 ): ScheduledStats {
     val bounds = weekBounds(today, zone)
-    val activeProjects = activeProjectsOf(paraItems)
-    val activeProjectIds = activeProjects.mapTo(LinkedHashSet()) { it.id }
-    val projectNames = activeProjects.associate { it.id to it.title }
-
-    val eventsBySpace = LinkedHashMap<String, MutableList<DeviceCalendarEvent>>()
-    if (calendarPermissionGranted) {
-        for (ev in events) {
-            if (ev.isDeclined || ev.allDay) continue
-            if (ev.endEpochMs <= bounds.startEpochMs || ev.startEpochMs >= bounds.endEpochMs) continue
-            val resolved = resolveCalendarSpace(ev.calendarId, calendarSpaceMap, activeProjectIds)
-            val key = (resolved as? SpaceSelection.Project)?.projectId ?: LIFE_SPACE_KEY
-            eventsBySpace.getOrPut(key) { mutableListOf() }.add(ev)
-        }
-    }
+    val paraNames = paraItems.associate { it.id to it.title }
+    val activeProjectIds = activeProjectIdsOf(paraItems)
 
     val intervalsBySpace = LinkedHashMap<String, MutableList<EpochInterval>>()
     val allIntervals = mutableListOf<EpochInterval>()
 
-    for ((spaceKey, spaceEvents) in eventsBySpace) {
-        dedupeCalendarEvents(spaceEvents, calendars).forEach { ev ->
+    if (calendarPermissionGranted) {
+        val timedEvents = events.filter { ev ->
+            !ev.isDeclined && !ev.allDay &&
+                ev.endEpochMs > bounds.startEpochMs && ev.startEpochMs < bounds.endEpochMs
+        }
+        dedupeCalendarEvents(timedEvents, calendars).forEach { ev ->
             val interval = EpochInterval(ev.startEpochMs, ev.endEpochMs)
-            intervalsBySpace.getOrPut(spaceKey) { mutableListOf() }.add(interval)
+            intervalsBySpace.getOrPut(LIFE_SPACE_KEY) { mutableListOf() }.add(interval)
             allIntervals.add(interval)
         }
     }
@@ -235,8 +225,8 @@ fun computeScheduledStats(
     for (block in blocks) {
         val (bStart, bEnd) = blockBoundsEpochMs(block) ?: continue
         if (bEnd <= bounds.startEpochMs || bStart >= bounds.endEpochMs) continue
-        val resolved = resolveBlockSpace(block, activeProjectIds)
-        val key = (resolved as? SpaceSelection.Project)?.projectId ?: LIFE_SPACE_KEY
+        val pid = block.paraItemId?.trim()?.takeIf { it.isNotEmpty() && it in activeProjectIds }
+        val key = pid ?: LIFE_SPACE_KEY
         val interval = EpochInterval(bStart, bEnd)
         intervalsBySpace.getOrPut(key) { mutableListOf() }.add(interval)
         allIntervals.add(interval)
@@ -250,7 +240,7 @@ fun computeScheduledStats(
         val weekMins = mergedDurationMinutes(list, bounds.startEpochMs, bounds.endEpochMs)
         if (weekMins <= 0L) return@mapNotNull null
         val todayMins = mergedDurationMinutes(list, bounds.todayStartEpochMs, bounds.todayEndEpochMs)
-        val label = if (key == LIFE_SPACE_KEY) LIFE_SPACE_LABEL else (projectNames[key] ?: LIFE_SPACE_LABEL)
+        val label = if (key == LIFE_SPACE_KEY) LIFE_SPACE_LABEL else (paraNames[key] ?: LIFE_SPACE_LABEL)
         SpaceScheduledMinutes(
             key = key,
             label = label,

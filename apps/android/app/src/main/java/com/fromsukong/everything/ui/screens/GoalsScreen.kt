@@ -9,21 +9,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -38,9 +35,9 @@ import com.fromsukong.everything.goals.formatGoalPaceLabel
 import com.fromsukong.everything.goals.formatGoalPrimaryLine
 import com.fromsukong.everything.goals.formatGoalTargetDate
 import com.fromsukong.everything.goals.formatStepDueDate
-import com.fromsukong.everything.goals.groupActiveGoals
 import com.fromsukong.everything.goals.isStepOverdue
 import com.fromsukong.everything.goals.onTrackSummary
+import com.fromsukong.everything.goals.splitGoalsThisYearAndLongTerm
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.MainUiState
 import com.fromsukong.everything.ui.components.CheckGlyph
@@ -54,6 +51,7 @@ import java.time.LocalDate
 fun GoalsScreen(
     state: MainUiState,
     onBack: () -> Unit,
+    onEditPurpose: () -> Unit = {},
     onNewGoal: () -> Unit,
     onEditGoal: (GoalDto) -> Unit,
     onToggleStep: (GoalDto, String) -> Unit,
@@ -65,7 +63,7 @@ fun GoalsScreen(
     val colors = EverythingThemeTokens.colors
     val today = state.todayBkk
     val periods = state.profile?.periods
-    val goalGroups = groupActiveGoals(state.goals, periods, today)
+    val split = splitGoalsThisYearAndLongTerm(state.goals, periods, today)
     val (onTrackCount, activeCount) = onTrackSummary(state.goals)
     val finishedGoals = state.goals.filter { it.status != GoalStatus.ACTIVE }
     val serverMissing = state.goalsError == GOALS_SERVER_MISSING_MESSAGE
@@ -75,13 +73,22 @@ fun GoalsScreen(
         contentTestTag = "scroll_goals",
         header = {
             HeaderBar(
-                leadingText = "Goals",
+                leadingText = "Purpose",
                 onBack = onBack,
                 onAdd = if (!serverMissing) onNewGoal else null,
                 addContentDescription = "New goal",
             )
         },
     ) {
+        if (state.profileSupported) {
+            LifePurposeCard(
+                purpose = state.profile?.purpose,
+                onClick = onEditPurpose,
+                modifier = Modifier
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 8.dp, bottom = 6.dp),
+            )
+        }
 
         if (!state.goalsError.isNullOrBlank()) {
             Column(
@@ -115,7 +122,7 @@ fun GoalsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 32.dp),
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("No goals yet", style = MaterialTheme.typography.titleMedium, color = colors.ink)
@@ -133,25 +140,67 @@ fun GoalsScreen(
             }
         }
 
-        if (activeCount > 0) {
-            Text(
-                text = "$onTrackCount of $activeCount on track",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 6.dp, bottom = 2.dp),
+        if (!serverMissing && (activeCount > 0 || state.goals.isNotEmpty())) {
+            SectionHeader(
+                title = "This year",
+                trailing = if (activeCount > 0) {
+                    {
+                        Text(
+                            text = "$onTrackCount of $activeCount on track",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted,
+                        )
+                    }
+                } else {
+                    null
+                },
             )
-            goalGroups.forEach { group ->
-                GoalGroupHeader(title = group.title, trailing = group.trailing)
+            if (split.thisYearGroups.isEmpty()) {
+                Text(
+                    text = "No goals this year yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                )
+            } else {
+                split.thisYearGroups.forEach { group ->
+                    GoalGroupHeader(title = group.title, trailing = group.trailing)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        group.goals.forEach { goal ->
+                            GoalCard(
+                                goal = goal,
+                                today = today,
+                                onEdit = { onEditGoal(goal) },
+                                onToggleStep = { stepId -> onToggleStep(goal, stepId) },
+                                onDrop = { onDropGoal(goal) },
+                                onReopen = { onReopenGoal(goal) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            SectionHeader(title = "Long term")
+            if (split.longTermGoals.isEmpty()) {
+                Text(
+                    text = "No long-term goals yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                )
+            } else {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    group.goals.forEach { goal ->
+                    split.longTermGoals.forEach { goal ->
                         GoalCard(
                             goal = goal,
                             today = today,
@@ -191,6 +240,52 @@ fun GoalsScreen(
 }
 
 @Composable
+private fun LifePurposeCard(
+    purpose: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = EverythingThemeTokens.colors
+    val clean = purpose?.trim()?.takeIf { it.isNotEmpty() }
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("life_purpose_card")
+            .clip(shape)
+            .background(colors.sheet)
+            .border(1.dp, colors.line, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "LIFE PURPOSE",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+            )
+            Text(
+                text = if (clean != null) "Edit" else "Add",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.accent,
+            )
+        }
+        Text(
+            text = clean ?: "Write a few lines on what matters most to you.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (clean != null) colors.ink else colors.muted,
+            maxLines = 10,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun GoalGroupHeader(
     title: String,
     trailing: String?,
@@ -200,7 +295,7 @@ private fun GoalGroupHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .padding(top = 18.dp, bottom = 8.dp),
+            .padding(top = 14.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {

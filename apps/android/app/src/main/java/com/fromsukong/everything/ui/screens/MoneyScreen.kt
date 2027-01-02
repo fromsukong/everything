@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.BangkokZone
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.money.ContactDto
 import com.fromsukong.everything.money.MoneyHoldingDto
 import com.fromsukong.everything.money.MoneyMonthTxDto
@@ -36,7 +35,6 @@ private val CaptureTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPatter
 @Composable
 fun MoneyScreen(
     state: MainUiState,
-    onOpenSpaces: () -> Unit = {},
     onPrevMonth: () -> Unit = {},
     onNextMonth: () -> Unit = {},
     onSelectMonth: (String) -> Unit = {},
@@ -52,7 +50,6 @@ fun MoneyScreen(
     onChooseApps: () -> Unit,
     onImportStatement: () -> Unit,
     modifier: Modifier = Modifier,
-    onBack: () -> Unit = {},
     onSelectSegment: (MoneySegment) -> Unit = {},
     onOpenBudgetForSpace: ((String) -> Unit)? = null,
 ) {
@@ -60,20 +57,13 @@ fun MoneyScreen(
     var activeSegment by remember(state.moneySegment) { mutableStateOf(state.moneySegment) }
     val monthKey = state.moneyMonthKey ?: currentMonthKey(state.todayBkk)
     val month = state.moneyMonth
-    val isAllSpace = state.effectiveSpace == SpaceSelection.All
     val watchingCount = state.moneyApps.count { it.enabled }
 
     FixedHeaderScaffold(
         modifier = modifier,
         contentTestTag = "scroll_money",
         header = {
-            HeaderBar(
-                leadingText = "Wealth",
-                selectedSpace = state.effectiveSpace,
-                selectedProject = state.selectedProject,
-                onOpenSpaces = onOpenSpaces,
-                onBack = onBack,
-            )
+            HeaderBar(leadingText = "Money")
         },
     ) {
         MoneySegmentTabs(
@@ -103,7 +93,7 @@ fun MoneyScreen(
 
                 MoneyHeroSection(
                     month = month,
-                    canEditBudget = !isAllSpace,
+                    canEditBudget = true,
                     onOpenBudget = onOpenBudget,
                 )
 

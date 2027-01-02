@@ -23,7 +23,7 @@ struct Tokens {
 async fn server() -> Result<(SocketAddr, Tokens), Box<dyn std::error::Error>> {
     let conn = db::open_in_memory()?;
     let version: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(version, 22);
+    assert_eq!(version, 23);
     let (_, both) = issue_token(
         &conn,
         "both",
@@ -107,6 +107,7 @@ async fn profile_scopes_and_privacy_safe_validation() -> TestResult {
             "phone": null,
             "email": null,
             "location": null,
+            "purpose": null,
             "hasPhoto": false,
             "photoUpdatedAt": null
         })
@@ -155,6 +156,7 @@ async fn profile_scopes_and_privacy_safe_validation() -> TestResult {
     assert_eq!(st, 200);
     assert!(!body.to_lowercase().contains("profile"));
     assert!(!body.to_lowercase().contains("birth"));
+    assert!(!body.to_lowercase().contains("purpose"));
     Ok(())
 }
 
@@ -227,6 +229,7 @@ async fn profile_put_is_idempotent_and_clears_with_null() -> TestResult {
             "phone": null,
             "email": null,
             "location": null,
+            "purpose": null,
             "hasPhoto": false,
             "photoUpdatedAt": null
         })
@@ -240,11 +243,117 @@ fn upgrades_from_v18_to_v19_and_enforces_single_row() -> TestResult {
     conn.execute_batch("PRAGMA user_version = 18;")?;
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 22);
+    assert_eq!(ver, 23);
     let err = conn.execute(
         "INSERT INTO profile (id, birth_date, updated_at) VALUES (2, '2000-03-15', '2027-01-01T00:00:00Z')",
         [],
     );
     assert!(err.is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn profile_purpose_supports_newlines_tristate_and_redaction() -> TestResult {
+    let (addr, t) = server().await?;
+
+    // Set name + multiline purpose.
+    let multiline = "Stay healthy\r\nBuild useful things\nBe present with family";
+    let (st, body) = call(
+        addr,
+        "PUT",
+        "/v1/profile",
+        &t.write_plan,
+        Some(json!({ "name": "Sam Example", "purpose": multiline }).to_string()),
+    )
+    .await?;
+    assert_eq!(st, 200);
+    let saved: Value = serde_json::from_str(&body)?;
+    assert_eq!(
+        saved["purpose"],
+        "Stay healthy\nBuild useful things\nBe present with family"
+    );
+
+    // Omitted purpose leaves it unchanged while updating name.
+    let (st, body) = call(
+        addr,
+        "PUT",
+        "/v1/profile",
+        &t.write_plan,
+        Some(json!({ "name": "Sam Updated" }).to_string()),
+    )
+    .await?;
+    assert_eq!(st, 200);
+    let kept: Value = serde_json::from_str(&body)?;
+    assert_eq!(kept["name"], "Sam Updated");
+    assert_eq!(
+        kept["purpose"],
+        "Stay healthy\nBuild useful things\nBe present with family"
+    );
+
+    // GET returns purpose.
+    let (st, body) = call(addr, "GET", "/v1/profile", &t.read_health, None).await?;
+    assert_eq!(st, 200);
+    assert_eq!(
+        serde_json::from_str::<Value>(&body)?["purpose"],
+        "Stay healthy\nBuild useful things\nBe present with family"
+    );
+
+    // >500 chars and non-newline control chars rejected without echoing input.
+    let too_long = "a".repeat(501);
+    let (st, err_body) = call(
+        addr,
+        "PUT",
+        "/v1/profile",
+        &t.write_plan,
+        Some(json!({ "purpose": too_long }).to_string()),
+    )
+    .await?;
+    assert_eq!(st, 400);
+    assert!(!err_body.contains("aaaaa"));
+
+    let with_ctrl = "secret\u{0007}line";
+    let (st, err_body) = call(
+        addr,
+        "PUT",
+        "/v1/profile",
+        &t.write_plan,
+        Some(json!({ "purpose": with_ctrl }).to_string()),
+    )
+    .await?;
+    assert_eq!(st, 400);
+    assert!(!err_body.contains("secret"));
+
+    // Whitespace-only clears purpose.
+    let (st, body) = call(
+        addr,
+        "PUT",
+        "/v1/profile",
+        &t.write_plan,
+        Some(json!({ "purpose": "  \n  " }).to_string()),
+    )
+    .await?;
+    assert_eq!(st, 200);
+    assert!(serde_json::from_str::<Value>(&body)?["purpose"].is_null());
+
+    // Set again, then clear with null.
+    let (st, _) = call(
+        addr,
+        "PUT",
+        "/v1/profile",
+        &t.write_plan,
+        Some(json!({ "purpose": "Line one\nLine two" }).to_string()),
+    )
+    .await?;
+    assert_eq!(st, 200);
+    let (st, body) = call(
+        addr,
+        "PUT",
+        "/v1/profile",
+        &t.write_plan,
+        Some(json!({ "purpose": null }).to_string()),
+    )
+    .await?;
+    assert_eq!(st, 200);
+    assert!(serde_json::from_str::<Value>(&body)?["purpose"].is_null());
     Ok(())
 }

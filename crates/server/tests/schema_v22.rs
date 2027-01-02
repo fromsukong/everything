@@ -69,7 +69,7 @@ fn migrates_from_v21_preserving_existing_rows_and_is_idempotent() -> TestResult 
 
     db::migrations::apply(&conn)?;
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 22);
+    assert_eq!(ver, 23);
 
     // Existing rows are preserved with NULL new columns.
     let (title, repeat_until, place_id): (String, Option<String>, Option<String>) = conn

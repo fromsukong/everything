@@ -2,7 +2,6 @@ package com.fromsukong.everything.calendar
 
 import android.provider.CalendarContract
 import com.fromsukong.everything.data.BangkokZone
-import com.fromsukong.everything.domain.SpaceSelection
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -91,21 +90,13 @@ fun buildCalendarEventValues(
 }
 
 /**
- * Returns visible writable calendars (`accessLevel >= CONTRIBUTOR`) scoped to [space]:
- * - Project space -> calendars assigned to that active project.
- * - Personal -> calendars assigned to no active project.
- * - All -> all visible writable calendars.
+ * Returns visible writable calendars (`accessLevel >= CONTRIBUTOR`).
  */
-fun writableCalendarsForSpace(
+fun writableCalendarsOf(
     calendars: List<DeviceCalendarInfo>,
-    space: SpaceSelection,
-    calendarSpaceMap: Map<Long, String>,
-    activeProjectIds: Set<String>,
     minAccessLevel: Int = CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR,
-): List<DeviceCalendarInfo> {
-    val writable = calendars.filter { it.visible && it.accessLevel >= minAccessLevel }
-    return filterCalendarsForSpace(writable, space, calendarSpaceMap, activeProjectIds)
-}
+): List<DeviceCalendarInfo> =
+    calendars.filter { it.visible && it.accessLevel >= minAccessLevel }
 
 fun defaultEventCalendarId(
     writableCalendars: List<DeviceCalendarInfo>,

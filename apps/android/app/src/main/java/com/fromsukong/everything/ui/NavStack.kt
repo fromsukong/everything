@@ -2,8 +2,8 @@ package com.fromsukong.everything.ui
 
 /**
  * Pure navigation destination for the single-activity stack.
- * Roots are [Home] and [Account]; every other route is pushed above a root
- * and hides the bottom navigation bar.
+ * Roots are [Home], [Time], [Money], and [Account]; every other route is pushed
+ * above a root and hides the bottom navigation bar.
  */
 sealed interface NavRoute {
     val id: String
@@ -15,13 +15,19 @@ sealed interface NavRoute {
         override val isRoot: Boolean = true
     }
 
-    data object Account : NavRoute {
-        override val id: String = "account"
+    data object Time : NavRoute {
+        override val id: String = "time"
         override val isRoot: Boolean = true
     }
 
-    data object Time : NavRoute {
-        override val id: String = "time"
+    data object Money : NavRoute {
+        override val id: String = "money"
+        override val isRoot: Boolean = true
+    }
+
+    data object Account : NavRoute {
+        override val id: String = "account"
+        override val isRoot: Boolean = true
     }
 
     data object Tasks : NavRoute {
@@ -36,16 +42,20 @@ sealed interface NavRoute {
         override val id: String = "goals"
     }
 
+    data object PeaceOfMind : NavRoute {
+        override val id: String = "peace_of_mind"
+    }
+
     data object Body : NavRoute {
         override val id: String = "body"
     }
 
-    data object Money : NavRoute {
-        override val id: String = "money"
-    }
-
     data object Projects : NavRoute {
         override val id: String = "projects"
+    }
+
+    data class ParaDetail(val paraItemId: String) : NavRoute {
+        override val id: String = "para:$paraItemId"
     }
 
     data object Contacts : NavRoute {
@@ -70,7 +80,7 @@ sealed interface NavRoute {
  *
  * Invariants:
  * - [entries] is never empty.
- * - The first entry is always a root ([NavRoute.Home] or [NavRoute.Account]).
+ * - The first entry is always a root ([NavRoute.Home], [NavRoute.Time], [NavRoute.Money], or [NavRoute.Account]).
  * - Only root routes appear at index 0; pushed routes appear at index >= 1.
  */
 data class NavStack(
@@ -108,12 +118,12 @@ data class NavStack(
     /**
      * Pops one entry according to the back order:
      * 1. If a page is pushed above the root, remove only the top page.
-     * 2. If on the [NavRoute.Account] root, switch to [NavRoute.Home].
+     * 2. If on a non-Home root ([NavRoute.Time], [NavRoute.Money], [NavRoute.Account]), switch to [NavRoute.Home].
      * 3. If on the [NavRoute.Home] root, stay at [NavRoute.Home] (caller exits).
      */
     fun pop(): NavStack = when {
         entries.size > 1 -> NavStack(entries.dropLast(1))
-        top == NavRoute.Account -> NavStack(listOf(NavRoute.Home))
+        top != NavRoute.Home -> NavStack(listOf(NavRoute.Home))
         else -> this
     }
 
@@ -138,6 +148,14 @@ data class NavStack(
 
     companion object {
         val Home: NavStack = NavStack(listOf(NavRoute.Home))
+        val Time: NavStack = NavStack(listOf(NavRoute.Time))
+        val Money: NavStack = NavStack(listOf(NavRoute.Money))
         val Account: NavStack = NavStack(listOf(NavRoute.Account))
+        val RootIds: Set<String> = setOf(
+            NavRoute.Home.id,
+            NavRoute.Time.id,
+            NavRoute.Money.id,
+            NavRoute.Account.id,
+        )
     }
 }

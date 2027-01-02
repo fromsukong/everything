@@ -6,9 +6,8 @@ import com.fromsukong.everything.calendar.EventRepeat
 import com.fromsukong.everything.calendar.NewCalendarEventDraft
 import com.fromsukong.everything.calendar.buildCalendarEventValues
 import com.fromsukong.everything.calendar.defaultEventCalendarId
-import com.fromsukong.everything.calendar.writableCalendarsForSpace
+import com.fromsukong.everything.calendar.writableCalendarsOf
 import com.fromsukong.everything.data.BangkokZone
-import com.fromsukong.everything.domain.SpaceSelection
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -91,35 +90,20 @@ class CalendarEventRulesTest {
     }
 
     @Test
-    fun filtersWritableVisibleCalendarsPerSpaceAndRemembersLast() {
+    fun filtersWritableVisibleCalendarsAndRemembersLast() {
         val calendars = listOf(
-            DeviceCalendarInfo(1L, "Personal RW", "acct", 0xFF3B6FE0.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_OWNER),
-            DeviceCalendarInfo(2L, "Personal RO", "acct", 0xFF2F9E6A.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_READ),
-            DeviceCalendarInfo(3L, "Personal Hidden", "acct", 0xFF8B5CD6.toInt(), false, CalendarContract.Calendars.CAL_ACCESS_OWNER),
-            DeviceCalendarInfo(4L, "Project A RW", "acct", 0xFFE0762B.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR),
-            DeviceCalendarInfo(5L, "Project A RO", "acct", 0xFFC4432B.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_READ),
-            DeviceCalendarInfo(6L, "Stale Project RW", "acct", 0xFF1F8A9C.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_EDITOR),
-        )
-        val spaceMap = mapOf(4L to "proj-a", 5L to "proj-a", 6L to "deleted-proj")
-        val activeProjects = setOf("proj-a")
-
-        assertEquals(
-            listOf(1L, 6L),
-            writableCalendarsForSpace(calendars, SpaceSelection.Personal, spaceMap, activeProjects).map { it.id },
-        )
-        assertEquals(
-            listOf(4L),
-            writableCalendarsForSpace(calendars, SpaceSelection.Project("proj-a"), spaceMap, activeProjects).map { it.id },
-        )
-        assertEquals(
-            listOf(1L, 4L, 6L),
-            writableCalendarsForSpace(calendars, SpaceSelection.All, spaceMap, activeProjects).map { it.id },
+            DeviceCalendarInfo(1L, "Main RW", "acct", 0xFF3B6FE0.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_OWNER),
+            DeviceCalendarInfo(2L, "Main RO", "acct", 0xFF2F9E6A.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_READ),
+            DeviceCalendarInfo(3L, "Hidden RW", "acct", 0xFF8B5CD6.toInt(), false, CalendarContract.Calendars.CAL_ACCESS_OWNER),
+            DeviceCalendarInfo(4L, "Work RW", "acct", 0xFFE0762B.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR),
+            DeviceCalendarInfo(5L, "Work RO", "acct", 0xFFC4432B.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_READ),
+            DeviceCalendarInfo(6L, "Extra RW", "acct", 0xFF1F8A9C.toInt(), true, CalendarContract.Calendars.CAL_ACCESS_EDITOR),
         )
 
-        val personalWritable = writableCalendarsForSpace(calendars, SpaceSelection.Personal, spaceMap, activeProjects)
-        assertEquals(6L, defaultEventCalendarId(personalWritable, rememberedCalendarId = 6L))
-        assertEquals(1L, defaultEventCalendarId(personalWritable, rememberedCalendarId = 4L)) // wrong space
-        assertEquals(1L, defaultEventCalendarId(personalWritable, rememberedCalendarId = 2L)) // read-only
+        val writable = writableCalendarsOf(calendars)
+        assertEquals(listOf(1L, 4L, 6L), writable.map { it.id })
+        assertEquals(6L, defaultEventCalendarId(writable, rememberedCalendarId = 6L))
+        assertEquals(1L, defaultEventCalendarId(writable, rememberedCalendarId = 2L)) // read-only
         assertNull(defaultEventCalendarId(emptyList(), rememberedCalendarId = 1L))
     }
 }

@@ -37,6 +37,7 @@ fn build_view(rec: ProfileRecord, today: NaiveDate) -> Result<ProfileView, AppEr
         phone: rec.phone,
         email: rec.email,
         location: rec.location,
+        purpose: rec.purpose,
         has_photo,
         photo_updated_at: rec.photo_updated_at,
     })

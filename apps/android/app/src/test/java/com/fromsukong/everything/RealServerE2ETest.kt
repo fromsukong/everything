@@ -509,7 +509,7 @@ class RealServerE2ETest {
             hasPermission = true,
             readCalendars = { listOf(cal) },
             readEvents = { _, _ -> listOf(timedEvent, allDayEvent, declinedEvent) },
-            prefs = UiPreferences(calendarSpaceIds = mapOf(calId to "proj-a")),
+            prefs = UiPreferences(),
             store = calStore,
             api = api,
             nowMs = nowMs,
@@ -520,7 +520,7 @@ class RealServerE2ETest {
         val serverCal = fetched.calendars.single { it.key == "$deviceId:$calId" }
         assertEquals("Project A", serverCal.name)
         assertEquals("#3B82E0", serverCal.color)
-        assertEquals("proj-a", serverCal.spaceId)
+        assertNull(serverCal.spaceId)
         assertTrue(serverCal.isKey)
         assertEquals(16, serverCal.ownerKey.length)
 
@@ -541,7 +541,7 @@ class RealServerE2ETest {
             hasPermission = true,
             readCalendars = { listOf(cal) },
             readEvents = { _, _ -> listOf(timedEvent, allDayEvent, declinedEvent) },
-            prefs = UiPreferences(calendarSpaceIds = mapOf(calId to "proj-a")),
+            prefs = UiPreferences(),
             store = calStore,
             api = api,
             nowMs = nowMs + 60_000L,

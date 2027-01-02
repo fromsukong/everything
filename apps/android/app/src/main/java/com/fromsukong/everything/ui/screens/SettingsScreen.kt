@@ -51,7 +51,6 @@ fun SettingsScreen(
     onTestConnection: (String) -> Unit,
     onSaveServer: (baseUrl: String, token: String, deviceId: String) -> String?,
     onClearCredentials: () -> Unit,
-    onSetCalendarSpace: (Long, String?) -> Unit = { _, _ -> },
     onSyncCalendarsNow: () -> Unit = {},
     onRequestCalendarPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit = {},
@@ -80,15 +79,12 @@ fun SettingsScreen(
             SettingsPage.CALENDARS -> CalendarsSettingsSection(
                 permissionGranted = state.calendarPermissionGranted,
                 calendars = state.deviceCalendars,
-                calendarSpaceIds = state.calendarSpaceIds,
-                activeProjects = state.activeProjects,
                 lastSentAtMs = state.calendarLastSentAtMs,
                 syncError = state.calendarSyncError,
                 serverConfigured = state.config.isConfigured,
                 send = state.calendarSend,
                 onSyncNow = onSyncCalendarsNow,
                 nowInstant = state.nowInstant,
-                onSetCalendarSpace = onSetCalendarSpace,
                 onRequestPermission = onRequestCalendarPermission,
                 showHeader = false,
             )

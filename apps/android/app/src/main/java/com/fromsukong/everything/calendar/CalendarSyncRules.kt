@@ -20,7 +20,6 @@ const val CALENDAR_SYNC_ONE_DAY_MS = 24L * 60L * 60L * 1000L
 private const val MAX_NAME_CHARS = 200
 private const val MAX_OWNER_CHARS = 320
 private const val MAX_ACCOUNT_TYPE_CHARS = 128
-private const val MAX_SPACE_ID_CHARS = 128
 private const val MAX_TITLE_CHARS = 500
 
 private val TimeOnlyFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
@@ -70,7 +69,6 @@ fun buildDeviceCalendarSyncRequest(
     today: LocalDate,
     calendars: List<DeviceCalendarInfo>,
     events: List<DeviceCalendarEvent>,
-    calendarSpaceIds: Map<Long, String>,
     zone: ZoneId = BangkokZone,
 ): DeviceCalendarSyncRequest {
     val (from, to) = calendarSyncWindow(today)
@@ -80,11 +78,6 @@ fun buildDeviceCalendarSyncRequest(
         .sortedBy { it.id }
         .take(CALENDAR_SYNC_MAX_CALENDARS)
         .map { cal ->
-            val spaceId = calendarSpaceIds[cal.id]
-                ?.replace("\u0000", "")
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() && it.none(Char::isISOControl) }
-                ?.take(MAX_SPACE_ID_CHARS)
             DeviceCalendarSyncItem(
                 calendarId = cal.id,
                 name = sanitizeText(cal.displayName, MAX_NAME_CHARS, fallback = "Calendar"),
@@ -92,7 +85,7 @@ fun buildDeviceCalendarSyncRequest(
                 accessLevel = cal.accessLevel,
                 ownerAccount = sanitizeText(cal.ownerAccount.ifBlank { cal.accountName }, MAX_OWNER_CHARS),
                 accountType = sanitizeText(cal.accountType, MAX_ACCOUNT_TYPE_CHARS),
-                spaceId = spaceId,
+                spaceId = null,
                 // Always mark every synced calendar as key so the server and desktop show all events.
                 isKey = true,
             )

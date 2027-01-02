@@ -86,6 +86,49 @@ fun groupActiveGoals(
     }
 }
 
+data class PurposeGoalSplit(
+    val thisYearGroups: List<GoalGroup>,
+    val longTermGoals: List<GoalDto>,
+)
+
+/**
+ * Splits active goals into:
+ * - **This year**: goals with a target date on or before the end of the current personal year
+ *   (or Dec 31 of the current calendar year when no birth date is configured), grouped by quarter.
+ * - **Long term**: goals with a target date after that boundary, or with no target date.
+ */
+fun splitGoalsThisYearAndLongTerm(
+    goals: List<GoalDto>,
+    periods: LifePeriodsDto?,
+    today: LocalDate,
+): PurposeGoalSplit {
+    val active = goals.filter { it.status == GoalStatus.ACTIVE }
+    if (active.isEmpty()) return PurposeGoalSplit(emptyList(), emptyList())
+
+    val yearEnd = parseIsoDateOrNull(periods?.year?.end)
+        ?: LocalDate.of(today.year, 12, 31)
+
+    val thisYear = mutableListOf<GoalDto>()
+    val longTerm = mutableListOf<GoalDto>()
+    for (goal in active) {
+        val target = parseIsoDateOrNull(goal.targetDate)
+        if (target != null && !target.isAfter(yearEnd)) {
+            thisYear.add(goal)
+        } else {
+            longTerm.add(goal)
+        }
+    }
+
+    val comparator = compareBy<GoalDto>(
+        { parseIsoDateOrNull(it.targetDate) ?: LocalDate.MAX },
+        { it.title.lowercase() },
+    )
+    return PurposeGoalSplit(
+        thisYearGroups = groupActiveGoals(thisYear, periods, today),
+        longTermGoals = longTerm.sortedWith(comparator),
+    )
+}
+
 fun formatStepDueDate(dueDate: String?, today: LocalDate): String? {
     val clean = dueDate?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     return formatPeriodEndDate(clean, today.year)

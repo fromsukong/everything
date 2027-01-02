@@ -37,10 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.fromsukong.everything.data.ParaItemDto
-import com.fromsukong.everything.domain.SpaceSelection
 import com.fromsukong.everything.ui.EverythingThemeTokens
-import com.fromsukong.everything.ui.spaceColorFor
 
 const val HEADER_SCROLL_DIVIDER_TAG = "header_scroll_divider"
 
@@ -119,12 +116,10 @@ fun FixedHeaderScaffold(
 @Composable
 fun HeaderBar(
     leadingText: String,
-    selectedSpace: SpaceSelection? = null,
-    selectedProject: ParaItemDto? = null,
-    onOpenSpaces: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     onAdd: (() -> Unit)? = null,
     addContentDescription: String = "Add",
+    trailing: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = EverythingThemeTokens.colors
@@ -134,7 +129,7 @@ fun HeaderBar(
             .background(colors.bg)
             .padding(
                 start = if (onBack != null) 16.dp else 20.dp,
-                end = if (onAdd != null) 12.dp else 20.dp,
+                end = if (onAdd != null || trailing != null) 12.dp else 20.dp,
                 top = 10.dp,
                 bottom = 10.dp,
             ),
@@ -157,18 +152,14 @@ fun HeaderBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if ((selectedSpace != null && onOpenSpaces != null) || onAdd != null) {
+        if (trailing != null || onAdd != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (selectedSpace != null && onOpenSpaces != null) {
-                    Spacer(modifier = Modifier.width(12.dp))
-                    SpacesChip(
-                        selectedSpace = selectedSpace,
-                        selectedProject = selectedProject,
-                        onClick = onOpenSpaces,
-                    )
+                if (trailing != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    trailing()
                 }
                 if (onAdd != null) {
-                    Spacer(modifier = Modifier.width(if (selectedSpace != null && onOpenSpaces != null) 6.dp else 8.dp))
+                    Spacer(modifier = Modifier.width(if (trailing != null) 4.dp else 8.dp))
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -182,44 +173,5 @@ fun HeaderBar(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun SpacesChip(
-    selectedSpace: SpaceSelection,
-    selectedProject: ParaItemDto?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = EverythingThemeTokens.colors
-    val shape = RoundedCornerShape(999.dp)
-    val label = when (selectedSpace) {
-        SpaceSelection.Personal -> "Life"
-        SpaceSelection.All -> "All"
-        is SpaceSelection.Project -> selectedProject?.title ?: "Life"
-    }
-    Row(
-        modifier = modifier
-            .clip(shape)
-            .background(colors.sheet)
-            .border(1.dp, colors.line, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (selectedSpace is SpaceSelection.Project && selectedProject != null) {
-            SpaceDot(color = spaceColorFor(selectedProject.id), size = 7.dp)
-            Spacer(modifier = Modifier.width(6.dp))
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        ChevronDownGlyph(color = colors.ink)
     }
 }

@@ -1,9 +1,6 @@
 package com.fromsukong.everything.data
 
 import android.content.Context
-import com.fromsukong.everything.domain.SpaceSelection
-import com.fromsukong.everything.domain.decodeStoredSpace
-import kotlinx.serialization.encodeToString
 
 enum class SummaryCardKey(val storageKey: String) {
     TIME("time"),
@@ -19,9 +16,7 @@ enum class SummaryCardKey(val storageKey: String) {
 }
 
 data class UiPreferences(
-    val selectedSpace: SpaceSelection = SpaceSelection.Personal,
-    val calendarSpaceIds: Map<Long, String> = emptyMap(),
-    val lastEventCalendarBySpace: Map<String, Long> = emptyMap(),
+    val lastEventCalendarId: Long? = null,
     val expandedSummaryCards: Set<SummaryCardKey> = emptySet(),
 )
 
@@ -29,66 +24,22 @@ class UiPreferencesStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun load(): UiPreferences {
-        val rawSpace = prefs.getString(KEY_SELECTED_SPACE_ID, null)?.takeIf { it.isNotBlank() }
-        val resolvedSpace = decodeStoredSpace(rawSpace)
-        if (rawSpace == null) {
-            prefs.edit().putString(KEY_SELECTED_SPACE_ID, SpaceSelection.STORAGE_PERSONAL).apply()
+        val lastEventCal = if (prefs.contains(KEY_LAST_EVENT_CALENDAR_ID)) {
+            prefs.getLong(KEY_LAST_EVENT_CALENDAR_ID, -1L).takeIf { it >= 0L }
+        } else {
+            null
         }
-        val rawCalendarSpaces = prefs.getString(KEY_CALENDAR_SPACES, null)
-        val parsedCalendarSpaces = rawCalendarSpaces
-            ?.takeIf { it.isNotBlank() }
-            ?.let { raw ->
-                runCatching { EverythingJson.decodeFromString<Map<String, String>>(raw) }
-                    .getOrNull()
-                    ?.entries
-                    ?.mapNotNull { (k, v) ->
-                        val calId = k.toLongOrNull() ?: return@mapNotNull null
-                        val projId = v.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                        calId to projId
-                    }
-                    ?.toMap()
-            }
-            .orEmpty()
-        val rawLastEventCals = prefs.getString(KEY_LAST_EVENT_CALENDARS, null)
-        val parsedLastEventCals = rawLastEventCals
-            ?.takeIf { it.isNotBlank() }
-            ?.let { raw ->
-                runCatching { EverythingJson.decodeFromString<Map<String, Long>>(raw) }.getOrNull()
-            }
-            .orEmpty()
         val parsedExpandedSummaryCards = prefs.getStringSet(KEY_EXPANDED_SUMMARY_CARDS, emptySet()).orEmpty()
             .mapNotNull { raw -> SummaryCardKey.fromStorageKey(raw) }
             .toSet()
         return UiPreferences(
-            selectedSpace = resolvedSpace,
-            calendarSpaceIds = parsedCalendarSpaces,
-            lastEventCalendarBySpace = parsedLastEventCals,
+            lastEventCalendarId = lastEventCal,
             expandedSummaryCards = parsedExpandedSummaryCards,
         )
     }
 
-    fun setSelectedSpace(space: SpaceSelection) {
-        prefs.edit().putString(KEY_SELECTED_SPACE_ID, space.storageKey).apply()
-    }
-
-    fun setCalendarSpaceIds(assignments: Map<Long, String>) {
-        val cleaned = assignments
-            .mapNotNull { (calId, projId) ->
-                val trimmed = projId.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                calId.toString() to trimmed
-            }
-            .toMap()
-        prefs.edit()
-            .putString(KEY_CALENDAR_SPACES, EverythingJson.encodeToString(cleaned))
-            .apply()
-    }
-
-    fun setLastEventCalendar(space: SpaceSelection, calendarId: Long) {
-        val current = load().lastEventCalendarBySpace.toMutableMap()
-        current[space.storageKey] = calendarId
-        prefs.edit()
-            .putString(KEY_LAST_EVENT_CALENDARS, EverythingJson.encodeToString(current))
-            .apply()
+    fun setLastEventCalendarId(calendarId: Long) {
+        prefs.edit().putLong(KEY_LAST_EVENT_CALENDAR_ID, calendarId).apply()
     }
 
     fun setSummaryExpanded(key: SummaryCardKey, expanded: Boolean) {
@@ -119,9 +70,7 @@ class UiPreferencesStore(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "everything_ui_prefs"
-        private const val KEY_SELECTED_SPACE_ID = "selected_space_id"
-        private const val KEY_CALENDAR_SPACES = "calendar_space_map"
-        private const val KEY_LAST_EVENT_CALENDARS = "last_event_calendar_by_space"
+        private const val KEY_LAST_EVENT_CALENDAR_ID = "last_event_calendar_id"
         private const val KEY_REMOVED_EVENTS = "removed_event_copies"
         private const val KEY_EXPANDED_SUMMARY_CARDS = "expanded_summary_cards"
         private const val REMOVED_KEEP_MS = 24 * 60 * 60 * 1000L

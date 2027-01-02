@@ -131,6 +131,14 @@ internal class ProfileController(
         uiState.update { it.copy(showProfileEditSheet = false, profileSheetError = null) }
     }
 
+    fun openPurposeEditSheet() {
+        uiState.update { it.copy(showPurposeEditSheet = true, profileSheetError = null) }
+    }
+
+    fun closePurposeEditSheet() {
+        uiState.update { it.copy(showPurposeEditSheet = false, profileSheetError = null) }
+    }
+
     fun saveBirthDate(isoDate: String) {
         val trimmed = isoDate.trim()
         val field = if (trimmed.isEmpty()) TriState.Clear else TriState.Value(trimmed)
@@ -142,7 +150,13 @@ internal class ProfileController(
         successMessage: String = "Details saved",
     ) {
         if (patch.isEmpty()) {
-            uiState.update { it.copy(showProfileEditSheet = false, profileSheetError = null) }
+            uiState.update {
+                it.copy(
+                    showProfileEditSheet = false,
+                    showPurposeEditSheet = false,
+                    profileSheetError = null,
+                )
+            }
             return
         }
         val config = uiState.value.config
@@ -160,6 +174,7 @@ internal class ProfileController(
                             profileSaving = false,
                             profileError = null,
                             showProfileEditSheet = false,
+                            showPurposeEditSheet = false,
                             profileSheetError = null,
                             transientMessage = successMessage,
                         )
@@ -173,6 +188,7 @@ internal class ProfileController(
                                 profileSaving = false,
                                 profileError = null,
                                 showProfileEditSheet = false,
+                                showPurposeEditSheet = false,
                                 profileSheetError = null,
                             )
                         }

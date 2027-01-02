@@ -105,7 +105,6 @@ class TimeDaySwipeUiTest {
             EverythingTheme(darkTheme = false) {
                 TimeScreen(
                     state = uiState,
-                    onOpenSpaces = {},
                     onTimeDateChange = { date ->
                         changes += date
                         uiState = uiState.copy(timeSelectedDate = date)
@@ -191,7 +190,6 @@ class TimeDaySwipeUiTest {
                         events = listOf(event),
                         calendars = demoCalendars(),
                     ),
-                    onOpenSpaces = {},
                     onRequestCalendarPermission = {},
                     onEventClick = { clickedEvent = it },
                     onBlockClick = { clickedBlock = it },
@@ -256,7 +254,6 @@ class TimeDaySwipeUiTest {
                         blocks = listOf(block),
                         calendars = demoCalendars(),
                     ),
-                    onOpenSpaces = {},
                     onRequestCalendarPermission = {},
                     onBlockClick = { clickedBlock = it },
                     onBlockMoveOrResize = { movedBlock, date, range ->
