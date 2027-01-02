@@ -4,9 +4,7 @@ use crate::features::money::repo;
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
 use chrono::{DateTime, SecondsFormat, Utc};
-use everything_domain::{
-    MoneyNotification, MoneyStatement, MoneyStatementMeta, MoneySummary, TokenScope,
-};
+use everything_domain::{MoneyNotification, MoneyStatement, MoneyStatementMeta, TokenScope};
 use uuid::Uuid;
 
 const MAX_BATCH_ITEMS: usize = 100;
@@ -161,8 +159,4 @@ pub async fn get_statement(state: &AppState, id: &str) -> Result<MoneyStatement,
         .read(move |conn| repo::get_statement(conn, &id))
         .await?
         .ok_or_else(|| AppError::NotFound("statement not found".to_string()))
-}
-
-pub async fn get_summary(state: &AppState) -> Result<MoneySummary, AppError> {
-    state.read(repo::get_summary).await
 }

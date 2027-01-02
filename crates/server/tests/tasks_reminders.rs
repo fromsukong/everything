@@ -29,13 +29,18 @@ fn v6_migration_from_v5_keeps_existing_rows_and_is_idempotent()
             rev INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, updated_at TEXT NOT NULL,
             CHECK (end_iso > start_iso)
          );
+         CREATE TABLE money_statements (
+            id TEXT PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE, filename TEXT NOT NULL,
+            source_package TEXT, page_count INTEGER NOT NULL CHECK (page_count >= 1),
+            text TEXT NOT NULL, received_at TEXT NOT NULL, deleted_at TEXT
+         );
          PRAGMA user_version = 5;",
     )?;
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
 
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 7);
+    assert_eq!(ver, 8);
 
     let (title, notify, planned_date, planned_time, repeat_rule, anchor): (
         String,

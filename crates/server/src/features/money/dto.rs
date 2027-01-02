@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 pub struct NewNotificationInput {
@@ -54,6 +54,28 @@ pub struct NotificationsQuery {
 #[serde(rename_all = "camelCase")]
 pub struct StatementsQuery {
     pub limit: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SummaryQuery {
+    pub months: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransactionsQuery {
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReparseResult {
+    pub parsed: usize,
+    pub failed: usize,
+    pub unsupported: usize,
 }
 
 #[derive(Deserialize)]

@@ -32,13 +32,18 @@ fn v7_migration_from_v6_keeps_existing_rows_and_is_idempotent()
             '2027-01-05T09:00:00+07:00', '2027-01-05T10:30:00+07:00',
             2, '2027-01-05T00:00:00Z'
          );
+         CREATE TABLE money_statements (
+            id TEXT PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE, filename TEXT NOT NULL,
+            source_package TEXT, page_count INTEGER NOT NULL CHECK (page_count >= 1),
+            text TEXT NOT NULL, received_at TEXT NOT NULL, deleted_at TEXT
+         );
          PRAGMA user_version = 6;",
     )?;
     db::migrations::apply(&conn)?;
     db::migrations::apply(&conn)?;
 
     let ver: i64 = conn.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
-    assert_eq!(ver, 7);
+    assert_eq!(ver, 8);
 
     let (title, start_iso, end_iso, repeat_rule, rev): (
         String,

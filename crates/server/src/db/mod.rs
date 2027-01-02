@@ -4,6 +4,7 @@ pub mod schema_v4;
 pub mod schema_v5;
 pub mod schema_v6;
 pub mod schema_v7;
+pub mod schema_v8;
 pub mod seed;
 
 use rusqlite::{Connection, OpenFlags};

@@ -1,7 +1,9 @@
 use crate::error::AppError;
 use crate::features::money::dto::{
-    NotificationsQuery, PostNotificationsBody, PostStatementBody, StatementsQuery,
+    NotificationsQuery, PostNotificationsBody, PostStatementBody, StatementsQuery, SummaryQuery,
+    TransactionsQuery,
 };
+use crate::features::money::ledger_service;
 use crate::features::money::service::{self, NewNotificationInput, NewStatementInput};
 use crate::middleware::auth::VerifiedToken;
 use crate::state::AppState;
@@ -30,6 +32,8 @@ pub fn router() -> Router<AppState> {
             get(list_statements).merge(post_statement_route),
         )
         .route("/money/statements/{id}", get(get_statement))
+        .route("/money/reparse", post(reparse))
+        .route("/money/transactions", get(list_transactions))
         .route("/money/summary", get(summary))
 }
 
@@ -123,12 +127,40 @@ async fn get_statement(
     Ok(Json(json!({ "statement": statement })))
 }
 
-async fn summary(
+async fn reparse(
     State(state): State<AppState>,
     Extension(token): Extension<VerifiedToken>,
 ) -> Result<Json<Value>, AppError> {
+    token.require_scope(TokenScope::WriteMoney, "write:money")?;
+    let result = ledger_service::reparse_statements(&state).await?;
+    let payload = serde_json::to_value(result)
+        .map_err(|err| AppError::Internal(format!("serialize reparse result failed: {err}")))?;
+    Ok(Json(payload))
+}
+
+async fn list_transactions(
+    State(state): State<AppState>,
+    Extension(token): Extension<VerifiedToken>,
+    Query(query): Query<TransactionsQuery>,
+) -> Result<Json<Value>, AppError> {
     token.require_scope(TokenScope::ReadMoney, "read:money")?;
-    let data = service::get_summary(&state).await?;
+    let transactions = ledger_service::list_transactions(
+        &state,
+        query.from.as_deref(),
+        query.to.as_deref(),
+        query.limit,
+    )
+    .await?;
+    Ok(Json(json!({ "transactions": transactions })))
+}
+
+async fn summary(
+    State(state): State<AppState>,
+    Extension(token): Extension<VerifiedToken>,
+    Query(query): Query<SummaryQuery>,
+) -> Result<Json<Value>, AppError> {
+    token.require_scope(TokenScope::ReadMoney, "read:money")?;
+    let data = ledger_service::get_summary(&state, query.months).await?;
     let payload = serde_json::to_value(data)
         .map_err(|err| AppError::Internal(format!("serialize money summary failed: {err}")))?;
     Ok(Json(payload))

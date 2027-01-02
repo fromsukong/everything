@@ -21,6 +21,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root_id = env_non_empty("PARA_DRIVE_ROOT_ID");
     let (writer, reader) = db::open_pool(&db_path)?;
     let state = AppState::with_pool(writer, reader, origins, root_id);
+    let _ = everything_server::features::money::ledger_service::backfill_unparsed(&state).await?;
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
     eprintln!("everything-server listening on http://{bind_addr}");
     axum::serve(listener, app::build_router(state.clone()))

@@ -1,5 +1,7 @@
 use crate::error::AppError;
-use everything_domain::{MoneyNotification, MoneyStatement, MoneyStatementMeta, MoneySummary};
+use everything_domain::{
+    MoneyNotification, MoneyStatement, MoneyStatementMeta, MoneyTransactionView, account_tail,
+};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 const NOTIF_COLS: &str = "id, device_id, external_id, package, posted_at, title, body, received_at";
@@ -113,6 +115,7 @@ pub fn insert_statement(
         ],
     )?;
     if changed == 1 {
+        super::parse_repo::parse_and_store_in_tx(&tx, &record.id, &record.text)?;
         tx.commit()?;
         return Ok((
             MoneyStatementMeta {
@@ -157,21 +160,36 @@ pub fn get_statement(conn: &Connection, id: &str) -> Result<Option<MoneyStatemen
         .map_err(AppError::from)
 }
 
-pub fn get_summary(conn: &Connection) -> Result<MoneySummary, AppError> {
-    let (notification_count, last_notification_at): (i64, Option<String>) = conn.query_row(
-        "SELECT COUNT(*), MAX(posted_at) FROM money_notifications WHERE deleted_at IS NULL",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+pub fn list_transactions(
+    conn: &Connection,
+    from: Option<&str>,
+    to: Option<&str>,
+    limit: i64,
+) -> Result<Vec<MoneyTransactionView>, AppError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT t.id, t.occurred_at, t.amount_satang, t.balance_satang,
+                t.description, t.counterparty, t.kind, t.account
+         FROM money_transactions t
+         JOIN money_statements s ON s.id = t.statement_id
+         WHERE t.deleted_at IS NULL
+           AND s.deleted_at IS NULL
+           AND (?1 IS NULL OR substr(t.occurred_at, 1, 10) >= ?1)
+           AND (?2 IS NULL OR substr(t.occurred_at, 1, 10) <= ?2)
+         ORDER BY t.occurred_at DESC, t.id ASC
+         LIMIT ?3",
     )?;
-    let (statement_count, last_statement_at): (i64, Option<String>) = conn.query_row(
-        "SELECT COUNT(*), MAX(received_at) FROM money_statements WHERE deleted_at IS NULL",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    Ok(MoneySummary {
-        notification_count,
-        statement_count,
-        last_notification_at,
-        last_statement_at,
-    })
+    let rows = stmt.query_map(params![from, to, limit], |r| {
+        let acct: String = r.get(7)?;
+        Ok(MoneyTransactionView {
+            id: r.get(0)?,
+            occurred_at: r.get(1)?,
+            amount_satang: r.get(2)?,
+            balance_satang: r.get(3)?,
+            description: r.get(4)?,
+            counterparty: r.get(5)?,
+            kind: r.get(6)?,
+            account_tail: account_tail(&acct),
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
 }

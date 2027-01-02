@@ -1,6 +1,9 @@
 pub mod blocks;
 pub mod drive_guard;
 pub mod health;
+pub mod kplus;
+pub mod kplus_details;
+mod kplus_header;
 pub mod models;
 pub mod money;
 pub mod repeat;
@@ -16,12 +19,22 @@ pub use health::{
     BodyMetric, HealthSummary, SleepNight, SleepSession, derive_sleep_night_for_session,
     derive_sleep_nights,
 };
+pub use kplus::{
+    KPlusErrorCode, KPlusParseError, ParsedStatement, ParsedTransaction, is_kplus_statement,
+    parse_kplus_statement,
+};
+pub use kplus_details::{
+    TransactionKind, account_tail, classify_kind, extract_counterparty, is_own_account,
+};
 pub use models::{
     CalendarEvent, CalendarLayer, CalendarSource, CalendarView, ExternalTaskUpsert, ParaItem,
     ParaStatus, ParaType, PlanBlock, Task, TaskItem, TaskStatus, TokenScope, local_day_bkk,
     sleep_night_bkk,
 };
-pub use money::{MoneyNotification, MoneyStatement, MoneyStatementMeta, MoneySummary};
+pub use money::{
+    MoneyAccountSummary, MoneyMonthSummary, MoneyNotification, MoneyPayeeSummary, MoneyStatement,
+    MoneyStatementMeta, MoneySummary, MoneyTransactionView,
+};
 pub use repeat::{
     RepeatRule, advance_date, days_in_month, is_leap_year, next_occurrence, parse_hhmm,
     parse_iso_date,
