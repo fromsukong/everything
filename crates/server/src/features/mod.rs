@@ -6,4 +6,5 @@ pub mod mcp;
 pub mod money;
 pub mod para;
 pub mod tasks;
+pub mod timeline;
 pub mod today;

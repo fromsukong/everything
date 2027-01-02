@@ -6,6 +6,7 @@ import {
   TaskSchema,
   type TaskStatus,
 } from '@everything/api-contract';
+import { type ActualBlock, parseTimeline } from './actual';
 import { formatIsoDateKey } from './bkk';
 import { type ServerConfig, isAllowedServerUrl, normalizeBaseUrl } from './config';
 import { type MoneyMonth, parseMoneyMonth } from './money';
@@ -416,6 +417,18 @@ export function createApiClient(config: ServerConfig) {
         }
         throw error;
       }
+    },
+
+    async getTimeline(date: string): Promise<ActualBlock[]> {
+      const params = new URLSearchParams({ date });
+      const payload = await request(`/v1/activity/timeline?${params.toString()}`, {
+        method: 'GET',
+      });
+      const blocks = parseTimeline(payload);
+      if (!blocks) {
+        throw new ApiError(502, 'Unexpected response from GET /v1/activity/timeline.');
+      }
+      return blocks;
     },
 
     async getMoneyMonth(month: string, space: string): Promise<MoneyMonth> {

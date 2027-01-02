@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ActualSpan } from '$lib/actual';
   import { formatTimeRange } from '$lib/bkk';
   import { layoutOverlappingItems } from '$lib/layout';
   import type {
@@ -7,6 +8,7 @@
     PlanBlockOccurrence,
     PopoverAnchor,
   } from '$lib/types';
+  import ActualLane from './ActualLane.svelte';
 
   interface DragGhost {
     dateKey: string;
@@ -39,6 +41,9 @@
     onTaskDragOver: (e: DragEvent, dateKey: string) => void;
     onTaskDrop: (e: DragEvent, dateKey: string) => void;
     onTaskDragLeave: (e: DragEvent, dateKey: string) => void;
+    /** `null` when the Actual lane is off. */
+    actualSpans: ActualSpan[] | null;
+    onSelectActual: (span: ActualSpan, dateKey: string, anchor: PopoverAnchor) => void;
   }
 
   let {
@@ -57,6 +62,8 @@
     onTaskDragOver,
     onTaskDrop,
     onTaskDragLeave,
+    actualSpans,
+    onSelectActual,
   }: Props = $props();
 
   const hours = Array.from({ length: 24 }, (_, i) => i);
@@ -82,14 +89,14 @@
   function itemStyle(startMin: number, endMin: number, col: number, totalCols: number): string {
     const top = startMin * pxPerMin;
     const height = Math.max(16, (endMin - startMin) * pxPerMin - 2);
-    const widthPct = 100 / totalCols;
-    const leftPct = col * widthPct;
-    return `top: ${top}px; height: ${height}px; left: calc(${leftPct}% + 2px); width: calc(${widthPct}% - 4px);`;
+    // The plan shares the column with the Actual lane when that is on.
+    const plan = '(100% - var(--lane-w, 0px))';
+    return `top: ${top}px; height: ${height}px; left: calc(${plan} * ${col / totalCols} + 2px); width: calc(${plan} / ${totalCols} - 4px);`;
   }
 </script>
 
 <div
-  class="day-col"
+  class={['day-col', { 'with-actual': actualSpans !== null }]}
   data-date={dateKey}
   data-col={colIndex}
   role="gridcell"
@@ -183,6 +190,10 @@
     {/if}
   {/each}
 
+  {#if actualSpans !== null}
+    <ActualLane {dateKey} spans={actualSpans} {pxPerMin} onSelect={onSelectActual} />
+  {/if}
+
   {#if ghost && ghost.dateKey === dateKey}
     <div
       class={['drag-ghost', `ghost-${ghost.kind}`]}
@@ -213,6 +224,10 @@
     border-right: none;
   }
 
+  .day-col.with-actual {
+    --lane-w: clamp(30px, 30%, 220px);
+  }
+
   .hour-slot {
     position: absolute;
     left: 0;
@@ -233,7 +248,7 @@
   .project-strip {
     position: absolute;
     left: 2px;
-    right: 2px;
+    right: calc(var(--lane-w, 0px) + 2px);
     border-radius: 6px;
     background: var(--strip-bg);
     border: 1px solid var(--strip-border);
@@ -352,7 +367,7 @@
   .drag-ghost {
     position: absolute;
     left: 2px;
-    right: 2px;
+    right: calc(var(--lane-w, 0px) + 2px);
     border-radius: 6px;
     background: color-mix(in srgb, var(--accent) 22%, var(--surface));
     border: 1.5px solid var(--accent);

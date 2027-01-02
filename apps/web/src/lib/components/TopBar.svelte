@@ -18,6 +18,9 @@
     onPrev: () => void;
     onNext: () => void;
     onChangeView?: (view: CalendarViewMode) => void;
+    showActual?: boolean;
+    /** Calendar day and week only: omit to hide the Actual toggle. */
+    onToggleActual?: () => void;
     onChangeSpace: (key: string) => void;
     onOpenSettings: () => void;
   }
@@ -35,6 +38,8 @@
     onPrev,
     onNext,
     onChangeView,
+    showActual = false,
+    onToggleActual,
     onChangeSpace,
     onOpenSettings,
   }: Props = $props();
@@ -72,6 +77,18 @@
         <span class="status-full">{statusLabel}</span>
         <span class="status-short">{shortStatusLabel}</span>
       </span>
+    {/if}
+
+    {#if onToggleActual}
+      <button
+        type="button"
+        class={['actual-btn', { active: showActual }]}
+        aria-pressed={showActual}
+        onclick={onToggleActual}
+        title="Show what actually happened beside the plan"
+      >
+        Actual
+      </button>
     {/if}
 
     {#if view !== undefined}
@@ -272,6 +289,29 @@
     color: var(--accent-text);
   }
 
+  .actual-btn {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .actual-btn:hover:not(.active) {
+    background: var(--surface-hover);
+  }
+
+  .actual-btn.active {
+    border-color: transparent;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+
   .space-wrap {
     display: inline-flex;
     align-items: center;
@@ -314,7 +354,8 @@
       padding-right: 9px;
     }
 
-    .today-btn {
+    .today-btn,
+    .actual-btn {
       padding: 0 12px;
     }
 

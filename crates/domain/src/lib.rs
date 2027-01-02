@@ -12,6 +12,11 @@ pub mod money_ledger_types;
 pub mod money_notif;
 mod money_pairing;
 pub mod repeat;
+pub mod timeline;
+mod timeline_apps;
+mod timeline_events;
+mod timeline_evidence;
+mod timeline_signals;
 
 pub use blocks::{
     BlockRepeatRule, MAX_BLOCK_DURATION_SECS, MAX_BLOCK_RANGE_DAYS, PlanBlockOccurrence,
@@ -58,3 +63,7 @@ pub use repeat::{
     RepeatRule, advance_date, days_in_month, is_leap_year, next_occurrence, parse_hhmm,
     parse_iso_date,
 };
+pub use timeline::{
+    PlannedItem, PlannedSource, TimelineBlock, TimelineCategory, TimelineInput, derive_timeline,
+};
+pub use timeline_events::{ActivityRecord, Fix, Signal, web_domain};

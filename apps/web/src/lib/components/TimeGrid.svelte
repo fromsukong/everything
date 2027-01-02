@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Task } from '@everything/api-contract';
   import { onMount } from 'svelte';
+  import type { ActualSpan } from '$lib/actual';
   import { formatDayHeaderParts, formatHourLabel, minutesToHHMM } from '$lib/bkk';
   import { computeDragCreate, computeDragMove, computeDragResize, snapMinutesTo15 } from '$lib/layout';
   import type { DaySchedule, PlanBlockOccurrence, PopoverAnchor } from '$lib/types';
@@ -21,6 +22,9 @@
     onCommitMove: (block: PlanBlockOccurrence, newDate: string, startMin: number, endMin: number, anchor: PopoverAnchor) => void;
     onCommitResize: (block: PlanBlockOccurrence, startMin: number, newEndMin: number, anchor: PopoverAnchor) => void;
     onDropTask: (task: Task, dateKey: string, startMin: number, endMin: number) => void;
+    /** What happened per date; `null` hides the Actual lane. */
+    actual: Map<string, ActualSpan[]> | null;
+    onSelectActual: (span: ActualSpan, dateKey: string, anchor: PopoverAnchor) => void;
   }
 
   let {
@@ -35,6 +39,8 @@
     onCommitMove,
     onCommitResize,
     onDropTask,
+    actual,
+    onSelectActual,
   }: Props = $props();
 
   type ActiveDrag =
@@ -390,6 +396,8 @@
             {selectedBlockKey}
             {draggingBlockKey}
             ghost={dragGhost}
+            actualSpans={actual && dh.dateKey <= todayKey ? (actual.get(dh.dateKey) ?? []) : null}
+            {onSelectActual}
             onColumnPointerDown={handleColumnPointerDown}
             onBlockPointerDown={handleBlockPointerDown}
             onBlockClick={onSelectBlock}

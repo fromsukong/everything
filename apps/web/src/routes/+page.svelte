@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ParaItem, Task } from '@everything/api-contract';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { type ActualSpan, actualDaysToLoad, actualErrorMessage, toDaySpans } from '$lib/actual';
   import { ApiError, createApiClient } from '$lib/api';
   import {
     addDays,
@@ -15,6 +16,7 @@
     startOfWeekMonday,
     visibleRangeForView,
   } from '$lib/bkk';
+  import ActualPopover from '$lib/components/ActualPopover.svelte';
   import BlockPopover from '$lib/components/BlockPopover.svelte';
   import MonthGrid from '$lib/components/MonthGrid.svelte';
   import SettingsModal from '$lib/components/SettingsModal.svelte';
@@ -26,11 +28,13 @@
     clearConfig,
     clearSnapshot,
     loadConfig,
+    loadShowActual,
     loadShowAllCalendars,
     loadSnapshot,
     loadStoredSpaceKey,
     loadTauriConfig,
     saveConfig,
+    saveShowActual,
     saveShowAllCalendars,
     saveSnapshot,
     saveStoredSpaceKey,
@@ -81,6 +85,15 @@
   let bannerTimer: ReturnType<typeof setTimeout> | null = null;
   let lastFetchedRange = $state('');
 
+  // Private activity data: kept in memory only, never in the saved snapshot.
+  let showActual = $state(false);
+  let actualByDate = $state.raw(new Map<string, ActualSpan[]>());
+  let actualNotice = $state<string | null>(null);
+  let actualSelection = $state<{ span: ActualSpan; dateKey: string; anchor: PopoverAnchor } | null>(
+    null,
+  );
+  let actualRequest = 0;
+
   const activeProjects = $derived(activeProjectsOf(paraItems));
   const activeAreas = $derived(activeAreasOf(paraItems));
   const space = $derived<SpaceSelection>(decodeStoredSpace(rawSpaceKey, paraItems));
@@ -96,6 +109,12 @@
     }
     return buildMonthGrid(anchorDate).flat();
   });
+
+  const actualOn = $derived(showActual && view !== 'month');
+  /** Changes whenever other days need to be loaded for the lane. */
+  const actualKey = $derived(
+    actualOn ? `${visibleRange.from}:${visibleRange.to}:${todayKey}` : '',
+  );
 
   const schedules = $derived.by(() => {
     const map = new Map<string, DaySchedule>();
@@ -239,6 +258,39 @@
     }
   }
 
+  async function refreshActual(activeConfig: ServerConfig | null = config): Promise<void> {
+    if (!activeConfig || !actualOn) return;
+    const days = actualDaysToLoad(visibleDays, todayKey);
+    const request = ++actualRequest;
+    const client = createApiClient(activeConfig);
+    const results = await Promise.allSettled(days.map((day) => client.getTimeline(day)));
+    if (request !== actualRequest) return;
+
+    const next = new Map<string, ActualSpan[]>();
+    let notice: string | null = null;
+    results.forEach((result, i) => {
+      const day = days[i] ?? '';
+      if (result.status === 'fulfilled') {
+        next.set(day, toDaySpans(result.value, day));
+        return;
+      }
+      const error = result.reason instanceof ApiError ? result.reason : null;
+      notice = actualErrorMessage(error?.status ?? 0, error?.message ?? '');
+      // Offline keeps what was already on screen; any other refusal clears it.
+      const kept = error?.isNetwork ? actualByDate.get(day) : undefined;
+      if (kept) next.set(day, kept);
+    });
+    actualByDate = next;
+    actualNotice = notice;
+  }
+
+  function forgetActual(): void {
+    actualRequest += 1;
+    actualByDate = new Map();
+    actualNotice = null;
+    actualSelection = null;
+  }
+
   function applyOptimistic(mutations: readonly BlockMutation[]): PlanBlockOccurrence[] {
     let next = [...blocks];
     for (const mut of mutations) {
@@ -342,6 +394,7 @@
     overrideDate?: string,
   ): void {
     selectedBlock = block;
+    actualSelection = null;
     popover = {
       mode: 'edit',
       anchor,
@@ -439,12 +492,13 @@
 
   function handleGlobalKeydown(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
-      if (popover) popover = null;
+      if (actualSelection) actualSelection = null;
+      else if (popover) popover = null;
       else if (settingsOpen) settingsOpen = false;
       else selectedBlock = null;
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey || settingsOpen || popover) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || settingsOpen || popover || actualSelection) return;
     const target = e.target as HTMLElement | null;
     if (
       target &&
@@ -494,6 +548,7 @@
 
   async function handleSaveConfig(next: ServerConfig): Promise<void> {
     saveConfig(next);
+    forgetActual();
     config = next;
     await refreshRange(next, true);
   }
@@ -501,6 +556,7 @@
   function handleClearConfig(): void {
     clearConfig();
     clearSnapshot();
+    forgetActual();
     config = null;
     blocks = [];
     calendars = [];
@@ -517,7 +573,12 @@
     }
   });
 
+  $effect(() => {
+    if (actualKey && config) untrack(() => void refreshActual());
+  });
+
   onMount(() => {
+    showActual = loadShowActual();
     rawSpaceKey = loadStoredSpaceKey();
     showAllCalendars = loadShowAllCalendars();
     const cached = loadSnapshot();
@@ -538,6 +599,7 @@
     const reload = () => {
       if (config && !document.hidden && !popover && !draggedTask) {
         void refreshRange(config, true, true);
+        void refreshActual(config);
       }
     };
     const reloadTimer = globalThis.setInterval(reload, 60_000);
@@ -579,6 +641,14 @@
     onPrev={() => stepPeriod(-1)}
     onNext={() => stepPeriod(1)}
     onChangeView={(next) => (view = next)}
+    {showActual}
+    onToggleActual={view === 'month'
+      ? undefined
+      : () => {
+          showActual = !showActual;
+          saveShowActual(showActual);
+          actualSelection = null;
+        }}
     onChangeSpace={(key) => {
       rawSpaceKey = key;
       saveStoredSpaceKey(key);
@@ -619,6 +689,10 @@
         </div>
       {/if}
 
+      {#if actualOn && actualNotice}
+        <div class="actual-notice" role="status">{actualNotice}</div>
+      {/if}
+
       {#if view === 'month'}
         <MonthGrid
           {anchorDate}
@@ -642,6 +716,11 @@
           onCommitMove={handleCommitMove}
           onCommitResize={handleCommitResize}
           onDropTask={handleDropTask}
+          actual={actualOn && !(actualNotice && actualByDate.size === 0) ? actualByDate : null}
+          onSelectActual={(span, dateKey, anchor) => {
+            popover = null;
+            actualSelection = { span, dateKey, anchor };
+          }}
         />
       {/if}
     </main>
@@ -657,6 +736,15 @@
     onClose={() => (popover = null)}
     onSave={handlePopoverSave}
     onDelete={handlePopoverDelete}
+  />
+{/if}
+
+{#if actualSelection && actualOn}
+  <ActualPopover
+    span={actualSelection.span}
+    dateKey={actualSelection.dateKey}
+    anchor={actualSelection.anchor}
+    onClose={() => (actualSelection = null)}
   />
 {/if}
 
@@ -717,6 +805,16 @@
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
+  }
+
+  .actual-notice {
+    padding: 8px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--danger-border);
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 13px;
+    flex-shrink: 0;
   }
 
   .toast-error {
