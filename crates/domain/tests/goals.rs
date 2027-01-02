@@ -339,3 +339,11 @@ fn spend_habit_and_steps_goals() {
     assert_eq!(sp.percent, Some(50));
     assert_eq!(sp.pace, GoalPace::OnTrack);
 }
+
+#[test]
+fn weight_goal_with_one_reading_and_no_deadline_has_no_pace_yet() {
+    let one = [weight("w1", 72.0, "2027-01-02T08:00:00+07:00")];
+    let p = evaluate_weight_goal(&one, d("2027-01-02"), None, 68.0, d("2027-01-02"));
+    assert_eq!(p.pace, GoalPace::NoData);
+    assert_eq!(p.percent, Some(0));
+}

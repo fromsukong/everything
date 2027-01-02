@@ -50,13 +50,14 @@ pub fn evaluate_weight_goal(
             .then_with(|| a.1.id.cmp(&b.1.id))
     });
 
-    let start_kg = rows
+    let start_index = rows
         .iter()
-        .find(|(d, _)| *d >= start_date)
-        .or_else(|| rows.iter().rev().find(|(d, _)| *d < start_date))
-        .map(|(_, m)| m.value_num)
-        .unwrap_or(rows[0].1.value_num);
-    let current_kg = rows.last().map(|(_, m)| m.value_num).unwrap_or(start_kg);
+        .position(|(d, _)| *d >= start_date)
+        .unwrap_or(rows.len() - 1);
+    let start_kg = rows[start_index].1.value_num;
+    let current_kg = rows[rows.len() - 1].1.value_num;
+    // With no later reading there is no movement to judge yet.
+    let only_start = start_index == rows.len() - 1;
 
     let (percent, pace) = if (start_kg - target_kg).abs() < 1e-9 {
         let reached = (current_kg - target_kg).abs() < 1e-6;
@@ -95,6 +96,8 @@ pub fn evaluate_weight_goal(
             } else {
                 GoalPace::Behind
             }
+        } else if only_start {
+            GoalPace::NoData
         } else if (losing && current_kg < start_kg) || (!losing && current_kg > start_kg) {
             GoalPace::OnTrack
         } else {
