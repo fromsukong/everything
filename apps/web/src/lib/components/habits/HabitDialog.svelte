@@ -7,6 +7,7 @@
     draftFromHabit,
     validateHabitDraft,
   } from '$lib/habits';
+  import TimeField24 from '../TimeField24.svelte';
 
   interface Props {
     habit: Habit | null;
@@ -161,14 +162,15 @@
         </div>
         <div class="field">
           <label for="habit-bed">In bed by (optional)</label>
-          <input
+          <TimeField24
             id="habit-bed"
-            class="tabular"
-            type="text"
-            placeholder="00:30"
-            bind:value={draft.bedBefore}
-            oninput={() => (localError = null)}
+            value={draft.bedBefore}
             disabled={saving}
+            ariaLabel="In bed by"
+            onCommit={(next) => {
+              draft.bedBefore = next;
+              localError = null;
+            }}
           />
         </div>
       </div>
@@ -304,6 +306,13 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface-subtle);
+    font-size: 14px;
+  }
+
+  .field :global(.time-field24) {
+    width: 100%;
+    height: 38px;
+    justify-content: center;
     font-size: 14px;
   }
 

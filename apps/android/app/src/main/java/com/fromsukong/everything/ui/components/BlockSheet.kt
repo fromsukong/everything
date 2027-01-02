@@ -1,6 +1,5 @@
 package com.fromsukong.everything.ui.components
 
-import android.app.TimePickerDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.calendar.DeviceCalendarInfo
@@ -42,8 +40,6 @@ import com.fromsukong.everything.domain.BlockEditScope
 import com.fromsukong.everything.domain.clampLengthMinutes
 import com.fromsukong.everything.domain.isQuickLengthPreset
 import com.fromsukong.everything.domain.parseBlockRepeatRule
-import com.fromsukong.everything.domain.parseClampedLengthMinutes
-import com.fromsukong.everything.domain.sanitizeLengthDigits
 import com.fromsukong.everything.domain.stepLengthMinutes
 import com.fromsukong.everything.ui.BlockSheetMode
 import com.fromsukong.everything.ui.BlockSheetState
@@ -70,7 +66,6 @@ fun BlockSheetContent(
     onCreateEvent: (NewCalendarEventDraft) -> Unit = {},
 ) {
     val colors = EverythingThemeTokens.colors
-    val context = LocalContext.current
     val existing = sheet.existing
     val isEditing = existing != null
     val isEventMode = !isEditing && sheet.mode == BlockSheetMode.EVENT
@@ -79,6 +74,9 @@ fun BlockSheetContent(
 
     val draftKey = sheet.initialDraft
     val initialDuration = clampLengthMinutes(draftKey.durationMinutes)
+    val initialOffStepMinute = remember(existing?.id, draftKey) {
+        (initialDuration % 60).takeIf { it % 5 != 0 }
+    }
     var scope by remember(existing?.id, existing?.date) { mutableStateOf(BlockEditScope.THIS_DAY) }
     var title by remember(existing?.id, draftKey) { mutableStateOf(draftKey.title) }
     var taskId by remember(existing?.id, draftKey) { mutableStateOf(draftKey.taskId) }
@@ -89,8 +87,7 @@ fun BlockSheetContent(
     var customLengthExpanded by remember(existing?.id, draftKey) {
         mutableStateOf(!isQuickLengthPreset(initialDuration))
     }
-    var hoursText by remember(existing?.id, draftKey) { mutableStateOf((initialDuration / 60).toString()) }
-    var minutesText by remember(existing?.id, draftKey) { mutableStateOf((initialDuration % 60).toString()) }
+    var showStartPicker by remember { mutableStateOf(false) }
     var repeat by remember(existing?.id, draftKey) { mutableStateOf(parseBlockRepeatRule(draftKey.repeat)) }
     var selectedCalendarId by remember(existing?.id, draftKey, writableCalendars, rememberedCalendarId) {
         mutableStateOf(defaultEventCalendarId(writableCalendars, rememberedCalendarId))
@@ -103,13 +100,7 @@ fun BlockSheetContent(
     val canSave = title.trim().isNotEmpty() && (!isEventMode || selectedCalendarId != null)
 
     val openStartPicker: () -> Unit = {
-        TimePickerDialog(
-            context,
-            { _, hour, minute -> startTime = LocalTime.of(hour, minute) },
-            startTime.hour,
-            startTime.minute,
-            true,
-        ).show()
+        showStartPicker = true
     }
 
     Column(
@@ -255,38 +246,19 @@ fun BlockSheetContent(
                     startTime = startTime,
                     durationMinutes = durationMinutes,
                     customExpanded = customLengthExpanded,
-                    hoursText = hoursText,
-                    minutesText = minutesText,
+                    preservedOffStepMinute = initialOffStepMinute,
                     onSelectPreset = { preset ->
-                        val clamped = clampLengthMinutes(preset)
-                        durationMinutes = clamped
-                        hoursText = (clamped / 60).toString()
-                        minutesText = (clamped % 60).toString()
+                        durationMinutes = clampLengthMinutes(preset)
                         customLengthExpanded = false
                     },
                     onToggleCustom = {
-                        if (!customLengthExpanded) {
-                            hoursText = (durationMinutes / 60).toString()
-                            minutesText = (durationMinutes % 60).toString()
-                        }
                         customLengthExpanded = !customLengthExpanded
                     },
-                    onHoursChange = { raw ->
-                        val clean = sanitizeLengthDigits(raw)
-                        hoursText = clean
-                        parseClampedLengthMinutes(clean, minutesText)?.let { durationMinutes = it }
-                    },
-                    onMinutesChange = { raw ->
-                        val clean = sanitizeLengthDigits(raw)
-                        minutesText = clean
-                        parseClampedLengthMinutes(hoursText, clean)?.let { durationMinutes = it }
+                    onDurationChange = { next ->
+                        durationMinutes = clampLengthMinutes(next)
                     },
                     onStep = { delta ->
-                        val base = parseClampedLengthMinutes(hoursText, minutesText) ?: durationMinutes
-                        val next = stepLengthMinutes(base, delta)
-                        durationMinutes = next
-                        hoursText = (next / 60).toString()
-                        minutesText = (next % 60).toString()
+                        durationMinutes = stepLengthMinutes(durationMinutes, delta)
                     },
                 )
             } else {
@@ -328,9 +300,7 @@ fun BlockSheetContent(
                 color = if (canSave) colors.accent else colors.muted,
                 modifier = Modifier
                     .clickable(enabled = canSave) {
-                        val finalDuration = clampLengthMinutes(
-                            parseClampedLengthMinutes(hoursText, minutesText) ?: durationMinutes,
-                        )
+                        val finalDuration = clampLengthMinutes(durationMinutes)
                         if (isEventMode) {
                             val calId = selectedCalendarId ?: return@clickable
                             onCreateEvent(
@@ -361,5 +331,17 @@ fun BlockSheetContent(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
+    }
+
+    if (showStartPicker) {
+        Time24WheelDialog(
+            title = "Start time",
+            initialTime = startTime,
+            onDismiss = { showStartPicker = false },
+            onConfirm = { picked ->
+                startTime = picked
+                showStartPicker = false
+            },
+        )
     }
 }

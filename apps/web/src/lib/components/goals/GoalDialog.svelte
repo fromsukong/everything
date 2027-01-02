@@ -9,6 +9,8 @@
     validateGoalDraft,
   } from '$lib/goals';
   import type { Habit, HabitKind, UpsertHabitBody } from '$lib/habits';
+  import DatePicker from '../DatePicker.svelte';
+  import TimeField24 from '../TimeField24.svelte';
 
   interface Props {
     goal: Goal | null;
@@ -123,7 +125,13 @@
       </div>
       <div class="field">
         <label for="goal-target-date">Target date (optional)</label>
-        <input id="goal-target-date" type="date" bind:value={draft.targetDate} disabled={saving} />
+        <DatePicker
+          id="goal-target-date"
+          bind:value={draft.targetDate}
+          todayKey={todayIso}
+          disabled={saving}
+          ariaLabel="Target date"
+        />
       </div>
     </div>
 
@@ -144,7 +152,14 @@
         </div>
         <div class="field">
           <label for="goal-start-date">Start date</label>
-          <input id="goal-start-date" type="date" bind:value={draft.startDate} disabled={saving} />
+          <DatePicker
+            id="goal-start-date"
+            bind:value={draft.startDate}
+            todayKey={todayIso}
+            required
+            disabled={saving}
+            ariaLabel="Start date"
+          />
         </div>
       </div>
     {:else if draft.measureKind === 'save'}
@@ -155,7 +170,14 @@
         </div>
         <div class="field">
           <label for="goal-start-date">Count from</label>
-          <input id="goal-start-date" type="date" bind:value={draft.startDate} disabled={saving} />
+          <DatePicker
+            id="goal-start-date"
+            bind:value={draft.startDate}
+            todayKey={todayIso}
+            required
+            disabled={saving}
+            ariaLabel="Count from"
+          />
         </div>
       </div>
     {:else if draft.measureKind === 'spend'}
@@ -238,7 +260,16 @@
               </div>
               <div class="field">
                 <label for="new-habit-bed">In bed by (24-hour)</label>
-                <input id="new-habit-bed" type="text" placeholder="00:30" bind:value={draft.newHabit.bedBefore} disabled={saving} />
+                <TimeField24
+                  id="new-habit-bed"
+                  value={draft.newHabit.bedBefore}
+                  disabled={saving}
+                  ariaLabel="In bed by"
+                  onCommit={(next) => {
+                    draft.newHabit.bedBefore = next;
+                    localError = null;
+                  }}
+                />
               </div>
             </div>
           {:else}
@@ -252,7 +283,14 @@
     {:else}
       <div class="field">
         <label for="goal-start-date">Start date</label>
-        <input id="goal-start-date" type="date" bind:value={draft.startDate} disabled={saving} />
+        <DatePicker
+          id="goal-start-date"
+          bind:value={draft.startDate}
+          todayKey={todayIso}
+          required
+          disabled={saving}
+          ariaLabel="Start date"
+        />
       </div>
     {/if}
 
@@ -387,6 +425,13 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface-subtle);
+    font-size: 14px;
+  }
+
+  .field :global(.time-field24) {
+    width: 100%;
+    height: 36px;
+    justify-content: center;
     font-size: 14px;
   }
 

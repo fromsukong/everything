@@ -3,8 +3,8 @@
   import type { CreateTaskRequest } from '$lib/api';
   import { addDays } from '$lib/bkk';
   import { parseQuickAdd, relativeDateLabel } from '$lib/tasks/rules';
+  import DatePicker from '../DatePicker.svelte';
   import TimeField24 from '../TimeField24.svelte';
-  import PickerInput from './PickerInput.svelte';
 
   interface Props {
     todayKey: string;
@@ -140,19 +140,19 @@
           </select>
         </label>
       {/if}
-      <label class="option">
+      <div class="option">
         <span>Plan</span>
-        <PickerInput type="date" value={planDate} oninput={(e) => (planDate = e.currentTarget.value)} />
-      </label>
+        <DatePicker compact {todayKey} ariaLabel="Plan date" bind:value={planDate} />
+      </div>
       <button type="button" class="quick" onclick={() => (planDate = todayKey)}>Today</button>
       <button type="button" class="quick" onclick={() => (planDate = addDays(todayKey, 1))}>
         Tomorrow
       </button>
-      <label class="option">
+      <div class="option">
         <span>Deadline</span>
-        <PickerInput type="date" value={dueDate} oninput={(e) => (dueDate = e.currentTarget.value)} />
-      </label>
-      <label class="option">
+        <DatePicker compact {todayKey} ariaLabel="Deadline" bind:value={dueDate} />
+      </div>
+      <div class="option">
         <span>Remind at</span>
         <TimeField24
           bind:this={timeField}
@@ -172,7 +172,7 @@
             timeError = '';
           }}
         />
-      </label>
+      </div>
       <label class="option">
         <span>Repeat</span>
         <select bind:value={repeat}>

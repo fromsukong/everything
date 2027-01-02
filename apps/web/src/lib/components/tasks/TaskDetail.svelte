@@ -119,7 +119,7 @@
     <div class="fields">
       <span class="field-label">Plan</span>
       <div class="field-controls">
-        <DateField type="date" label="Plan date" value={planned} onCommit={setPlan} />
+        <DateField type="date" label="Plan date" {todayKey} value={planned} onCommit={setPlan} />
         <span class="quicks">
           <button
             type="button"
@@ -143,6 +143,7 @@
         <DateField
           type="date"
           label="Deadline"
+          {todayKey}
           value={due}
           onCommit={(next) =>
             void submit(editWrite(api, taskId, { dueDate: next }), 'Could not change the deadline')}

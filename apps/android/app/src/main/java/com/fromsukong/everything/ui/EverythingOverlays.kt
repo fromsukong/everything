@@ -287,6 +287,7 @@ internal fun EverythingOverlays(
             GoalSheetContent(
                 sheet = sheet,
                 habits = state.habits,
+                today = state.todayBkk,
                 onSave = actions.onSaveGoal,
                 onDelete = actions.onDeleteGoal,
             )

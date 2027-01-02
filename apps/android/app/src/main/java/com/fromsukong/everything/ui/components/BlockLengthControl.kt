@@ -14,31 +14,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.data.formatDurationMinutes
 import com.fromsukong.everything.domain.LENGTH_STEP_MINUTES
 import com.fromsukong.everything.domain.MAX_LENGTH_MINUTES
 import com.fromsukong.everything.domain.MIN_LENGTH_MINUTES
 import com.fromsukong.everything.domain.QUICK_LENGTH_OPTIONS
+import com.fromsukong.everything.domain.buildMinuteWheelItems
+import com.fromsukong.everything.domain.clampDurationWheelSelection
 import com.fromsukong.everything.domain.clampLengthMinutes
 import com.fromsukong.everything.domain.formatEndTimeHint
+import com.fromsukong.everything.domain.formatTwoDigitWheelValue
 import com.fromsukong.everything.domain.isQuickLengthPreset
-import com.fromsukong.everything.domain.parseRawLengthMinutes
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import java.time.LocalDate
 import java.time.LocalTime
@@ -50,21 +48,30 @@ internal fun BlockLengthSection(
     startTime: LocalTime,
     durationMinutes: Int,
     customExpanded: Boolean,
-    hoursText: String,
-    minutesText: String,
     onSelectPreset: (Int) -> Unit,
     onToggleCustom: () -> Unit,
-    onHoursChange: (String) -> Unit,
-    onMinutesChange: (String) -> Unit,
+    onDurationChange: (Int) -> Unit,
     onStep: (Int) -> Unit,
+    preservedOffStepMinute: Int? = null,
 ) {
     val colors = EverythingThemeTokens.colors
     val safeMinutes = clampLengthMinutes(durationMinutes)
     val isPreset = isQuickLengthPreset(safeMinutes)
     val customLabel = if (!isPreset) formatDurationMinutes(safeMinutes) else "Custom"
-    val rawMinutes = parseRawLengthMinutes(hoursText, minutesText)
-    val canDecrease = (rawMinutes ?: safeMinutes) > MIN_LENGTH_MINUTES
-    val canIncrease = (rawMinutes ?: safeMinutes) < MAX_LENGTH_MINUTES
+    val canDecrease = safeMinutes > MIN_LENGTH_MINUTES
+    val canIncrease = safeMinutes < MAX_LENGTH_MINUTES
+
+    val curHours = (safeMinutes / 60).coerceIn(0, 24)
+    val curMinutes = safeMinutes % 60
+    val hourItems = remember { (0..24).toList() }
+    val minuteItems = remember(curMinutes, preservedOffStepMinute) {
+        val base = buildMinuteWheelItems(curMinutes)
+        if (preservedOffStepMinute != null && preservedOffStepMinute in 0..59 && preservedOffStepMinute !in base) {
+            (base + preservedOffStepMinute).sorted()
+        } else {
+            base
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("LENGTH", style = MaterialTheme.typography.labelSmall, color = colors.muted)
@@ -107,18 +114,30 @@ internal fun BlockLengthSection(
                         enabled = canDecrease,
                         onClick = { onStep(-LENGTH_STEP_MINUTES) },
                     )
-                    LengthNumberField(
-                        value = hoursText,
+                    NumberWheelColumn(
+                        items = hourItems,
+                        selectedIndex = hourItems.indexOf(curHours).coerceAtLeast(0),
+                        label = "Hours",
                         unit = "h",
-                        description = "Hours",
-                        onValueChange = onHoursChange,
+                        format = { it.toString() },
+                        onSelectedIndex = { idx ->
+                            val nextHours = hourItems[idx]
+                            val (h, m) = clampDurationWheelSelection(nextHours, curMinutes)
+                            onDurationChange(h * 60 + m)
+                        },
                         modifier = Modifier.weight(1f),
                     )
-                    LengthNumberField(
-                        value = minutesText,
+                    NumberWheelColumn(
+                        items = minuteItems,
+                        selectedIndex = minuteItems.indexOf(curMinutes).coerceAtLeast(0),
+                        label = "Minutes",
                         unit = "min",
-                        description = "Minutes",
-                        onValueChange = onMinutesChange,
+                        format = ::formatTwoDigitWheelValue,
+                        onSelectedIndex = { idx ->
+                            val nextMinutes = minuteItems[idx]
+                            val (h, m) = clampDurationWheelSelection(curHours, nextMinutes)
+                            onDurationChange(h * 60 + m)
+                        },
                         modifier = Modifier.weight(1f),
                     )
                     LengthStepButton(
@@ -128,13 +147,8 @@ internal fun BlockLengthSection(
                         onClick = { onStep(LENGTH_STEP_MINUTES) },
                     )
                 }
-                val limitNote = when {
-                    rawMinutes != null && rawMinutes < MIN_LENGTH_MINUTES -> "Minimum 15 min (saved as 15 min)"
-                    rawMinutes != null && rawMinutes > MAX_LENGTH_MINUTES -> "Maximum 24 h (saved as 24 h)"
-                    else -> "15 min to 24 h \u00B7 \u2212/+ steps 15 min"
-                }
                 Text(
-                    text = limitNote,
+                    text = "15 min to 24 h \u00B7 \u2212/+ steps 15 min",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                 )
@@ -173,62 +187,6 @@ private fun LengthStepButton(
             text = symbol,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
             color = if (enabled) colors.ink else colors.muted.copy(alpha = 0.5f),
-        )
-    }
-}
-
-@Composable
-private fun LengthNumberField(
-    value: String,
-    unit: String,
-    description: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = EverythingThemeTokens.colors
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        modifier = modifier
-            .height(40.dp)
-            .clip(shape)
-            .border(1.dp, colors.line, shape)
-            .background(colors.sheet)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                color = colors.ink,
-                textAlign = TextAlign.End,
-                fontWeight = FontWeight.Medium,
-            ),
-            cursorBrush = SolidColor(colors.accent),
-            modifier = Modifier
-                .weight(1f)
-                .semantics { contentDescription = description },
-            decorationBox = { inner ->
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    if (value.isEmpty()) {
-                        Text(
-                            text = "0",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.muted.copy(alpha = 0.6f),
-                            textAlign = TextAlign.End,
-                        )
-                    }
-                    inner()
-                }
-            },
-        )
-        Text(
-            text = unit,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.muted,
         )
     }
 }

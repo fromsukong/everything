@@ -35,8 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.fromsukong.everything.domain.buildSleepHourWheelItems
+import com.fromsukong.everything.domain.buildWorkoutMinuteWheelItems
+import com.fromsukong.everything.domain.formatSleepHourWheelValue
+import com.fromsukong.everything.domain.indexOfDoubleWheelItem
 import com.fromsukong.everything.habits.HabitKind
 import com.fromsukong.everything.habits.HabitParams
 import com.fromsukong.everything.habits.PutHabitRequest
@@ -45,6 +51,8 @@ import com.fromsukong.everything.habits.parsedParams
 import com.fromsukong.everything.habits.validateBedBefore
 import com.fromsukong.everything.ui.EverythingThemeTokens
 import com.fromsukong.everything.ui.HabitSheetState
+import java.time.LocalTime
+import java.util.Locale
 
 private val HabitKinds = listOf(HabitKind.NFC, HabitKind.WORKOUT, HabitKind.SLEEP, HabitKind.STEPS)
 
@@ -66,13 +74,21 @@ fun HabitSheetContent(
         mutableStateOf((initialParams as? HabitParams.Nfc)?.tagIds.orEmpty())
     }
     var minMinutes by remember(sheet.id) {
-        mutableStateOf(((initialParams as? HabitParams.Workout)?.minMinutes ?: 30).toString())
+        mutableIntStateOf(((initialParams as? HabitParams.Workout)?.minMinutes ?: 30).coerceIn(1, 1440))
     }
     var minHours by remember(sheet.id) {
-        mutableStateOf(((initialParams as? HabitParams.Sleep)?.minHours ?: 7.5).toString())
+        val raw = (initialParams as? HabitParams.Sleep)?.minHours ?: 7.5
+        mutableStateOf(if (raw.isFinite() && raw > 0.0 && raw <= 24.0) raw else 7.5)
     }
     var bedBefore by remember(sheet.id) {
         mutableStateOf((initialParams as? HabitParams.Sleep)?.bedBefore.orEmpty())
+    }
+    var showBedBeforeDialog by remember(sheet.id) { mutableStateOf(false) }
+    val workoutMinuteItems = remember(sheet.id) {
+        buildWorkoutMinuteWheelItems((initialParams as? HabitParams.Workout)?.minMinutes)
+    }
+    val sleepHourItems = remember(sheet.id) {
+        buildSleepHourWheelItems((initialParams as? HabitParams.Sleep)?.minHours)
     }
     var minSteps by remember(sheet.id) {
         mutableStateOf(((initialParams as? HabitParams.Steps)?.minSteps ?: 8000).toString())
@@ -178,28 +194,102 @@ fun HabitSheetContent(
                 }
             }
             HabitKind.WORKOUT -> {
-                HabitOutlinedField(
-                    value = minMinutes,
-                    onValueChange = { minMinutes = it; localError = null },
-                    label = "Minimum minutes",
-                    placeholder = "30",
-                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
+                Text("MINIMUM MINUTES", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                        .background(colors.bg.copy(alpha = 0.35f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    NumberWheelColumn(
+                        items = workoutMinuteItems,
+                        selectedIndex = workoutMinuteItems.indexOf(minMinutes).coerceAtLeast(0),
+                        label = "Minimum workout minutes",
+                        unit = "min",
+                        format = { it.toString() },
+                        onSelectedIndex = { idx ->
+                            minMinutes = workoutMinuteItems[idx]
+                            localError = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             HabitKind.SLEEP -> {
-                HabitOutlinedField(
-                    value = minHours,
-                    onValueChange = { minHours = it; localError = null },
-                    label = "Minimum hours",
-                    placeholder = "7.5",
-                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                Text("MINIMUM HOURS", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+                        .background(colors.bg.copy(alpha = 0.35f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    NumberWheelColumn(
+                        items = sleepHourItems,
+                        selectedIndex = indexOfDoubleWheelItem(sleepHourItems, minHours),
+                        label = "Minimum sleep hours",
+                        format = ::formatSleepHourWheelValue,
+                        onSelectedIndex = { idx ->
+                            minHours = sleepHourItems[idx]
+                            localError = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Bed before (optional, 24-hour)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.muted,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
                 )
-                HabitOutlinedField(
-                    value = bedBefore,
-                    onValueChange = { bedBefore = it; localError = null },
-                    label = "Bed before (optional, 24-hour HH:MM)",
-                    placeholder = "23:30",
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .border(1.dp, colors.line, RoundedCornerShape(6.dp))
+                        .background(colors.sheet)
+                        .clickable(role = Role.Button) { showBedBeforeDialog = true }
+                        .semantics {
+                            contentDescription = if (bedBefore.isNotBlank()) "Bed before: $bedBefore" else "Bed before: Not set"
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = bedBefore.ifBlank { "Not set" },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (bedBefore.isNotBlank()) colors.ink else colors.muted,
+                    )
+                    if (bedBefore.isNotBlank()) {
+                        Text(
+                            text = "Clear",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.muted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button) {
+                                    bedBefore = ""
+                                    localError = null
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "Pick",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent,
+                        )
+                    }
+                }
             }
             HabitKind.STEPS -> {
                 HabitOutlinedField(
@@ -228,20 +318,8 @@ fun HabitSheetContent(
                 }
                 val params = when (kind) {
                     HabitKind.NFC -> HabitParams.Nfc(tagIds)
-                    HabitKind.WORKOUT -> {
-                        val mins = minMinutes.trim().toIntOrNull()
-                        if (mins == null || mins !in 1..1440) {
-                            localError = "Enter workout minutes between 1 and 1440."
-                            return@Button
-                        }
-                        HabitParams.Workout(mins)
-                    }
+                    HabitKind.WORKOUT -> HabitParams.Workout(minMinutes.coerceIn(1, 1440))
                     HabitKind.SLEEP -> {
-                        val hrs = minHours.trim().toDoubleOrNull()
-                        if (hrs == null || !hrs.isFinite() || hrs <= 0.0 || hrs > 24.0) {
-                            localError = "Enter sleep hours between 0.5 and 24."
-                            return@Button
-                        }
                         val trimmedBed = bedBefore.trim()
                         val validBed = if (trimmedBed.isEmpty()) {
                             null
@@ -251,7 +329,7 @@ fun HabitSheetContent(
                                 return@Button
                             }
                         }
-                        HabitParams.Sleep(hrs, validBed)
+                        HabitParams.Sleep(minHours, validBed)
                     }
                     HabitKind.STEPS -> {
                         val steps = minSteps.trim().replace(",", "").toIntOrNull()
@@ -289,6 +367,31 @@ fun HabitSheetContent(
                 Text(if (confirmDelete) "Tap again to delete" else "Delete habit", color = colors.warn)
             }
         }
+    }
+
+    if (showBedBeforeDialog) {
+        val parts = bedBefore.split(":")
+        val initHour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 23
+        val initMin = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 30
+        Time24WheelDialog(
+            title = "Bed before",
+            initialTime = LocalTime.of(initHour, initMin),
+            onDismiss = { showBedBeforeDialog = false },
+            onConfirm = { picked ->
+                bedBefore = String.format(Locale.US, "%02d:%02d", picked.hour, picked.minute)
+                localError = null
+                showBedBeforeDialog = false
+            },
+            onClear = if (bedBefore.isNotBlank()) {
+                {
+                    bedBefore = ""
+                    localError = null
+                    showBedBeforeDialog = false
+                }
+            } else {
+                null
+            },
+        )
     }
 }
 

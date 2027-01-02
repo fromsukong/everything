@@ -160,7 +160,13 @@ fun MoneyContactSheetContent(
                     placeholder = "0",
                     keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
-                OweTextField(value = oweDate, onValueChange = { oweDate = it }, label = "Date", placeholder = "YYYY-MM-DD")
+                DateSelectorField(
+                    label = "Date",
+                    selectedIso = oweDate,
+                    today = today,
+                    optional = false,
+                    onSelect = { picked -> if (picked != null) oweDate = picked },
+                )
                 OweTextField(value = oweNote, onValueChange = { oweNote = it }, label = "Note (optional)", placeholder = "Lunch, taxi…")
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
@@ -288,7 +294,13 @@ fun MoneyQuickOweSheetContent(
             placeholder = "0",
             keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
-        OweTextField(value = date, onValueChange = { date = it }, label = "Date", placeholder = "YYYY-MM-DD")
+        DateSelectorField(
+            label = "Date",
+            selectedIso = date,
+            today = today,
+            optional = false,
+            onSelect = { picked -> if (picked != null) date = picked },
+        )
         OweTextField(value = note, onValueChange = { note = it }, label = "Note (optional)", placeholder = "Optional note")
 
         errorMessage?.let { err ->

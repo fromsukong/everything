@@ -60,6 +60,7 @@ private val GoalKinds = listOf(
 fun GoalSheetContent(
     sheet: GoalSheetState,
     habits: List<HabitProgressDto>,
+    today: LocalDate = LocalDate.now(),
     onSave: (PutGoalRequest) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -69,6 +70,9 @@ fun GoalSheetContent(
 
     var title by remember(sheet.id) { mutableStateOf(existing?.title.orEmpty()) }
     var note by remember(sheet.id) { mutableStateOf(existing?.note.orEmpty()) }
+    var startDate by remember(sheet.id) {
+        mutableStateOf(existing?.startDate?.takeIf { it.isNotBlank() } ?: today.toString())
+    }
     var targetDate by remember(sheet.id) { mutableStateOf(existing?.targetDate.orEmpty()) }
     var kind by remember(sheet.id) { mutableStateOf(initialMeasure.kind) }
     var targetKg by remember(sheet.id) {
@@ -118,11 +122,25 @@ fun GoalSheetContent(
             label = "Note (optional)",
             placeholder = "Why this matters",
         )
-        HabitOutlinedField(
-            value = targetDate,
-            onValueChange = { targetDate = it; localError = null },
-            label = "Target date (optional, YYYY-MM-DD)",
-            placeholder = "2027-06-30",
+        DateSelectorField(
+            label = "Start date",
+            selectedIso = startDate,
+            today = today,
+            optional = false,
+            onSelect = { picked ->
+                if (picked != null) startDate = picked
+                localError = null
+            },
+        )
+        DateSelectorField(
+            label = "Target date (optional)",
+            selectedIso = targetDate,
+            today = today,
+            optional = true,
+            onSelect = { picked ->
+                targetDate = picked.orEmpty()
+                localError = null
+            },
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -312,9 +330,14 @@ fun GoalSheetContent(
                     localError = "Enter a title for this goal."
                     return@Button
                 }
+                val cleanStartDate = startDate.trim().takeIf { it.isNotEmpty() }
                 val cleanTargetDate = targetDate.trim().takeIf { it.isNotEmpty() }
+                if (cleanStartDate != null && runCatching { LocalDate.parse(cleanStartDate) }.isFailure) {
+                    localError = "Pick a valid start date."
+                    return@Button
+                }
                 if (cleanTargetDate != null && runCatching { LocalDate.parse(cleanTargetDate) }.isFailure) {
-                    localError = "Use YYYY-MM-DD for the target date."
+                    localError = "Pick a valid target date."
                     return@Button
                 }
                 val measure = when (kind) {
@@ -357,7 +380,7 @@ fun GoalSheetContent(
                         title = cleanTitle,
                         note = note.trim().takeIf { it.isNotEmpty() },
                         areaId = existing?.areaId,
-                        startDate = existing?.startDate?.takeIf { it.isNotBlank() },
+                        startDate = cleanStartDate,
                         targetDate = cleanTargetDate,
                         measure = measure.toJsonObject(),
                         steps = steps,

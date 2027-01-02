@@ -4,6 +4,7 @@
   import { nowBkkDateKey } from '$lib/bkk';
   import { parseBahtToSatang, satangToBahtInput } from '$lib/money-actions';
   import type { Contact, OweKind } from '$lib/money-owe';
+  import DatePicker from '../DatePicker.svelte';
   import MoneyDialog from './MoneyDialog.svelte';
 
   export type OweDialogMode =
@@ -182,10 +183,16 @@
             required
           />
         </label>
-        <label class="field">
-          <span>Date</span>
-          <input type="date" bind:value={occurredOn} disabled={saving} required />
-        </label>
+        <div class="field">
+          <label for="owe-date">Date</label>
+          <DatePicker
+            id="owe-date"
+            bind:value={occurredOn}
+            disabled={saving}
+            required
+            ariaLabel="Date"
+          />
+        </div>
       </div>
 
       {#if mode.kind === 'i_owe'}

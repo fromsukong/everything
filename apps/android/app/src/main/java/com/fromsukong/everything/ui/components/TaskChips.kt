@@ -1,6 +1,5 @@
 package com.fromsukong.everything.ui.components
 
-import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,15 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,14 +23,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fromsukong.everything.domain.formatRelativeDateLabel
+import com.fromsukong.everything.domain.parseIsoDateOrNull
 import com.fromsukong.everything.ui.EverythingThemeTokens
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
+import java.time.LocalTime
 import java.util.Locale
 
 @Composable
@@ -88,7 +81,7 @@ fun DateChipPicker(
     var showMenu by remember { mutableStateOf(false) }
     var showDateDialog by remember { mutableStateOf(false) }
 
-    val parsed = selectedIso?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+    val parsed = parseIsoDateOrNull(selectedIso)
     val label = if (parsed != null) {
         "$prefix: ${formatRelativeDateLabel(parsed, today)}"
     } else {
@@ -141,12 +134,20 @@ fun DateChipPicker(
     }
 
     if (showDateDialog) {
-        TaskDatePickerDialog(
+        MondayFirstDatePickerDialog(
             initialDate = parsed ?: today,
             onDismiss = { showDateDialog = false },
             onConfirm = { picked ->
                 onSelect(picked.toString())
                 showDateDialog = false
+            },
+            onClear = if (parsed != null) {
+                {
+                    onSelect(null)
+                    showDateDialog = false
+                }
+            } else {
+                null
             },
         )
     }
@@ -157,24 +158,16 @@ fun TimeChipPicker(
     selectedTime: String?,
     onSelect: (String?) -> Unit,
 ) {
-    val context = LocalContext.current
     val colors = EverythingThemeTokens.colors
     var showMenu by remember { mutableStateOf(false) }
+    var showTimeDialog by remember { mutableStateOf(false) }
     val label = selectedTime?.takeIf { it.isNotBlank() } ?: "Remind time"
 
-    val openTimeDialog: () -> Unit = {
+    val initialTime = remember(selectedTime) {
         val parts = selectedTime?.split(":")
-        val initHour = parts?.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 20
-        val initMinute = parts?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-        TimePickerDialog(
-            context,
-            { _, hour, minute ->
-                onSelect(String.format(Locale.US, "%02d:%02d", hour, minute))
-            },
-            initHour,
-            initMinute,
-            true,
-        ).show()
+        val h = parts?.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 20
+        val m = parts?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+        LocalTime.of(h, m)
     }
 
     Box {
@@ -184,7 +177,7 @@ fun TimeChipPicker(
             showChevron = !selectedTime.isNullOrBlank(),
             onClick = {
                 if (selectedTime.isNullOrBlank()) {
-                    openTimeDialog()
+                    showTimeDialog = true
                 } else {
                     showMenu = true
                 }
@@ -199,7 +192,7 @@ fun TimeChipPicker(
                 text = { Text("Change time…", color = colors.ink) },
                 onClick = {
                     showMenu = false
-                    openTimeDialog()
+                    showTimeDialog = true
                 },
             )
             DropdownMenuItem(
@@ -210,6 +203,26 @@ fun TimeChipPicker(
                 },
             )
         }
+    }
+
+    if (showTimeDialog) {
+        Time24WheelDialog(
+            title = "Reminder time",
+            initialTime = initialTime,
+            onDismiss = { showTimeDialog = false },
+            onConfirm = { picked ->
+                onSelect(String.format(Locale.US, "%02d:%02d", picked.hour, picked.minute))
+                showTimeDialog = false
+            },
+            onClear = if (!selectedTime.isNullOrBlank()) {
+                {
+                    onSelect(null)
+                    showTimeDialog = false
+                }
+            } else {
+                null
+            },
+        )
     }
 }
 
@@ -261,43 +274,5 @@ fun RepeatChipPicker(
                 )
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TaskDatePickerDialog(
-    initialDate: LocalDate,
-    onDismiss: () -> Unit,
-    onConfirm: (LocalDate) -> Unit,
-) {
-    val initialMillis = remember(initialDate) {
-        initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    }
-    val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val millis = state.selectedDateMillis
-                    if (millis != null) {
-                        val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                        onConfirm(picked)
-                    } else {
-                        onDismiss()
-                    }
-                },
-            ) {
-                Text("OK")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    ) {
-        DatePicker(state = state)
     }
 }

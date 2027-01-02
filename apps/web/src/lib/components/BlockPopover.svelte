@@ -22,6 +22,8 @@
     PutEventRequestBody,
     RepeatChoice,
   } from '$lib/types';
+  import { lengthHourOptions, lengthMinuteOptions } from '$lib/date-picker';
+  import DatePicker from './DatePicker.svelte';
   import PeoplePicker from './PeoplePicker.svelte';
   import TimeField24 from './TimeField24.svelte';
 
@@ -80,6 +82,16 @@
   const allowUnchangedLength = $derived(popover.mode === 'edit' ? origDurationMinutes : undefined);
   const parsedLength = $derived(parseLengthFields(hoursText, minutesText, allowUnchangedLength));
   const activeLength = $derived(parsedLength.ok ? parsedLength.minutes : null);
+  const lengthHoursVal = $derived.by(() => {
+    const n = Number(hoursText);
+    return Number.isInteger(n) && n >= 0 ? n : 0;
+  });
+  const lengthMinutesVal = $derived.by(() => {
+    const n = Number(minutesText);
+    return Number.isInteger(n) && n >= 0 && n <= 59 ? n : 0;
+  });
+  const hourChoices = $derived(lengthHourOptions(lengthHoursVal, 24));
+  const minuteChoices = $derived(lengthMinuteOptions(lengthMinutesVal, 5));
   const effectiveStart = $derived(startValid ? (normalizeClock24(startText) ?? startTime) : '');
   const endPreview = $derived(
     effectiveStart && activeLength !== null
@@ -153,18 +165,28 @@
     setLengthMinutes(stepLengthMinutes(base, dir, TIME_STEP_MINUTES));
   }
 
-  function handleHoursKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-    event.preventDefault();
-    const dir = event.key === 'ArrowUp' ? 1 : -1;
-    const base = activeLength ?? origDurationMinutes;
-    setLengthMinutes(base + dir * 60);
+  function handleLengthHourChange(event: Event & { currentTarget: HTMLSelectElement }): void {
+    const h = Number(event.currentTarget.value);
+    const m = lengthMinutesVal;
+    if (h >= 24 && m > 0) {
+      hoursText = String(h);
+      minutesText = '0';
+    } else if (h === 0 && m < MIN_BLOCK_MINUTES && origDurationMinutes !== m) {
+      hoursText = '0';
+      minutesText = String(MIN_BLOCK_MINUTES);
+    } else {
+      hoursText = String(h);
+    }
+    validationError = '';
   }
 
-  function handleMinutesKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-    event.preventDefault();
-    stepLength(event.key === 'ArrowUp' ? 1 : -1);
+  function handleLengthMinuteChange(event: Event & { currentTarget: HTMLSelectElement }): void {
+    const m = Number(event.currentTarget.value);
+    if (lengthHoursVal >= 24 && m > 0) {
+      hoursText = '23';
+    }
+    minutesText = String(m);
+    validationError = '';
   }
 
   function handleTaskPick(nextTaskId: string): void {
@@ -358,7 +380,7 @@
       <div class="field-row">
         <div class="field">
           <label for="bp-date">Date</label>
-          <input id="bp-date" type="date" bind:value={date} required />
+          <DatePicker id="bp-date" bind:value={date} required ariaLabel="Date" />
         </div>
         <div class="field">
           <label for="bp-start">Start (+07:00)</label>
@@ -416,37 +438,38 @@
             −
           </button>
           <div class="num-unit">
-            <input
+            <select
               id="bp-len-h"
-              class="num-input tabular"
-              type="number"
-              inputmode="numeric"
-              min="0"
-              max="24"
-              step="1"
+              class="num-select tabular"
+              value={String(lengthHoursVal)}
               aria-label="Length hours"
               aria-invalid={!parsedLength.ok ? 'true' : undefined}
-              bind:value={hoursText}
-              oninput={() => (validationError = '')}
-              onkeydown={handleHoursKeydown}
-            />
+              onchange={handleLengthHourChange}
+            >
+              {#each hourChoices as h (h)}
+                <option value={String(h)}>{h}</option>
+              {/each}
+            </select>
             <label for="bp-len-h">h</label>
           </div>
           <div class="num-unit">
-            <input
+            <select
               id="bp-len-m"
-              class="num-input tabular"
-              type="number"
-              inputmode="numeric"
-              min="0"
-              max="59"
-              step="15"
+              class="num-select tabular"
+              value={String(lengthMinutesVal)}
               aria-label="Length minutes"
               aria-invalid={!parsedLength.ok ? 'true' : undefined}
-              bind:value={minutesText}
-              oninput={() => (validationError = '')}
-              onkeydown={handleMinutesKeydown}
-            />
+              onchange={handleLengthMinuteChange}
+            >
+              {#each minuteChoices as opt (opt.value)}
+                <option
+                  value={String(opt.value)}
+                  disabled={(lengthHoursVal === 0 && opt.value < MIN_BLOCK_MINUTES && opt.value !== lengthMinutesVal) || (lengthHoursVal >= 24 && opt.value > 0 && opt.value !== lengthMinutesVal)}
+                >
+                  {opt.label}
+                </option>
+              {/each}
+            </select>
             <label for="bp-len-m">min</label>
           </div>
           <button
@@ -721,7 +744,15 @@
     color: var(--text-muted);
   }
 
-  .field input,
+  .field :global(.dp-trigger) {
+    height: 32px;
+  }
+
+  .field :global(.time-field24) {
+    width: 100%;
+    justify-content: center;
+  }
+
   .field select {
     height: 32px;
     padding: 0 8px;
@@ -842,7 +873,7 @@
     flex-shrink: 0;
   }
 
-  .num-input {
+  .num-select {
     width: 100%;
     min-width: 0;
     height: 32px;
@@ -852,11 +883,11 @@
     background: var(--surface);
     color: var(--text);
     font-size: 13px;
-    text-align: right;
+    cursor: pointer;
     box-sizing: border-box;
   }
 
-  .num-input[aria-invalid='true'] {
+  .num-select[aria-invalid='true'] {
     border-color: var(--danger);
     background: var(--danger-soft);
   }

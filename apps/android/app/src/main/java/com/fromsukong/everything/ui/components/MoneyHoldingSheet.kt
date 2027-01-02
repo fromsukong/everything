@@ -82,11 +82,14 @@ fun MoneyHoldingSheetContent(
             placeholder = "0",
             keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
-        HoldingField(
-            value = asOf,
-            onValueChange = { typedAsOf = it },
+        DateSelectorField(
             label = "As of",
-            placeholder = "YYYY-MM-DD",
+            selectedIso = asOf,
+            today = today,
+            optional = false,
+            onSelect = { picked ->
+                if (picked != null) typedAsOf = picked
+            },
         )
         if (asOf != today.toString()) {
             TextButton(onClick = { typedAsOf = today.toString() }) {
